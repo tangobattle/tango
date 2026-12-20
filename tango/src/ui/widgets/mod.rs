@@ -269,6 +269,16 @@ where
         .style(chunky_pick_list)
 }
 
+/// The Tango emblem, as the About pane and the startup screen show it.
+pub fn emblem<'a, M: 'a>() -> Element<'a, M> {
+    use iced::widget::image::{Handle, Image};
+    static EMBLEM: std::sync::LazyLock<Handle> = std::sync::LazyLock::new(|| {
+        let raw: &'static [u8] = include_bytes!("../../emblem.png");
+        Handle::from_bytes(raw)
+    });
+    Image::new(EMBLEM.clone()).width(Length::Fixed(200.0)).into()
+}
+
 /// One patch download, as the same row wherever it shows up: the
 /// patches tab, the play strip, the lobby band and the replay detail
 /// all fetch the same packages, and used to each say so differently.

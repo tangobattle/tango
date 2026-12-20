@@ -12,11 +12,6 @@ impl App {
             None => return iced::Task::none(),
             Some(E::Change(change)) => change,
             Some(E::OpenUrl(url)) => return open_url(&url),
-            // Kicks the installer and exits the process on success.
-            Some(E::InstallUpdate) => {
-                self.updater.finish_update();
-                return iced::Task::none();
-            }
             // The data-folder "Change…" button opens a native folder
             // picker, which answers asynchronously as DataFolderPicked.
             Some(E::PickDataFolder) => {
@@ -57,8 +52,7 @@ impl App {
                 // Re-point the patch autoupdater at the new patches folder
                 // (it captured the old path at construction), and re-scan
                 // off the UI thread so the new folder's contents show up.
-                // The self-updater cache and log file follow the new path
-                // on next launch.
+                // The log file follows the new path on next launch.
                 self.patch_autoupdater = crate::library::autoupdate::Autoupdater::new(
                     self.config.patches_path(),
                     self.config.patch_repo.clone(),
@@ -114,16 +108,9 @@ impl App {
                     }
                 });
             }
-            C::EnableUpdater(b) => {
-                self.config.enable_updater = b;
-                self.updater.set_enabled(b);
-            }
-            C::AllowPrereleaseUpgrades(b) => {
-                // Sampled by Updater at start; takes effect on
-                // next launch. Config change still gets
-                // persisted so it survives the restart.
-                self.config.allow_prerelease_upgrades = b;
-            }
+            // Updates only happen at startup, so this takes effect on
+            // the next launch.
+            C::AllowPrereleaseUpgrades(b) => self.config.allow_prerelease_upgrades = b,
             C::Volume(v) => {
                 let v = v.clamp(0.0, 1.0);
                 self.config.volume = v;

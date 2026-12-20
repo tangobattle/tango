@@ -42,7 +42,18 @@ wget -O tango_macos_workdir/ffmpeg-x64 "https://github.com/tangobattle/ffmpeg-bu
 lipo -create tango_macos_workdir/ffmpeg-{arm64,x64} -output Tango.app/Contents/MacOS/ffmpeg
 chmod a+x Tango.app/Contents/MacOS/ffmpeg
 
-# Build zip.
+# Package the update the installed app downloads, and its feed.
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' tango/Cargo.toml | head -n 1)
+vpk pack --packId net.n1gp.Tango --packVersion "$version" --packTitle Tango --packAuthors "The Tango Developers" \
+    --packDir Tango.app --mainExe tango --icon Tango.app/Contents/Resources/Tango.icns \
+    --channel macos-universal --noInst --outputDir tango_macos_workdir/releases
 mkdir -p dist
+mv tango_macos_workdir/releases/*-full.nupkg tango_macos_workdir/releases/releases.macos-universal.json dist/
+
+# Build the disk image, from the app as Velopack packaged it: its updater
+# is in the bundle. Installed copies from before Velopack look for this
+# file name, and so does the website.
+rm -rf Tango.app
+ditto -x -k tango_macos_workdir/releases/net.n1gp.Tango-macos-universal-Portable.zip .
 python3 -m dmgbuild -s "$(dirname "${BASH_SOURCE[0]}")/dmgbuild.settings.py" Tango dist/tango-macos.dmg
 rm -rf tango_macos_workdir

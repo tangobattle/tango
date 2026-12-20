@@ -250,13 +250,6 @@ pub struct Config {
     /// the user left them.
     #[serde(default = "default_setup_pane_widths")]
     pub pvp_setup_pane_widths: [f32; 2],
-    /// When true, the self-updater (`updater::Updater`) runs in
-    /// the background and downloads any newer GitHub release.
-    /// Toggle takes effect immediately via Settings; downloaded
-    /// updates are applied on the next launch (or via the
-    /// "Update Now" button in About).
-    #[serde(default = "default_true")]
-    pub enable_updater: bool,
     /// When true, the updater treats prereleases (semver pre
     /// segment, or GitHub-marked) as upgrade candidates.
     /// Sampled once at start; toggling requires a restart.
@@ -370,7 +363,6 @@ impl Default for Config {
             show_replay_inputs: false,
             opponent_view: OpponentView::Off,
             pvp_setup_pane_widths: default_setup_pane_widths(),
-            enable_updater: true,
             allow_prerelease_upgrades: false,
             last_window_size: None,
             last_window_maximized: false,
@@ -551,7 +543,6 @@ mod tests {
             "show_replay_inputs": true,
             "opponent_view": "StackVertically",
             "pvp_setup_pane_widths": [300.0, 512.5],
-            "enable_updater": false,
             "allow_prerelease_upgrades": true,
             "last_game": ["bn6", 1],
             "last_family": "bn6",
@@ -626,7 +617,6 @@ mod tests {
         assert_eq!(config.frame_delay, 7);
         assert_eq!(config.matchmaking_endpoint, DEFAULT_MATCHMAKING_ENDPOINT);
         assert!(config.enable_patch_autoupdate);
-        assert!(config.enable_updater);
         assert_eq!(config.ui_scale, 1.0);
         assert_eq!(config.volume, 1.0);
         assert_eq!(config.pvp_setup_pane_widths, [420.0; 2]);

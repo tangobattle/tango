@@ -387,7 +387,6 @@ settings-data-folder = Data folder
 settings-data-folder-change = Change…
 settings-patch-repo = Patches repository
 settings-enable-patch-autoupdate = Check for new patches in the background
-settings-enable-updater = Automatically check for app updates
 settings-allow-prerelease-upgrades = Include prereleases when checking for app updates
 settings-netplay-frame-delay = Frame delay
 settings-use-relay = Use relay server
@@ -411,11 +410,13 @@ settings-ds-primary-screen-touch = Touch screen
 settings-hide-emulator-border = Hide emulator border
 updater-current-version = Current version: { $version }
 updater-latest-version = Latest version: { $version }
-updater-loading = checking…
-updater-up-to-date = v{ $version } (up to date)
-updater-downloading = Downloading: { $pct }%
-updater-ready-to-update = Update downloaded and ready to install.
+updater-checking = Checking for updates…
+updater-available = Tango v{ $version } is available.
 updater-update-now = Update now
+updater-not-now = Not now
+updater-up-to-date = v{ $version } (up to date)
+updater-updating = Updating to Tango v{ $version }…
+updater-failed = Couldn't update to Tango v{ $version }.
 
 # Welcome screen
 welcome-title = Welcome to Tango!

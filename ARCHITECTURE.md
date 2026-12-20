@@ -102,7 +102,9 @@ handler, which does no allocation or stderr I/O.
 | Scan completion and selected-save reconstruction | `app/library.rs` |
 | Lobby settings, compatibility, PvP handoff | `app/lobby.rs` |
 | Session effects: preference writes, clip export, watching replays | `app/sessions.rs` |
-| Settings effects (data folder, updater) and welcome screen effects | `app/settings.rs` |
+| Settings effects (data folder) and welcome screen effects | `app/settings.rs` |
+| Startup update check, download, and install | `updater.rs` |
+| Replacing an install from before Velopack | `updater/migrate.rs` |
 | Clipboard, file manager, external links, window events, Discord | `app/desktop.rs` |
 
 `tango_library::config::Config` holds only what both hosts read: the data

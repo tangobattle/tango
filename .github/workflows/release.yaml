@@ -5,6 +5,11 @@ on:
     tags:
       - "v*.*.*"
 
+env:
+  # Velopack's packager. Has to be the version of the velopack crate that
+  # tango/Cargo.toml pins.
+  VPK_VERSION: 1.3.39-g8d2844f
+
 jobs:
   create-release:
     runs-on: ubuntu-22.04
@@ -104,8 +109,15 @@ jobs:
           shared-key: release-dist
           save-if: false
 
-      - name: Install Python build deps
-        run: pip install semver==3.0.0-dev3 toml mako
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install vpk
+        shell: bash
+        run: |
+          dotnet tool install vpk --version "$VPK_VERSION" --tool-path "$RUNNER_TEMP/vpk"
+          echo "$RUNNER_TEMP/vpk" >> "$GITHUB_PATH"
 
       - name: Build
         shell: bash
@@ -114,7 +126,11 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
+          # The .nupkg and releases.*.json are what installed copies update
+          # from (tango/src/updater.rs).
           files: |
+            ./dist/*-full.nupkg
+            ./dist/releases.win-x64.json
             ./dist/tango-x86_64-windows.exe
             ./dist/tango-x86_64-windows.pdb
 
@@ -147,6 +163,16 @@ jobs:
           shared-key: release-dist
           save-if: false
 
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install vpk
+        shell: bash
+        run: |
+          dotnet tool install vpk --version "$VPK_VERSION" --tool-path "$RUNNER_TEMP/vpk"
+          echo "$RUNNER_TEMP/vpk" >> "$GITHUB_PATH"
+
       # using venv to avoid: "The directory '/Users/runner/Library/Caches/pip' or its parent directory is not owned or is not writable by the current user"
       #
       # dmgbuild is pinned because 2.0.0 dropped UDBZ, the image format
@@ -162,6 +188,8 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           files: |
+            ./dist/*-full.nupkg
+            ./dist/releases.macos-universal.json
             ./dist/tango-macos.dmg
 
   release-linux-x86_64:
@@ -200,7 +228,17 @@ jobs:
         run: |
           sudo apt-get update -y
           sudo apt-get upgrade -y
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y alsa build-essential clang cmake curl fuse git libasound2-dev libnss3 librust-atk-dev librust-gdk-pixbuf-dev librust-gdk-sys-dev librust-pango-dev pkgconf sudo wget
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y alsa build-essential clang cmake curl git libasound2-dev libnss3 librust-atk-dev librust-gdk-pixbuf-dev librust-gdk-sys-dev librust-pango-dev pkgconf squashfs-tools sudo wget
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install vpk
+        shell: bash
+        run: |
+          dotnet tool install vpk --version "$VPK_VERSION" --tool-path "$RUNNER_TEMP/vpk"
+          echo "$RUNNER_TEMP/vpk" >> "$GITHUB_PATH"
 
       - name: Build
         run: ./linux/build.sh
@@ -211,5 +249,7 @@ jobs:
           # The .debug sidecar is the split-out DWARF, published for
           # offline crash symbolication like the Windows .pdb.
           files: |
+            ./dist/*-full.nupkg
+            ./dist/releases.linux-x64.json
             ./dist/tango-x86_64-linux.AppImage
             ./dist/tango-x86_64-linux.debug

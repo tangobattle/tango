@@ -62,6 +62,11 @@ pub enum Message {
     /// Discord-initiated join secret into the play link-code
     /// field.
     DiscordTick,
+    /// The startup update moved along.
+    Updater(crate::updater::Status),
+    /// The player's answer to whether to install the update.
+    InstallUpdate,
+    SkipUpdate,
     /// Raw window event (open, resize, move, etc.). Filtered in the
     /// handler — only Opened / Resized / Moved trigger anything.
     Window(iced::window::Id, iced::window::Event),

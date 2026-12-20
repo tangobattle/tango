@@ -41,14 +41,11 @@ rm -rf Tango.iconset
 # runtime so no mingw DLL bundling is needed.
 cargo build --bin tango --features gamesupport-all --profile release-dist --target x86_64-pc-windows-msvc
 
-# Build installer.
-mkdir tango_win_workdir
-tools/mako_generate.py "$(dirname "${BASH_SOURCE[0]}")/installer.nsi.mako" >tango_win_workdir/installer.nsi
+# Assemble the app.
+mkdir -p tango_win_workdir/app
+pushd tango_win_workdir/app
 
-pushd tango_win_workdir
-
-cp ../tango/icon.ico .
-cp ../target/x86_64-pc-windows-msvc/release-dist/tango.exe .
+cp ../../target/x86_64-pc-windows-msvc/release-dist/tango.exe .
 
 angle_zip_url="https://github.com/google/gfbuild-angle/releases/download/github%2Fgoogle%2Fgfbuild-angle%2Ff810e998993290f049bbdad4fae975e4867100ad/gfbuild-angle-f810e998993290f049bbdad4fae975e4867100ad-Windows_x64_Release.zip"
 curl -L -o angle.zip "${angle_zip_url}"
@@ -59,12 +56,19 @@ rm -r angle angle.zip
 
 ffmpeg_version="8.1.2"
 curl -L -o ffmpeg.exe "https://github.com/tangobattle/ffmpeg-build/releases/download/ffmpeg-${ffmpeg_version}/ffmpeg-windows-x86_64.exe"
-
-makensis installer.nsi
 popd
 
+# Build the installer, and the update package and feed the installed app
+# downloads.
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' tango/Cargo.toml | head -n 1)
+vpk pack --packId net.n1gp.Tango --packVersion "$version" --packTitle Tango --packAuthors "The Tango Developers" \
+    --packDir tango_win_workdir/app --mainExe tango.exe --icon tango/icon.ico \
+    --channel win-x64 --runtime win-x64 --noPortable --outputDir tango_win_workdir/releases
 mkdir -p dist
-mv tango_win_workdir/installer.exe "dist/tango-x86_64-windows.exe"
+mv tango_win_workdir/releases/*-full.nupkg tango_win_workdir/releases/releases.win-x64.json dist/
+# Installed copies from before Velopack look for this file name and run
+# it, and the website links it.
+mv tango_win_workdir/releases/*-Setup.exe dist/tango-x86_64-windows.exe
 # Publish the standalone PDB as a release asset so crash-log
 # `module+offset` frames resolve offline (release-dist builds with
 # debug = 1).

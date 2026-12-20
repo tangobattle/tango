@@ -2,6 +2,7 @@
 
 use super::{App, EnterScope, Message, ScreenKey, PANE_SLIDE, ROOT_SLIDE};
 use crate::tabs;
+use crate::updater::Status;
 
 impl App {
     pub fn update(&mut self, message: Message) -> iced::Task<Message> {
@@ -72,6 +73,38 @@ impl App {
             Message::AnimTick => iced::Task::none(),
             Message::Quit => self.quit(),
             Message::Exit => iced::exit(),
+            Message::Updater(status) => {
+                self.update_status = status;
+                // The update goes in once the app has exited.
+                if matches!(self.update_status, Status::Installing { .. }) {
+                    // That can be before the window is even open, which says
+                    // nothing about whether its size is any good.
+                    self.config.window_geometry_unverified = false;
+                    self.persist_config();
+                    self.quit()
+                } else {
+                    iced::Task::none()
+                }
+            }
+            Message::InstallUpdate => {
+                let Status::Available { update, .. } = &self.update_status else {
+                    return iced::Task::none();
+                };
+                let update = update.clone();
+                self.update_status = Status::Downloading {
+                    version: update.version(),
+                    percent: 0,
+                };
+                iced::Task::stream(update.install()).map(Message::Updater)
+            }
+            Message::SkipUpdate => {
+                if let Status::Available { update, .. } = &self.update_status {
+                    self.update_status = Status::Skipped {
+                        version: update.version(),
+                    };
+                }
+                iced::Task::none()
+            }
             Message::TabSelected(t) => {
                 self.tab = t;
                 // A tab switch unmounts the input settings pane's capture

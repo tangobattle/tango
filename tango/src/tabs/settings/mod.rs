@@ -168,13 +168,8 @@ pub enum Message {
     /// New windowed size picked, as `(width, height)`.
     ResolutionChanged((f32, f32)),
     UiScaleChanged(f32),
-    ToggleEnableUpdater(bool),
     ToggleAllowPrereleaseUpgrades(bool),
     VolumeChanged(f32),
-    /// User clicked "Update Now" on the About panel. App's
-    /// settings handler calls `updater.finish_update()` which
-    /// hands off to the installer + exits the process.
-    UpdateNow,
     ThemeChanged(config::ThemeMode),
     AccentChanged(config::AccentColor),
     /// User clicked key `k` on the drawn console — the screen
@@ -229,7 +224,6 @@ pub enum ConfigChange {
     Fullscreen(bool),
     Resolution(f32, f32),
     UiScale(f32),
-    EnableUpdater(bool),
     AllowPrereleaseUpgrades(bool),
     Volume(f32),
     Theme(config::ThemeMode),
@@ -249,8 +243,6 @@ pub enum Effect {
     /// Ask for a new data folder with the native folder picker; the
     /// answer comes back as [`Message::DataFolderPicked`].
     PickDataFolder,
-    /// Install the downloaded update, which exits the process on success.
-    InstallUpdate,
 }
 
 impl State {
@@ -261,7 +253,6 @@ impl State {
         match msg {
             Message::OpenUrl(url) => Some(Effect::OpenUrl(url)),
             Message::OpenDataFolderPicker => Some(Effect::PickDataFolder),
-            Message::UpdateNow => Some(Effect::InstallUpdate),
             msg => self.change(msg).map(Effect::Change),
         }
     }
@@ -298,7 +289,7 @@ impl State {
             Message::ToggleShowOpponentSetup(b) => Some(ConfigChange::ShowOpponentSetup(b)),
             Message::PatchRepoChanged(s) => Some(ConfigChange::PatchRepo(s)),
             // Effects, taken by `update` before this.
-            Message::OpenDataFolderPicker | Message::UpdateNow | Message::OpenUrl(_) => None,
+            Message::OpenDataFolderPicker | Message::OpenUrl(_) => None,
             Message::DataFolderPicked(Some(path)) => Some(ConfigChange::DataPath(path)),
             // Dialog dismissed — nothing to change.
             Message::DataFolderPicked(None) => None,
@@ -311,7 +302,6 @@ impl State {
             Message::ToggleFullscreen(b) => Some(ConfigChange::Fullscreen(b)),
             Message::ResolutionChanged((w, h)) => Some(ConfigChange::Resolution(w, h)),
             Message::UiScaleChanged(s) => Some(ConfigChange::UiScale(s)),
-            Message::ToggleEnableUpdater(b) => Some(ConfigChange::EnableUpdater(b)),
             Message::ToggleAllowPrereleaseUpgrades(b) => Some(ConfigChange::AllowPrereleaseUpgrades(b)),
             Message::VolumeChanged(v) => Some(ConfigChange::Volume(v)),
             Message::ThemeChanged(t) => Some(ConfigChange::Theme(t)),
@@ -356,7 +346,7 @@ pub fn view<'a>(
     lang: &'a LanguageIdentifier,
     config: &'a config::Config,
     state: &'a State,
-    updater_status: crate::updater::Status,
+    update_status: &crate::updater::Status,
     gamepads: &'a crate::platform::input_capture::Gamepads,
     session_held: Option<&'a input::HeldState>,
 ) -> Element<'a, Message> {
@@ -402,7 +392,7 @@ pub fn view<'a>(
         SettingsTab::Audio => settings_audio(lang, config),
         SettingsTab::Input => settings_input(lang, config, state, session_held.unwrap_or(&state.held)),
         SettingsTab::Netplay => settings_netplay(lang, config),
-        SettingsTab::About => settings_about(lang, config, &state.about, updater_status),
+        SettingsTab::About => settings_about(lang, config, &state.about, update_status),
         // The status arg is consumed by About's call here; iced
         // discards the unused-on-other-tabs branches at runtime
         // so no double-clone is needed.

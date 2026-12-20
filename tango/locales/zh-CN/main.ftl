@@ -381,7 +381,6 @@ settings-data-folder = 数据文件夹
 settings-data-folder-change = 更改…
 settings-patch-repo = 补丁仓库
 settings-enable-patch-autoupdate = 在后台自动更新补丁
-settings-enable-updater = 自动检查应用更新
 settings-allow-prerelease-upgrades = 检查应用更新时包含预发布版本
 settings-netplay-frame-delay = 帧延迟
 settings-use-relay = 使用中继服务器
@@ -405,11 +404,13 @@ settings-ds-primary-screen-touch = 触摸屏
 settings-hide-emulator-border = 隐藏模拟器边框
 updater-current-version = 当前版本：{ $version }
 updater-latest-version = 最新版本：{ $version }
-updater-loading = 检查中…
-updater-up-to-date = v{ $version }（最新）
-updater-downloading = 正在下载：{ $pct }%
-updater-ready-to-update = 更新已下载，准备安装。
+updater-checking = 正在检查更新…
+updater-available = Tango v{ $version } 现已推出。
 updater-update-now = 立即更新
+updater-not-now = 以后再说
+updater-up-to-date = v{ $version }（最新）
+updater-updating = 正在更新到 Tango v{ $version }…
+updater-failed = 无法更新到 Tango v{ $version }。
 
 # Welcome screen
 welcome-title = 欢迎使用 Tango！

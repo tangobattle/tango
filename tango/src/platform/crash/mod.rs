@@ -22,3 +22,11 @@ const CRASH_SOCKET_ENV_VAR: &str = "TANGO_CRASH_SOCKET";
 pub fn is_child() -> bool {
     std::env::var(CHILD_ENV_VAR).as_deref() == Ok("1")
 }
+
+/// Forget that a supervisor started this process, for one that inherited
+/// the markers from a child rather than being handed them. Call only before
+/// any other thread starts.
+pub fn clear_child_env() {
+    std::env::remove_var(CHILD_ENV_VAR);
+    std::env::remove_var(CRASH_SOCKET_ENV_VAR);
+}

@@ -373,7 +373,6 @@ settings-group-emulator = エミュレーター
 settings-matchmaking-endpoint = マッチメイキングエンドポイント
 settings-patch-repo = パッチリポジトリ
 settings-enable-patch-autoupdate = パッチを自動更新する
-settings-enable-updater = アプリの更新を自動チェック
 settings-allow-prerelease-upgrades = プレリリースも対象にする
 settings-window-size = ウィンドウサイズ
 settings-fullscreen = フルスクリーン
@@ -391,11 +390,13 @@ settings-hide-emulator-border = エミュレーターの枠を非表示
 settings-video-filter = ビデオフィルター
 updater-current-version = 現在のバージョン: { $version }
 updater-latest-version = 最新バージョン: { $version }
-updater-loading = 確認中…
-updater-up-to-date = v{ $version } (最新)
-updater-downloading = ダウンロード中: { $pct }%
-updater-ready-to-update = 更新の準備が完了しました。
+updater-checking = 更新を確認中…
+updater-available = Tango v{ $version } が利用可能です。
 updater-update-now = 今すぐ更新
+updater-not-now = 後で
+updater-up-to-date = v{ $version } (最新)
+updater-updating = Tango v{ $version } に更新中…
+updater-failed = Tango v{ $version } に更新できませんでした。
 
 # Welcome screen
 welcome-title = Tango へようこそ！

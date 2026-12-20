@@ -3,11 +3,11 @@ set -e
 
 cd "$(dirname "$0")"
 
-tango_bin_path="$(pwd)/$(uname -m)/bin"
+tango_bin_path="$(pwd)/usr/bin"
 
 PATH="${tango_bin_path}:${PATH}"
 export PATH
 
 export WINIT_X11_SCALE_FACTOR="${WINIT_X11_SCALE_FACTOR:-1}"
 
-exec "${tango_bin_path}/tango"
+exec "${tango_bin_path}/tango" "$@"

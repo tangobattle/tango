@@ -133,16 +133,10 @@ pub(super) fn settings_general<'a>(lang: &'a LanguageIdentifier, config: &'a con
         ),
         settings_group(
             t!(lang, "settings-group-updates"),
-            vec![
-                option_row(
-                    t!(lang, "settings-enable-updater"),
-                    toggle(config.enable_updater, Message::ToggleEnableUpdater),
-                ),
-                option_row(
-                    t!(lang, "settings-allow-prerelease-upgrades"),
-                    toggle(config.allow_prerelease_upgrades, Message::ToggleAllowPrereleaseUpgrades),
-                ),
-            ],
+            vec![option_row(
+                t!(lang, "settings-allow-prerelease-upgrades"),
+                toggle(config.allow_prerelease_upgrades, Message::ToggleAllowPrereleaseUpgrades),
+            )],
         ),
     ]
     .spacing(24)

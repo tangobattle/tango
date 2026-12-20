@@ -23,7 +23,8 @@ cargo run --release --bin tango --no-default-features --features gamesupport-bn6
 
 Use `cargo build --release --bin tango` to build without launching.
 Platform packaging scripts in `linux/`, `macos/`, and `win/` use the
-optimized `release-dist` profile. The browser has a separate toolchain
+optimized `release-dist` profile, and need Velopack's `vpk` on the `PATH`
+at the version `tango/Cargo.toml` pins. The browser has a separate toolchain
 and server requirements; see [its build instructions](tango-lite-web/README.md).
 
 ## Find your way around

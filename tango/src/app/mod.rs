@@ -85,12 +85,9 @@ pub struct App {
     /// the patches scanner in place.
     patch_autoupdater: autoupdate::Autoupdater,
     downloads: downloads::Coordinator,
-    /// Self-updater. Polls GitHub every 30 min, streams the
-    /// platform installer into the cache dir, and on the
-    /// `finish_update` call (or next launch) hands off to the
-    /// installer. UI lives in Settings → About; toggle is in
-    /// Settings → Network.
-    updater: updater::Updater,
+    /// How the startup update is going. Until it's settled, the
+    /// app shows only that ([`ScreenKey::Updating`]).
+    update_status: updater::Status,
     /// Number of in-flight `rescan_off_thread` tasks. Gates the
     /// automatic rescan trigger (tab entry) so it doesn't stack
     /// workers, and the welcome screen's rescan button. A counter
@@ -171,6 +168,8 @@ const ROOT_SLIDE: f32 = 10.0;
 /// their entrances live in their own state.)
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ScreenKey {
+    /// The startup update check, and the update it found.
+    Updating,
     Welcome,
     Session,
     /// The post-match results card (no session active, but
@@ -220,18 +219,8 @@ impl App {
             patch_autoupdater.start();
         }
 
-        // Self-updater. Cache dir must exist before the
-        // download stream tries to write into it.
-        let updater_cache = updater::updater_cache_dir(&config);
-        let _ = std::fs::create_dir_all(&updater_cache);
-        let mut updater = updater::Updater::new(&updater_cache, config.allow_prerelease_upgrades);
-        // Apply any installer left over from a previous
-        // session BEFORE the UI comes up — if it succeeds,
-        // do_update exits the process here.
-        updater.finish_update();
-        if config.enable_updater {
-            updater.set_enabled(true);
-        }
+        let update_check = updater::check(config.allow_prerelease_upgrades);
+        updater::migrate::remove_old_downloads(&config.data_path);
 
         let mut play = tabs::play::State::default();
         // CLI `Join <code>` (or Discord deep-link routed through
@@ -264,7 +253,11 @@ impl App {
             patch_autoupdater,
             downloads: downloads::Coordinator::default(),
             replay_controller: replay_controller::Controller::default(),
-            updater,
+            update_status: if update_check.is_some() {
+                updater::Status::Checking
+            } else {
+                updater::Status::Unknown
+            },
             rescans_in_flight: 0,
             library_scanned: false,
             replays_scanned: false,
@@ -277,8 +270,11 @@ impl App {
             exit_pending: false,
         };
         app.refresh_loaded();
-        let scan = app.boot_scan();
-        (app, scan)
+        let mut boot = vec![app.boot_scan()];
+        if let Some(update_check) = update_check {
+            boot.push(iced::Task::perform(update_check, Message::Updater));
+        }
+        (app, iced::Task::batch(boot))
     }
 
     /// Queue `self.config` for persistence on the background writer —
@@ -298,7 +294,9 @@ impl App {
     /// across an `update` dispatch means the screen was swapped
     /// wholesale — the trigger for [`App::screen_enter`].
     fn screen_key(&self) -> ScreenKey {
-        if self.config.nickname.is_none() {
+        if self.update_status.is_pending() {
+            ScreenKey::Updating
+        } else if self.config.nickname.is_none() {
             ScreenKey::Welcome
         } else if self.session.is_active() {
             ScreenKey::Session

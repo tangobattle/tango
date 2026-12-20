@@ -8,8 +8,10 @@ use super::{App, EnterScope, Message, Tab, ROOT_SLIDE};
 use crate::i18n::t;
 use crate::session;
 use crate::tabs;
+use crate::ui::style::{PICKER_HEIGHT, STANDARD_PADDING};
 use crate::ui::theme::theme_for;
 use crate::ui::{anim, widgets};
+use crate::updater::Status;
 use iced::widget::container;
 use iced::widget::space::horizontal as horizontal_space;
 use iced::{Alignment, Element, Fill, Theme};
@@ -26,6 +28,13 @@ impl App {
         // `screen_enter_scope`).
         let now = iced::time::Instant::now();
         let enter = self.screen_enter.progress(now);
+
+        if self.update_status.is_pending() {
+            return iced::widget::stack![widgets::cyber_backdrop(), update_screen(lang, &self.update_status)]
+                .width(Fill)
+                .height(Fill)
+                .into();
+        }
 
         // First-run gate: no main UI until the user picks a nickname.
         // Sits on the same cyberworld backdrop as the main shell so
@@ -101,7 +110,7 @@ impl App {
                     lang,
                     &self.config,
                     &self.settings,
-                    self.updater.status_blocking(),
+                    &self.update_status,
                     &self.gamepads,
                     Some(&self.session.input_held),
                 )
@@ -291,7 +300,7 @@ impl App {
                 lang,
                 &self.config,
                 &self.settings,
-                self.updater.status_blocking(),
+                &self.update_status,
                 &self.gamepads,
                 None,
             )
@@ -426,4 +435,63 @@ fn top_bar(lang: &LanguageIdentifier, active: Tab, lobby_badge: bool, fullscreen
         .width(Fill)
         .style(widgets::hud_bar)
         .into()
+}
+
+/// The startup screen: up while the updater finds out whether there is a
+/// newer version, then to ask whether to install it, and then for as long
+/// as that takes. The buttons and the progress bar share a slot so that
+/// nothing else moves between one and the next.
+fn update_screen<'a>(lang: &LanguageIdentifier, status: &Status) -> Element<'a, Message> {
+    let bar = |percent: u64| {
+        iced::widget::progress_bar(0.0..=100.0, percent as f32)
+            .girth(iced::Length::Fixed(3.0))
+            .length(iced::Length::Fixed(240.0))
+            .style(widgets::slim_progress_bar)
+    };
+    let (caption, action): (String, Element<'a, Message>) = match status {
+        Status::Available { update, failed } => {
+            let version = update.version();
+            (
+                if *failed {
+                    t!(lang, "updater-failed", version = version)
+                } else {
+                    t!(lang, "updater-available", version = version)
+                },
+                row![
+                    widgets::labeled_icon_button(
+                        lucide_icons::Icon::Download,
+                        t!(lang, "updater-update-now"),
+                        Message::InstallUpdate,
+                        STANDARD_PADDING,
+                        widgets::primary_button,
+                    ),
+                    iced::widget::button(iced::widget::text(t!(lang, "updater-not-now")))
+                        .padding(STANDARD_PADDING)
+                        .style(widgets::neutral)
+                        .on_press(Message::SkipUpdate),
+                ]
+                .spacing(8)
+                .into(),
+            )
+        }
+        Status::Downloading { version, percent } => (
+            t!(lang, "updater-updating", version = version.clone()),
+            bar(*percent).into(),
+        ),
+        Status::Installing { version } => (t!(lang, "updater-updating", version = version.clone()), bar(100).into()),
+        Status::Checking | Status::UpToDate | Status::Unknown | Status::Skipped { .. } => {
+            (t!(lang, "updater-checking"), bar(0).into())
+        }
+    };
+    container(
+        column![
+            widgets::emblem(),
+            iced::widget::text(caption),
+            container(action).center_y(PICKER_HEIGHT),
+        ]
+        .spacing(16)
+        .align_x(Alignment::Center),
+    )
+    .center(Fill)
+    .into()
 }

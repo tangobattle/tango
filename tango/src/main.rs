@@ -61,6 +61,7 @@ enum Command {
 }
 
 pub fn main() {
+    updater::startup();
     if platform::crash::is_child() {
         // Child process — the actual UI. Stderr is captured by
         // the parent into the log file, so any panic backtrace
