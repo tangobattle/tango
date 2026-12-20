@@ -8212,7 +8212,7 @@ dependencies = [
 [[package]]
 name = "tango-signaling"
 version = "0.1.0"
-source = "git+https://github.com/tangobattle/tango-signaling#9bb6485b120ff9c316e824cec30bf42a02438077"
+source = "git+https://github.com/tangobattle/tango-signaling#93f678dd89dd7045cddc4e4eb5b7fb5cda13b5bd"
 dependencies = [
  "datachannel-wrapper",
  "futures",
