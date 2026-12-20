@@ -148,11 +148,14 @@ jobs:
           save-if: false
 
       # using venv to avoid: "The directory '/Users/runner/Library/Caches/pip' or its parent directory is not owned or is not writable by the current user"
+      #
+      # dmgbuild is pinned because 2.0.0 dropped UDBZ, the image format
+      # dmgbuild.settings.py asks for.
       - name: Build
         run: |
           python3 -m venv ./macos/venv
           source ./macos/venv/bin/activate
-          python3 -m pip install semver==3.0.0-dev3 toml dmgbuild pyobjc-framework-Quartz mako
+          python3 -m pip install semver==3.0.0-dev3 toml dmgbuild==1.6.7 pyobjc-framework-Quartz mako
           ./macos/build.sh
 
       - uses: softprops/action-gh-release@v2

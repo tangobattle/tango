@@ -52,8 +52,10 @@ cp ../target/x86_64-pc-windows-msvc/release-dist/tango.exe .
 
 angle_zip_url="https://github.com/google/gfbuild-angle/releases/download/github%2Fgoogle%2Fgfbuild-angle%2Ff810e998993290f049bbdad4fae975e4867100ad/gfbuild-angle-f810e998993290f049bbdad4fae975e4867100ad-Windows_x64_Release.zip"
 curl -L -o angle.zip "${angle_zip_url}"
-unzip -o -j angle.zip "lib/libEGL.dll" "lib/libGLESv2.dll" -d .
-rm angle.zip
+# Python rather than unzip, which the windows-2022 runner image no longer has.
+python3 -m zipfile -e angle.zip angle
+mv angle/lib/libEGL.dll angle/lib/libGLESv2.dll .
+rm -r angle angle.zip
 
 ffmpeg_version="8.1.2"
 curl -L -o ffmpeg.exe "https://github.com/tangobattle/ffmpeg-build/releases/download/ffmpeg-${ffmpeg_version}/ffmpeg-windows-x86_64.exe"
