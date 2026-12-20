@@ -47,6 +47,7 @@ async-trait = "0.1"
 base64 = "0.22"
 bincode = "1"
 bps = { git = "https://github.com/tangobattle/bps" }
+anypad = { git = "https://github.com/bigfarts/anypad" }
 bytemuck = "1"
 byteorder = "1"
 c2rust-bitfields = "0.22"
@@ -57,7 +58,6 @@ datachannel-wrapper = { git = "https://github.com/tangobattle/datachannel-wrappe
 encoder-facade = { git = "https://github.com/tangobattle/encoder-facade" }
 fluent-templates = "0.14"
 futures = "0.3"
-gamepad-facade = { git = "https://github.com/tangobattle/gamepad-facade", default-features = false }
 getgud = { git = "https://github.com/tangobattle/getgud" }
 iced = { version = "0.14", features = ["tokio", "image-without-codecs", "markdown", "canvas", "advanced"] }
 iced_graphics = { version = "0.14", features = ["geometry"] }

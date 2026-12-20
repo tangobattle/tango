@@ -357,6 +357,7 @@ pub fn view<'a>(
     config: &'a config::Config,
     state: &'a State,
     updater_status: crate::updater::Status,
+    gamepads: &'a crate::platform::input_capture::Gamepads,
     session_held: Option<&'a input::HeldState>,
 ) -> Element<'a, Message> {
     let active = state.active_tab;
@@ -435,8 +436,8 @@ pub fn view<'a>(
 
     // Input pane: wrap the settings UI in `InputCapture` so both
     // keyboard and gamepad events flow through one synchronous path.
-    // Without the wrapper we'd be idle and SDL3's pump (main-thread
-    // only) wouldn't get drained. While the user is rebinding a key
+    // Without the wrapper we'd be idle and nothing would poll the
+    // gamepads. While the user is rebinding a key
     // the callback publishes a `BindingCaptured` for the first key
     // press, button press, or axis-past-threshold event; everything
     // else (releases included) folds into `State::held` as `LiveInput`
@@ -445,7 +446,7 @@ pub fn view<'a>(
     // no wrapper here (see `session_held` on [`view`]).
     let capturing = state.capture_target.is_some();
     if capturing || (state.active_tab == SettingsTab::Input && session_held.is_none()) {
-        crate::platform::input_capture::InputCapture::new(root, move |input| {
+        crate::platform::input_capture::InputCapture::new(root, gamepads, move |input| {
             if capturing {
                 let captured = match input {
                     crate::platform::input_capture::Input::Keyboard(iced::keyboard::Event::KeyPressed {
@@ -457,18 +458,19 @@ pub fn view<'a>(
                     // button/axis from any controller wins, so the source
                     // `id` is ignored here.
                     crate::platform::input_capture::Input::Gamepad(ev) => match ev.kind {
-                        gamepad_facade::EventKind::ButtonDown(b) => {
+                        anypad::EventKind::Pressed(b) => {
                             Some(input::PhysicalInput::Button(input::GamepadButton::from_gamepad(b)))
                         }
-                        gamepad_facade::EventKind::AxisMotion { axis, value } => (value.abs() > input::AXIS_THRESHOLD)
-                            .then_some(input::PhysicalInput::Axis {
+                        anypad::EventKind::Moved(axis, value) => {
+                            (value.abs() > input::AXIS_THRESHOLD).then_some(input::PhysicalInput::Axis {
                                 axis: input::GamepadAxis::from_gamepad(axis),
                                 dir: if value > 0.0 {
                                     input::AxisDir::Positive
                                 } else {
                                     input::AxisDir::Negative
                                 },
-                            }),
+                            })
+                        }
                         _ => None,
                     },
                 };

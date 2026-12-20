@@ -49,11 +49,9 @@ tango-match = { path = "../tango-match" }
 tango-replay = { path = "../tango-replay" }
 tango-replay-renderer = { path = "../tango-replay-renderer" }
 tango-session = { path = "../tango-session" }
-# Gamepad input. The crate is a facade over a gamepad-only SDL3 build
-# natively and the browser Gamepad API on wasm; all the backend glue and
-# the SDL subsystem trim live there, and tango sees only its
-# backend-neutral `Button`/`Axis`/`GamepadEvent` types.
-gamepad-facade = { workspace = true, default-features = true }
+# Gamepad input, in Rust on every system: the crate reads the
+# controllers itself (HID, USB) and knows them as SDL does.
+anypad.workspace = true
 # Native audio output. The session side always mixes at 48 kHz; this
 # boundary negotiates the current default device's format and converts
 # to it, so a device swap can change sample rate without rebuilding the

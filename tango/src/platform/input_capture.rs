@@ -15,8 +15,7 @@
 //!
 //! Keyboard events arrive as `Event::Keyboard` and are forwarded
 //! verbatim. Gamepads aren't part of iced's event stream, so we
-//! drain SDL3's event pump (via the main-thread helper in the
-//! [`gamepad_facade`] crate) on every `RedrawRequested` — which
+//! poll the app's [`Gamepads`] on every `RedrawRequested` — which
 //! `interface.update` synthesizes once per redraw (see the
 //! `let redraw_event` block in `iced_winit::run_with_executor`).
 //!
@@ -25,6 +24,8 @@
 //! per-frame `frame_callback`), so gamepad polling lines up with
 //! the GBA's vblank instead of spinning on `shell.request_redraw()`.
 
+use std::cell::RefCell;
+
 use iced::advanced::layout;
 use iced::advanced::overlay;
 use iced::advanced::renderer;
@@ -32,13 +33,12 @@ use iced::advanced::widget::{Operation, Tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget};
 use iced::{mouse, window, Element, Event, Length, Rectangle, Size, Vector};
 
-use gamepad_facade::Event as GamepadEvent;
+use anypad::Event as GamepadEvent;
 
 /// Tagged input handed to the [`InputCapture`] callback. Keyboard
 /// events borrow the iced event so the caller can pattern-match
 /// without cloning; gamepad events come pre-normalized from the
-/// [`gamepad_facade`] crate, which presents one backend-neutral surface
-/// over SDL3 and the browser Gamepad API.
+/// [`anypad`] crate, which is the same on every system.
 pub enum Input<'a> {
     Keyboard(&'a iced::keyboard::Event),
     Gamepad(&'a GamepadEvent),
@@ -62,20 +62,20 @@ impl Input<'_> {
                 _ => return None,
             },
             Input::Gamepad(ev) => {
-                use gamepad_facade::EventKind as K;
-                let id = ev.id;
+                use anypad::EventKind as K;
+                let id = ev.pad;
                 match ev.kind {
-                    K::ButtonDown(b) => crate::platform::input::Event::Button {
+                    K::Pressed(b) => crate::platform::input::Event::Button {
                         id,
                         button: crate::platform::input::GamepadButton::from_gamepad(b),
                         pressed: true,
                     },
-                    K::ButtonUp(b) => crate::platform::input::Event::Button {
+                    K::Released(b) => crate::platform::input::Event::Button {
                         id,
                         button: crate::platform::input::GamepadButton::from_gamepad(b),
                         pressed: false,
                     },
-                    K::AxisMotion { axis, value } => crate::platform::input::Event::Axis {
+                    K::Moved(axis, value) => crate::platform::input::Event::Axis {
                         id,
                         axis: crate::platform::input::GamepadAxis::from_gamepad(axis),
                         value,
@@ -83,25 +83,57 @@ impl Input<'_> {
                     K::Disconnected => crate::platform::input::Event::GamepadDisconnected { id },
                     // Connect needs no state — the held-state map creates
                     // the pad's entry lazily on its first button/axis.
-                    K::Connected => return None,
+                    // Nothing binds a touchpad's fingers or a motion
+                    // sensor, or shows a battery.
+                    K::Connected | K::Touched { .. } | K::Lifted { .. } | K::Sensed(_) | K::Battery(_) => return None,
                 }
             }
         })
     }
 }
 
+/// The system's gamepads. The app owns them, and whichever
+/// [`InputCapture`] is on screen reads them — through a `RefCell`,
+/// because a view only borrows the app.
+pub struct Gamepads(RefCell<Option<anypad::Gamepads>>);
+
+impl Gamepads {
+    /// Start reading gamepads. Called as the app starts, so the first
+    /// emulator session's first redraw doesn't pay for opening every
+    /// attached controller — and on the main thread, whose run loop
+    /// tells of controllers on macOS.
+    pub fn new() -> Self {
+        Self(RefCell::new(
+            anypad::Gamepads::new()
+                .map_err(|e| log::warn!("gamepads: can't be read, going on without them: {e}"))
+                .ok(),
+        ))
+    }
+
+    fn poll(&self) -> Vec<GamepadEvent> {
+        self.0
+            .borrow_mut()
+            .as_mut()
+            .map(anypad::Gamepads::poll)
+            .unwrap_or_default()
+    }
+}
+
 pub struct InputCapture<'a, Message, Theme = iced::Theme, Renderer = iced::Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
+    gamepads: &'a Gamepads,
     on_input: Box<dyn Fn(Input<'_>) -> Option<Message> + 'a>,
 }
 
 impl<'a, Message, Theme, Renderer> InputCapture<'a, Message, Theme, Renderer> {
     pub fn new(
         content: impl Into<Element<'a, Message, Theme, Renderer>>,
+        gamepads: &'a Gamepads,
         on_input: impl Fn(Input<'_>) -> Option<Message> + 'a,
     ) -> Self {
         Self {
             content: content.into(),
+            gamepads,
             on_input: Box::new(on_input),
         }
     }
@@ -170,10 +202,9 @@ where
                 }
             }
             Event::Window(window::Event::RedrawRequested(_)) => {
-                // Pull the gamepad stream dry (gilrs-style) — one frame's
-                // worth of per-device events, coalesced downstream by
-                // `HeldState`.
-                while let Some(ev) = gamepad_facade::next_event() {
+                // One frame's worth of per-device events, coalesced
+                // downstream by `HeldState`.
+                for ev in self.gamepads.poll() {
                     if let Some(message) = (self.on_input)(Input::Gamepad(&ev)) {
                         shell.publish(message);
                     }

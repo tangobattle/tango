@@ -126,10 +126,9 @@ web-sys = { version = "0.3", features = [
 # design. Named here purely to turn that feature on for the whole build.
 getrandom = { version = "0.2", features = ["js"] }
 
-# Gamepads. The crate is a facade over SDL3 natively and the browser's
-# Gamepad API on wasm; `default-features = false` drops the SDL half,
-# which this target never links anyway.
-gamepad-facade.workspace = true
+# Gamepads: the browser's Gamepad API, through the crate the desktop app
+# reads its controllers with.
+anypad.workspace = true
 # `native` off: that feature is the std-fs + reqwest + Steam half. This
 # crate supplies the browser implementations of the two seams instead
 # (see `storage` / `http`).

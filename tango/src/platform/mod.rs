@@ -4,7 +4,7 @@
 //! * [`audio`]: CPAL audio output and session-stream routing.
 //! * [`input`] + [`input_capture`]: physical-input mapping for the
 //!   emulator sessions and the capture flow that rebinds it. Gamepad
-//!   input itself comes from the standalone [`gamepad_facade`] crate.
+//!   input itself comes from the standalone [`anypad`] crate.
 //! * [`video`]: the wgpu framebuffer widget and its upscale effects.
 //! * [`crash`]: native crash capture — the supervisor process and the
 //!   hooks it installs in the child UI.

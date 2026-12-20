@@ -4,7 +4,7 @@
 mod config;
 mod i18n;
 mod library; // tango-library bound to the native filesystem + HTTP, plus desktop-only jobs
-mod platform; // host-machine glue: SDL input, CPAL audio, video, crash capture
+mod platform; // host-machine glue: gamepad input, CPAL audio, video, crash capture
 mod ui; // look-and-feel toolkit: widgets, style, theme, animation
 
 // Netplay: `tango_lobby` owns the connection lifecycle; `netplay` bridges
@@ -198,13 +198,6 @@ fn run_app() -> iced::Result {
     // Route the emulator's global logger through `c_log` too — without
     // this, the prefetcher's bare core falls through to the emulator's
     // printf stub and spams `GBA BIOS: SWI: …` lines straight to stdout.
-
-    // Initialize SDL3 + warm the gamepad context now (main thread) so
-    // the first emulator session's first redraw doesn't pay for
-    // SDL_Init + enumerating + opening every attached controller. sdl3
-    // enforces "first thread to call init owns the pump", so this has to
-    // happen on the iced/winit main thread.
-    gamepad_facade::init("Tango");
 
     // Windows-only auto-fallback to ANGLE for old Intel iGPUs.
     // We enumerate `Backends::PRIMARY` (DX12 + Vulkan) up front

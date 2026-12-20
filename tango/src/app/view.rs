@@ -102,6 +102,7 @@ impl App {
                     &self.config,
                     &self.settings,
                     self.updater.status_blocking(),
+                    &self.gamepads,
                     Some(&self.session.input_held),
                 )
                 .map(Message::Settings);
@@ -167,7 +168,7 @@ impl App {
                 .session
                 .active_as::<session::replay::ReplaySession>()
                 .map(|replay| replay.speed());
-            return crate::platform::input_capture::InputCapture::new(composed, move |input| {
+            return crate::platform::input_capture::InputCapture::new(composed, &self.gamepads, move |input| {
                 // Esc is reserved as the in-session escape/menu key —
                 // it never reaches the joyflag pipeline so the user
                 // can't accidentally hide it behind a mapping. Both
@@ -220,7 +221,7 @@ impl App {
             };
             // Esc dismisses — through the same synchronous capture wrapper
             // the session uses, so it works without any widget focused.
-            return crate::platform::input_capture::InputCapture::new(composed, |input| {
+            return crate::platform::input_capture::InputCapture::new(composed, &self.gamepads, |input| {
                 if let crate::platform::input_capture::Input::Keyboard(iced::keyboard::Event::KeyPressed {
                     physical_key,
                     ..
@@ -286,10 +287,15 @@ impl App {
                     !self.library_scanned,
                 )
                 .map(Message::Patches),
-            Tab::Settings => {
-                tabs::settings::view(lang, &self.config, &self.settings, self.updater.status_blocking(), None)
-                    .map(Message::Settings)
-            }
+            Tab::Settings => tabs::settings::view(
+                lang,
+                &self.config,
+                &self.settings,
+                self.updater.status_blocking(),
+                &self.gamepads,
+                None,
+            )
+            .map(Message::Settings),
         };
 
         // Body content rides on the drawn cyberworld backdrop (the

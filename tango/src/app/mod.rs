@@ -66,6 +66,11 @@ pub struct App {
     /// Owns the active runtime and its presentation, including post-match results.
     session: session::State,
 
+    /// The attached controllers, read by the [`InputCapture`] on screen.
+    ///
+    /// [`InputCapture`]: crate::platform::input_capture::InputCapture
+    gamepads: crate::platform::input_capture::Gamepads,
+
     /// Discord rich-presence client (background tokio task auto-
     /// reconnects). Activity is pushed once per second via the
     /// `DiscordTick` subscription, plus on session start/end.
@@ -253,6 +258,7 @@ impl App {
             patches: PatchesState::default(),
             session: session::State::new(),
             netplay: netplay::State::new(),
+            gamepads: crate::platform::input_capture::Gamepads::new(),
             discord: discord::Client::new(),
             session_started_at: None,
             patch_autoupdater,
@@ -350,7 +356,7 @@ impl App {
                 _ => false,
             };
         // The input settings pane needs redraws too: its live binding
-        // highlight polls the gamepad from the SDL pump, which only runs
+        // highlight polls the gamepads, which only happens
         // on RedrawRequested — with no session (whose vblank notify
         // drives redraws) and no animation, a pad press would otherwise
         // sit unseen until some other event happened to redraw.

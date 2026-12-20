@@ -23,7 +23,9 @@ thread_local! {
     /// merged into one word, centring the stick would release a d-pad
     /// direction that is still held. Keyed by device so unplugging one
     /// can't leave another's buttons stuck down.
-    static PADS: RefCell<HashMap<gamepad_facade::Id, Pad>> = RefCell::new(HashMap::new());
+    static PADS: RefCell<HashMap<anypad::Id, Pad>> = RefCell::new(HashMap::new());
+    /// The browser's controllers, from [`install_gamepads`] on.
+    static GAMEPADS: RefCell<Option<anypad::Gamepads>> = const { RefCell::new(None) };
     /// The stylus, for a console with a touch screen: where it is
     /// pressed on that screen, in the screen's own pixels, or `None`
     /// lifted. Written by the play screen's pointer handlers, read by
@@ -89,48 +91,51 @@ const STICK_THRESHOLD: f32 = 0.5;
 /// Gamepad API only reveals a pad after the user presses something on
 /// it, so there is nothing to wait for and nothing to re-init.
 pub fn install_gamepads() {
-    gamepad_facade::init("Tango Lite");
+    match anypad::Gamepads::new() {
+        Ok(gamepads) => GAMEPADS.with(|g| *g.borrow_mut() = Some(gamepads)),
+        Err(e) => log::warn!("gamepads: can't be read, going on without them: {e}"),
+    }
 }
 
 /// Drain whatever the controllers have done since the last call.
 ///
 /// Driven from the pump rather than an event listener because the
 /// browser's Gamepad API has no events to listen to — it is a snapshot
-/// you diff, which is exactly what the facade does inside `next_event`.
+/// you diff, which is exactly what [`anypad::Gamepads::poll`] does.
 pub fn poll_gamepads() {
-    while let Some(event) = gamepad_facade::next_event() {
+    let events = GAMEPADS.with(|g| g.borrow_mut().as_mut().map(anypad::Gamepads::poll).unwrap_or_default());
+    for event in events {
         PADS.with(|pads| {
             let mut pads = pads.borrow_mut();
             match event.kind {
-                gamepad_facade::EventKind::Connected => {
-                    pads.entry(event.id).or_default();
+                anypad::EventKind::Connected => {
+                    pads.entry(event.pad).or_default();
                 }
                 // Drop its state rather than leaving the bits it was
                 // holding folded into every later frame.
-                gamepad_facade::EventKind::Disconnected => {
-                    pads.remove(&event.id);
+                anypad::EventKind::Disconnected => {
+                    pads.remove(&event.pad);
                 }
-                gamepad_facade::EventKind::ButtonDown(button) => {
+                anypad::EventKind::Pressed(button) => {
                     if let Some(mask) = button_mask(button) {
-                        pads.entry(event.id).or_default().buttons |= mask;
+                        pads.entry(event.pad).or_default().buttons |= mask;
                     }
                 }
-                gamepad_facade::EventKind::ButtonUp(button) => {
+                anypad::EventKind::Released(button) => {
                     if let Some(mask) = button_mask(button) {
-                        pads.entry(event.id).or_default().buttons &= !mask;
+                        pads.entry(event.pad).or_default().buttons &= !mask;
                     }
                 }
-                gamepad_facade::EventKind::AxisMotion { axis, value } => {
+                anypad::EventKind::Moved(axis, value) => {
                     let (negative, positive) = match axis {
-                        gamepad_facade::Axis::LeftX => (keys::LEFT, keys::RIGHT),
-                        // Up is negative, in SDL's convention and the
-                        // browser's alike.
-                        gamepad_facade::Axis::LeftY => (keys::UP, keys::DOWN),
+                        anypad::Axis::LeftX => (keys::LEFT, keys::RIGHT),
+                        // Up is negative.
+                        anypad::Axis::LeftY => (keys::UP, keys::DOWN),
                         // The right stick and the triggers have nothing
                         // to drive on a GBA.
                         _ => return,
                     };
-                    let held = &mut pads.entry(event.id).or_default().axes;
+                    let held = &mut pads.entry(event.pad).or_default().axes;
                     *held &= !(negative | positive);
                     if value <= -STICK_THRESHOLD {
                         *held |= negative;
@@ -138,6 +143,8 @@ pub fn poll_gamepads() {
                         *held |= positive;
                     }
                 }
+                // A finger on a touchpad, a motion sensor, a battery.
+                _ => {}
             }
         });
     }
@@ -145,8 +152,8 @@ pub fn poll_gamepads() {
 
 /// The desktop app's default pad layout, which is the legacy app's:
 /// face buttons in the Xbox arrangement, shoulders for L/R.
-fn button_mask(button: gamepad_facade::Button) -> Option<u32> {
-    use gamepad_facade::Button as B;
+fn button_mask(button: anypad::Button) -> Option<u32> {
+    use anypad::Button as B;
     Some(match button {
         B::South => keys::A,
         B::East => keys::B,

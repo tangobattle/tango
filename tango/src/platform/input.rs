@@ -19,7 +19,7 @@
 //!
 //! [`Code`]: iced::keyboard::key::Code
 
-use gamepad_facade::Id as GamepadId;
+use anypad::Id as GamepadId;
 use iced::keyboard::key::{Code, NativeCode, Physical};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -217,14 +217,14 @@ pub enum AxisDir {
     Negative,
 }
 
-/// Gamepad buttons we expose for binding — the full set SDL3 can
-/// report, mapped from [`gamepad_facade::Button`] in [`Self::from_gamepad`].
+/// Gamepad buttons we expose for binding — the full set [`anypad`] can
+/// report, mapped from [`anypad::Button`] in [`Self::from_gamepad`].
 /// This mirror carries the serde representation of the on-disk config
-/// and the localized display labels, which the SDL-facing crate
-/// deliberately doesn't. Beyond the standard Xbox/PS face/shoulder/d-pad
+/// and the localized display labels, which that crate deliberately
+/// doesn't. Beyond the standard Xbox/PS face/shoulder/d-pad
 /// layout this covers the extras on fancier pads: the `Misc*`
 /// share/capture-style buttons, the four back paddles, and the touchpad
-/// click. Triggers aren't buttons here — SDL3 reports them as axes, so
+/// click. Triggers aren't buttons here — they are reported as axes, so
 /// bind them through [`GamepadAxis::TriggerLeft`] /
 /// [`GamepadAxis::TriggerRight`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -259,8 +259,8 @@ pub enum GamepadButton {
 }
 
 impl GamepadButton {
-    pub fn from_gamepad(b: gamepad_facade::Button) -> Self {
-        use gamepad_facade::Button as B;
+    pub fn from_gamepad(b: anypad::Button) -> Self {
+        use anypad::Button as B;
         match b {
             B::South => Self::South,
             B::East => Self::East,
@@ -338,16 +338,16 @@ pub enum GamepadAxis {
 }
 
 impl GamepadAxis {
-    /// Map a raw [`gamepad_facade::Axis`] to our binding-facing axis.
-    pub fn from_gamepad(a: gamepad_facade::Axis) -> Self {
-        use gamepad_facade::Axis as A;
+    /// Map a raw [`anypad::Axis`] to our binding-facing axis.
+    pub fn from_gamepad(a: anypad::Axis) -> Self {
+        use anypad::Axis as A;
         match a {
             A::LeftX => Self::LeftStickX,
             A::LeftY => Self::LeftStickY,
             A::RightX => Self::RightStickX,
             A::RightY => Self::RightStickY,
-            A::TriggerLeft => Self::TriggerLeft,
-            A::TriggerRight => Self::TriggerRight,
+            A::LeftTrigger => Self::TriggerLeft,
+            A::RightTrigger => Self::TriggerRight,
         }
     }
 
@@ -547,7 +547,7 @@ pub enum MappedKey {
 /// [`crate::platform::input_capture::Input::to_event`]).
 ///
 /// Gamepad events are tagged with the source [`GamepadId`]: the
-/// [`gamepad_facade`] crate emits per-device now, and [`HeldState`]
+/// [`anypad`] crate emits per-device, and [`HeldState`]
 /// coalesces every pad into one logical controller (see its docs).
 #[derive(Debug, Clone)]
 pub enum Event {
@@ -577,7 +577,7 @@ pub enum Event {
 /// gamepad. The session loop updates this on every key/gamepad
 /// event then asks the Mapping to compute the resulting joyflags.
 ///
-/// Gamepad state is tracked per device: the [`gamepad_facade`] crate
+/// Gamepad state is tracked per device: the [`anypad`] crate
 /// reports each pad's buttons/axes separately, and this type does the
 /// coalescing — a binding counts as held if *any* connected pad holds
 /// it. Keeping the pads separate is what lets one controller unplug

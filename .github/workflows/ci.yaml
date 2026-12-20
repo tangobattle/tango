@@ -194,11 +194,11 @@ jobs:
           cache-on-failure: true
 
       # Same list release.yaml installs: the build scripts pkg-config for
-      # SDL2 and friends whether or not anything gets linked afterwards.
+      # ALSA and friends whether or not anything gets linked afterwards.
       - name: Install system packages
         run: |
           sudo apt-get update -y
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y alsa build-essential clang cmake curl fuse git libnss3 librust-atk-dev librust-gdk-pixbuf-dev librust-gdk-sys-dev librust-pango-dev libsdl2-dev pkgconf sudo wget
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y alsa build-essential clang cmake curl fuse git libasound2-dev libnss3 librust-atk-dev librust-gdk-pixbuf-dev librust-gdk-sys-dev librust-pango-dev pkgconf sudo wget
 
       - name: Check
         run: cargo check --bin tango --features gamesupport-all --profile release-dist --target x86_64-unknown-linux-gnu
