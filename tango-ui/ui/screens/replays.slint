@@ -1,0 +1,736 @@
+// Replays: the matches recorded, newest first, at the left (by game, by
+// when, or by a search), and those queued to watch under them; the one
+// chosen at the right: what it was, with Watch, Queue and Render under it,
+// the match's HP round by round, who played it, and the build of the one
+// picked as it was.
+
+import { Host, Theme, Tr } from "../theme.slint";
+import { Nav, Focusable } from "../nav.slint";
+import { Button, ButtonKind, Check, Cut, Field, Label, ListView, Picker, Title } from "../widgets.slint";
+import { BuildView } from "../build.slint";
+import { ChartRound, MatchChart } from "../chart.slint";
+
+export struct ReplayRow {
+    title: string,
+    caption: string,
+    side: string,
+    // Not a whole match: it stopped before its end.
+    cut: bool,
+    // How far a render of it to a video has gone (-1 none going).
+    export: float,
+}
+
+// A replay queued to watch.
+export struct QueueRow {
+    title: string,
+    caption: string,
+    // Its file has gone since it was queued.
+    gone: bool,
+}
+
+// A section a render can include.
+export struct RenderRound {
+    text: string,
+    on: bool,
+}
+
+export enum RenderState {
+    form,
+    rendering,
+    done,
+    failed,
+}
+
+export global ReplaysView {
+    in property <[ReplayRow]> rows;
+    in property <int> selected: -1;
+    in property <string> game;
+    in property <string> when;
+    in property <string> search;
+    in property <bool> incomplete;
+    // What the list is doing, or that it has none.
+    in property <string> note;
+
+    // The replay chosen.
+    in property <bool> shown;
+    in property <string> title;
+    // When, what match, how many rounds and how long; and its file.
+    in property <string> meta;
+    in property <string> file;
+    in property <bool> can-watch;
+    // Why it can't be watched, or how its patch's download goes.
+    in property <string> watch-note;
+    // Its patches' downloads: 0 none, 1 running, 2 failed.
+    in property <int> watch-fetch;
+    // Which player's build shows: 0 the one who recorded it, 1 the other.
+    in property <int> side;
+    in property <string> you;
+    in property <string> opponent;
+    // The game each played, and its patch.
+    in property <string> you-game;
+    in property <string> opponent-game;
+    in property <bool> has-build;
+
+    // The match round by round, as its analysis has it so far, and what to
+    // say over it (analyzing, or that it can't be).
+    in property <[ChartRound]> chart;
+    in property <string> chart-note;
+    in property <string> max-hp;
+    // The pointer on the chart: where (a section and how far across it,
+    // -1 off it), and what the chart has there.
+    in property <string> chart-readout;
+    in property <int> chart-readout-at: -1;
+    in property <float> chart-readout-x;
+    callback chart-hover(int, float);
+    // Streamer mode: the chart hidden until asked for.
+    in property <bool> chart-masked;
+
+    // The replays to watch after this one, in order.
+    in property <[QueueRow]> queue;
+    in property <string> queue-title;
+
+    // A render of the replay: its settings, then how it goes.
+    in property <bool> rendering;
+    in property <string> render-title;
+    in property <RenderState> render-state;
+    in property <string> render-scale;
+    in property <bool> render-twosided;
+    in property <[RenderRound]> render-rounds;
+    in property <string> render-rounds-note;
+    in property <float> render-progress;
+    in property <string> render-message;
+    in property <bool> render-stopping;
+}
+
+
+// A replay queued: its place, when, and who and what.
+component QueueItem inherits Rectangle {
+    in property <QueueRow> entry;
+    in property <int> index;
+    background: hit.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.entry.title;
+    hit := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            Nav.activate("replays.queue", root.index);
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        Text {
+            width: 18px;
+            text: root.index + 1;
+            color: Theme.gold;
+            font-size: 13px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.entry.title;
+            color: root.entry.gone ? Theme.dim : Theme.text;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.entry.caption;
+            color: root.entry.gone ? Theme.bad : Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// What a render will be, then how it goes: over the screen.
+export component RenderLayer inherits Rectangle {
+    background: Theme.shade;
+    TouchArea { }
+
+    Cut {
+        x: box.x;
+        y: box.y;
+        width: box.width;
+        height: box.height;
+        cut: 18px;
+        line: ReplaysView.render-state == RenderState.failed ? Theme.bad-line : Theme.line;
+    }
+
+    box := VerticalLayout {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 560px;
+        height: self.preferred-height;
+        padding: 28px;
+        spacing: 16px;
+        Label {
+            text: Tr.up("replays-export");
+        }
+
+        Title {
+            text: ReplaysView.render-title;
+            overflow: elide;
+        }
+
+        if ReplaysView.render-state == RenderState.form: VerticalLayout {
+            spacing: 14px;
+            HorizontalLayout {
+                height: 40px;
+                spacing: 12px;
+                Text {
+                    width: 120px;
+                    text: Tr.t("replays-export-scale");
+                    color: Theme.soft;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+
+                Picker {
+                    width: 160px;
+                    text: ReplaysView.render-scale;
+                    label: Tr.t("replays-export-scale");
+                    nav: "render.scale";
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+            }
+
+            Check {
+                text: Tr.t("replays-export-twosided");
+                checked: ReplaysView.render-twosided;
+                nav: "render.twosided";
+            }
+
+            if ReplaysView.render-rounds-note != "": Text {
+                text: ReplaysView.render-rounds-note;
+                color: Theme.muted;
+                font-size: 13px;
+            }
+            if ReplaysView.render-rounds.length > 1: HorizontalLayout {
+                spacing: 16px;
+                alignment: start;
+                Text {
+                    text: Tr.t("replays-export-rounds");
+                    color: Theme.soft;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+
+                for round[i] in ReplaysView.render-rounds: Check {
+                    text: round.text;
+                    checked: round.on;
+                    nav: "render.round";
+                    nav-index: i;
+                }
+            }
+        }
+        if ReplaysView.render-state == RenderState.rendering: VerticalLayout {
+            spacing: 10px;
+            Rectangle {
+                height: 8px;
+                background: Theme.raised;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * ReplaysView.render-progress;
+                    background: Theme.gold;
+                }
+            }
+
+            Text {
+                text: ReplaysView.render-message;
+                color: Theme.soft;
+                font-size: 13px;
+            }
+        }
+        if ReplaysView.render-state == RenderState.done || ReplaysView.render-state == RenderState.failed: Text {
+            text: ReplaysView.render-message;
+            color: ReplaysView.render-state == RenderState.failed ? Theme.bad : Theme.soft;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+            if ReplaysView.render-state == RenderState.form: Button {
+                height: 48px;
+                least: 150px;
+                kind: ButtonKind.main;
+                text: Tr.up("replays-export-save-as");
+                nav: "render.save";
+            }
+            // (In a browser the render went to the downloads: there is
+            // nothing here to open.)
+            if ReplaysView.render-state == RenderState.done && !Host.web: Button {
+                height: 48px;
+                least: 150px;
+                kind: ButtonKind.main;
+                text: Tr.up("replays-export-open");
+                nav: "render.open";
+            }
+            if ReplaysView.render-state == RenderState.done && !Host.web: Button {
+                height: 48px;
+                text: Tr.up("patches-open-folder");
+                nav: "render.reveal";
+            }
+            if ReplaysView.render-state == RenderState.rendering: Button {
+                height: 48px;
+                least: 150px;
+                kind: ButtonKind.danger;
+                text: ReplaysView.render-stopping ? Tr.up("replays-export-cancelling") : Tr.up("replays-export-cancel");
+                enabled: !ReplaysView.render-stopping;
+                nav: "render.stop";
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            Button {
+                height: 48px;
+                least: 110px;
+                text: ReplaysView.render-state == RenderState.form ? Tr.up("replays-export-cancel") : Tr.up("playback-close");
+                nav: "render.close";
+            }
+        }
+    }
+}
+
+// A player of the replay, in the side's color (yours red, the opponent's
+// blue, as the lobby has them): the one whose build shows is lit.
+component PlayerBox inherits Rectangle {
+    in property <bool> mine;
+    in property <bool> on;
+    in property <string> label;
+    in property <string> name;
+    in property <string> game;
+    in property <int> index;
+    background: !root.on ? Theme.panel : root.mine ? @linear-gradient(100deg, Theme.you-deep 0%, Theme.you-fade 75%) : @linear-gradient(260deg, Theme.them-deep 0%, Theme.them-fade 75%);
+    border-width: 1px;
+    border-color: root.on ? (root.mine ? Theme.you-line : Theme.them-line) : hit.has-hover ? Theme.control : Theme.dead-line;
+    accessible-role: tab;
+    accessible-label: root.label + " " + root.name;
+    hit := Focusable {
+        nav: "replays.side";
+        nav-index: root.index;
+    }
+
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: 10px;
+            Label {
+                text: root.label;
+                color: root.mine ? Theme.you-label : Theme.them-label;
+                vertical-alignment: center;
+            }
+
+            Text {
+                horizontal-stretch: 1;
+                text: root.name;
+                color: root.on ? Theme.text : Theme.soft;
+                font-size: 16px;
+                font-weight: 700;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        Text {
+            text: root.game;
+            color: root.on ? (root.mine ? Theme.you-soft : Theme.them-soft) : Theme.dim;
+            font-size: 12px;
+            overflow: elide;
+        }
+    }
+}
+
+// A row of the list: when, and who and what under it.
+component ReplayItem inherits Rectangle {
+    in property <ReplayRow> replay;
+    in property <bool> on;
+    in property <int> index;
+    background: root.on ? Theme.gold-tint : hit.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.replay.title;
+    Rectangle {
+        x: 0;
+        width: 3px;
+        background: root.on ? Theme.gold : transparent;
+    }
+
+    // A render of it, going on: a strip along its bottom.
+    if root.replay.export >= 0: Rectangle {
+        x: 17px;
+        y: parent.height - 4px;
+        width: (parent.width - 31px) * root.replay.export;
+        height: 2px;
+        background: Theme.action;
+    }
+
+    hit := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            Nav.activate("replays.list", root.index);
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                Nav.point("replays.list", root.index);
+            }
+        }
+    }
+
+    VerticalLayout {
+        padding-left: 17px;
+        padding-right: 14px;
+        alignment: center;
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.replay.title;
+                color: root.on ? Theme.gold : Theme.text;
+                font-size: 15px;
+                font-weight: 700;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.replay.side;
+                color: root.replay.cut ? Theme.bad : Theme.muted;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+        }
+
+        Text {
+            text: root.replay.caption;
+            color: Theme.dim;
+            font-size: 12px;
+            overflow: elide;
+        }
+    }
+}
+
+export component ReplaysScreen inherits Rectangle {
+    property <length> left: 420px;
+
+    HorizontalLayout {
+        x: 32px;
+        y: 20px;
+        width: root.left;
+        height: 40px;
+        spacing: 8px;
+        Picker {
+            width: 250px;
+            text: ReplaysView.game;
+            label: Tr.t("replays-filter-all-games");
+            nav: "replays.game";
+        }
+        Picker {
+            text: ReplaysView.when;
+            label: Tr.t("replays-filter-any-time");
+            nav: "replays.when";
+        }
+    }
+
+    Field {
+        x: 32px;
+        y: 68px;
+        width: root.left;
+        text: ReplaysView.search;
+        placeholder: Tr.t("replays-filter-search-placeholder");
+        nav: "replays.search";
+    }
+
+    Check {
+        x: 32px;
+        y: 118px;
+        text: Tr.t("replays-show-incomplete");
+        checked: ReplaysView.incomplete;
+        nav: "replays.incomplete";
+    }
+
+    property <length> queue-height: ReplaysView.queue.length > 0 ? 196px : 0px;
+    list := ListView {
+        x: 32px;
+        y: 152px;
+        width: root.left;
+        height: parent.height - 152px - 32px - root.queue-height;
+        nav: "replays.list";
+        count: ReplaysView.rows.length;
+        row-height: 52px;
+        gap: 2px;
+        for row[i] in ReplaysView.rows: ReplayItem {
+            y: i * list.pitch;
+            width: list.row-width;
+            height: list.row-height;
+            replay: row;
+            index: i;
+            on: i == ReplaysView.selected;
+        }
+    }
+
+    if ReplaysView.queue.length > 0: Rectangle {
+        x: 32px;
+        y: parent.height - 32px - root.queue-height + 12px;
+        width: root.left;
+        height: root.queue-height - 12px;
+        Rectangle {
+            x: 0;
+            y: 0;
+            height: 1px;
+            background: Theme.line;
+        }
+
+        HorizontalLayout {
+            x: 0;
+            y: 10px;
+            height: 32px;
+            spacing: 8px;
+            Label {
+                text: ReplaysView.queue-title;
+                vertical-alignment: center;
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            Button {
+                height: 32px;
+                font-size: 12px;
+                pad: 14px;
+                kind: ButtonKind.main;
+                text: Tr.up("replays-queue-play");
+                enabled: ReplaysView.queue[0].gone == false;
+                nav: "replays.queue-play";
+            }
+
+            Button {
+                height: 32px;
+                font-size: 12px;
+                pad: 14px;
+                text: Tr.up("replays-queue-clear");
+                nav: "replays.queue-clear";
+            }
+        }
+
+        queue := ListView {
+            x: 0;
+            y: 50px;
+            width: parent.width;
+            height: parent.height - 50px;
+            nav: "replays.queue";
+            count: ReplaysView.queue.length;
+            row-height: 34px;
+            gap: 2px;
+            for row[i] in ReplaysView.queue: QueueItem {
+                y: i * queue.pitch;
+                width: queue.row-width;
+                height: queue.row-height;
+                entry: row;
+                index: i;
+            }
+        }
+    }
+
+    if ReplaysView.note != "": Text {
+        x: 32px;
+        y: parent.height - 28px;
+        width: root.left;
+        height: 20px;
+        text: ReplaysView.note;
+        color: Theme.muted;
+        font-size: 12px;
+        overflow: elide;
+    }
+
+    Rectangle {
+        x: 32px + root.left + 24px;
+        y: 20px;
+        width: 1px;
+        height: parent.height - 52px;
+        background: Theme.line;
+    }
+
+    if !ReplaysView.shown: Text {
+        x: 32px + root.left + 48px;
+        y: 20px;
+        text: Tr.t("replays-select-prompt");
+        color: Theme.muted;
+        font-size: 15px;
+    }
+
+    if ReplaysView.shown: Rectangle {
+        x: 32px + root.left + 48px;
+        y: 20px;
+        width: parent.width - self.x - 32px;
+        height: parent.height - 52px;
+
+        Title {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: 36px;
+            text: ReplaysView.title;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            x: 0;
+            y: 38px;
+            width: parent.width;
+            height: 20px;
+            text: ReplaysView.meta;
+            color: Theme.muted;
+            font-size: 13px;
+            overflow: elide;
+        }
+
+        Text {
+            x: 0;
+            y: 58px;
+            width: parent.width;
+            height: 18px;
+            text: ReplaysView.file;
+            color: Theme.dim;
+            font-size: 12px;
+            overflow: elide;
+        }
+
+        // What to do with it.
+        actions := HorizontalLayout {
+            x: 0;
+            y: 88px;
+            width: parent.width;
+            height: 40px;
+            spacing: 12px;
+            alignment: start;
+            Button {
+                kind: ButtonKind.main;
+                text: Tr.up("replays-watch");
+                enabled: ReplaysView.can-watch;
+                nav: "replays.watch";
+            }
+            Button {
+                text: Tr.up("replays-queue-add");
+                enabled: ReplaysView.can-watch;
+                nav: "replays.enqueue";
+            }
+            Button {
+                text: Tr.up("replays-export");
+                enabled: ReplaysView.can-watch;
+                nav: "replays.render";
+            }
+            Button {
+                text: Host.web ? Tr.up("files-download") : Tr.up("patches-open-folder");
+                nav: "replays.reveal";
+            }
+            if ReplaysView.watch-fetch > 0: Button {
+                text: ReplaysView.watch-fetch == 1 ? Tr.up("patches-cancel") : Tr.up("patches-retry");
+                nav: "replays.fetch";
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: ReplaysView.watch-note;
+                color: ReplaysView.watch-fetch == 2 ? Theme.bad : Theme.muted;
+                font-size: 13px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        // How it went, round by round.
+        property <length> chart-y: actions.y + actions.height + 16px;
+        property <length> chart-height: 110px;
+        if !ReplaysView.chart-masked: MatchChart {
+            rounds: ReplaysView.chart;
+            note: ReplaysView.chart-note;
+            max-hp: ReplaysView.max-hp;
+            readout: ReplaysView.chart-readout;
+            readout-at: ReplaysView.chart-readout-at;
+            readout-x: ReplaysView.chart-readout-x;
+            small: true;
+            hover(at, x) => {
+                ReplaysView.chart-hover(at, x);
+            }
+            x: 0;
+            y: parent.chart-y;
+            width: parent.width;
+            height: parent.chart-height;
+        }
+        if ReplaysView.chart-masked: Rectangle {
+            x: 0;
+            y: parent.chart-y;
+            width: parent.width;
+            height: parent.chart-height;
+            background: Theme.raised;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 16px;
+                Text {
+                    text: Tr.t("replays-streamer-hidden");
+                    color: Theme.muted;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: Tr.up("replays-streamer-show");
+                        nav: "replays.reveal-chart";
+                    }
+                }
+            }
+        }
+
+        // Who played: the one chosen has their build under them.
+        sides := HorizontalLayout {
+            x: 0;
+            y: parent.chart-y + parent.chart-height + 16px;
+            width: parent.width;
+            height: 56px;
+            spacing: 12px;
+            PlayerBox {
+                mine: true;
+                on: ReplaysView.side == 0;
+                label: Tr.up("play-you");
+                name: ReplaysView.you;
+                game: ReplaysView.you-game;
+                index: 0;
+            }
+
+            PlayerBox {
+                mine: false;
+                on: ReplaysView.side == 1;
+                label: Tr.up("play-opponent");
+                name: ReplaysView.opponent;
+                game: ReplaysView.opponent-game;
+                index: 1;
+            }
+        }
+
+        if ReplaysView.has-build: BuildView {
+            x: 0;
+            y: sides.y + sides.height + 14px;
+            width: parent.width;
+            height: parent.height - self.y;
+        }
+        if !ReplaysView.has-build: Text {
+            x: 0;
+            y: sides.y + sides.height + 16px;
+            text: Tr.t("save-empty");
+            color: Theme.dim;
+            font-size: 13px;
+        }
+    }
+}

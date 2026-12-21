@@ -1,0 +1,123 @@
+// Focus and navigation.
+//
+// There is one focus, and the app holds it (`nav.rs`): `Nav.id` and
+// `Nav.index` name the focused control. A control is focusable by holding
+// a `Focusable`, which tells the app where it is; the app finds the
+// neighbor in a direction from those rectangles, so no screen writes its
+// own key handling. Keys and pad buttons reach the app before Slint sees
+// them; a click arrives here and is passed on with the control's name.
+
+// What a control does with the keys.
+export enum NavKind {
+    // Enter activates; the arrows move on.
+    button,
+    // Enter or a typed letter starts editing its text.
+    field,
+    // Not controls: a scrolling page (`ScrollPage`) and a list of rows
+    // (`ListView`), which say where their view is. A list is focused as a
+    // whole, `Nav.index` its row.
+    page,
+    list,
+}
+
+export global Nav {
+    // The app listens: until it does there are no controls, for one that
+    // came earlier would have told nobody.
+    in property <bool> ready;
+    // The focused control: its name and its index (a row's place in its
+    // list, else 0).
+    in property <string> id;
+    in property <int> index;
+    // Where the cursor is in the window: the focused control's place, or
+    // on its way there.
+    in property <length> x;
+    in property <length> y;
+    in property <length> w;
+    in property <length> h;
+    // A keyboard or a pad was the last thing used: the cursor shows.
+    in property <bool> shown;
+    // A pad was the last of the two used: the hints show its buttons.
+    in property <bool> pad;
+    // Counts the presses of Enter: the cursor snaps in at each.
+    in property <int> press-seq;
+    // The focused field is being edited. `edit-seq` counts the edits
+    // begun; `edit-seed` is the letter typed to begin one (empty: the
+    // field's own text, all selected).
+    in property <bool> editing;
+    in property <int> edit-seq;
+    in property <string> edit-seed;
+    // A page or a list is asked to move by `reveal-dy`.
+    in property <string> reveal-id;
+    in property <length> reveal-dy;
+    in property <int> reveal-seq;
+
+    // A control with a `Focusable` exists (the model it gets back tells
+    // the app when it is gone).
+    callback register(string, int, NavKind) -> [int];
+    // Where it is, and whether it can be focused.
+    callback place(string, int, length, length, length, length, bool);
+    // A list's rows: how many, how far apart, how tall, how far scrolled,
+    // and how much of its width they take.
+    callback list(string, int, length, length, length, length);
+    // A scrolling page's view, how tall what it holds is and how far it
+    // is scrolled.
+    callback page(string, length, length, length, length, length, length);
+    // A click on a control; the pointer going down on one.
+    callback activate(string, int);
+    callback point(string, int);
+    // An arrow of a control that steps a value (`StepArrow`) clicked: the
+    // control, and which way (-1 or 1), as left and right step it.
+    callback step(string, int);
+    // A field's edit: begun (with the text it had), a change, the end.
+    callback edit-began(string, int, string);
+    callback edited(string, int, string);
+    callback edit-done(string, int, string);
+}
+
+// What makes a control focusable, and takes its clicks. Fill the control
+// with one and give it the control's name: unique on its screen, and with
+// a prefix where it belongs to a dialog or a page (`games.tile`).
+export component Focusable inherits TouchArea {
+    in property <string> nav;
+    in property <int> nav-index;
+    in property <NavKind> kind: NavKind.button;
+    out property <bool> focused: nav != "" && Nav.id == nav && Nav.index == nav-index;
+    property <[int]> token;
+    property <length> ax: self.absolute-position.x;
+    property <length> ay: self.absolute-position.y;
+    mouse-cursor: !self.enabled ? MouseCursor.default : root.kind == NavKind.field ? MouseCursor.text : MouseCursor.pointer;
+    function place() {
+        if nav != "" {
+            Nav.place(nav, nav-index, ax, ay, self.width, self.height, self.enabled);
+        }
+    }
+    init => {
+        if nav != "" {
+            token = Nav.register(nav, nav-index, kind);
+            place();
+        }
+    }
+    changed ax => {
+        place();
+    }
+    changed ay => {
+        place();
+    }
+    changed width => {
+        place();
+    }
+    changed height => {
+        place();
+    }
+    changed enabled => {
+        place();
+    }
+    clicked => {
+        Nav.activate(nav, nav-index);
+    }
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down && nav != "" {
+            Nav.point(nav, nav-index);
+        }
+    }
+}

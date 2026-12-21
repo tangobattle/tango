@@ -21,7 +21,7 @@ use crate::local::Surfaces;
 mod engine;
 mod speed;
 mod workers;
-pub use engine::{analyze, ConfigError, EngineReplay};
+pub use engine::{ConfigError, EngineReplay};
 use speed::SpeedControl;
 use workers::Playhead;
 pub use workers::{DriveWorker, Driver, PrefetchWorker, SeekWorker, Workers};
@@ -261,6 +261,7 @@ impl ReplaySession {
                     set: set.clone(),
                     playback: playback.clone(),
                     cursor: cursor.clone(),
+                    reach: prefetch_progress.clone(),
                     paused: paused.clone(),
                     cancel: cancel.clone(),
                     perspective: perspective.clone(),
@@ -465,9 +466,10 @@ impl ReplaySession {
         &self.metadata
     }
 
-    /// Highest tick the background prefetcher has reached, for the
-    /// progress overlay on the scrub bar. Hits `total_ticks` when the
-    /// prefetcher has run to completion.
+    /// Highest tick the background prefetcher has reached, or playback
+    /// itself where that is further: as far as a seek finds captures
+    /// near it. For the progress overlay on the scrub bar. Hits
+    /// `total_ticks` when either has run to the end.
     pub fn prefetch_progress(&self) -> u32 {
         self.engine.prefetch_progress.load(Ordering::Relaxed)
     }

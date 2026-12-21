@@ -1,0 +1,746 @@
+// The controls and shapes the screens are made of. A control takes its
+// text already translated (`Tr.t`), and sizes itself to it: a translation
+// is often longer than the English.
+
+import { Theme, Tr } from "theme.slint";
+import { Nav, NavKind, Focusable } from "nav.slint";
+import { Icon, Keys, Sign } from "sign.slint";
+
+// ---- Shapes ----------------------------------------------------------
+
+// A rectangle with one line around it and its lower right corner cut.
+export component Cut inherits Path {
+    in property <length> cut: 12px;
+    in property <brush> background: Theme.panel;
+    in property <brush> line: Theme.line;
+    property <float> w: max(1, (self.width - 1px) / 1px);
+    property <float> h: max(1, (self.height - 1px) / 1px);
+    property <float> c: self.cut / 1px;
+    fill: root.background;
+    stroke: root.line;
+    stroke-width: 1px;
+    viewbox-width: root.w;
+    viewbox-height: root.h;
+    MoveTo {
+        x: 0;
+        y: 0;
+    }
+
+    LineTo {
+        x: root.w;
+        y: 0;
+    }
+
+    LineTo {
+        x: root.w;
+        y: root.h - root.c;
+    }
+
+    LineTo {
+        x: root.w - root.c;
+        y: root.h;
+    }
+
+    LineTo {
+        x: 0;
+        y: root.h;
+    }
+
+    Close { }
+}
+
+export component Caret inherits Path {
+    width: 12px;
+    height: 7px;
+    stroke: Theme.muted;
+    stroke-width: 2px;
+    viewbox-width: 12;
+    viewbox-height: 7;
+    commands: "M 1 1 L 6 6 L 11 1";
+}
+
+// ---- Text ------------------------------------------------------------
+
+// A line of what something is: what is said, and what it is.
+export struct Fact {
+    label: string,
+    value: string,
+}
+
+// Such lines, the labels in a column.
+export component Facts inherits VerticalLayout {
+    in property <[Fact]> facts;
+    in property <length> label-width: 160px;
+    spacing: 4px;
+    for fact in root.facts: HorizontalLayout {
+        spacing: 12px;
+        Text {
+            width: root.label-width;
+            text: fact.label;
+            color: Theme.muted;
+            font-family: Theme.display;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: Theme.tracked ? 1.5px : 0px;
+            vertical-alignment: top;
+        }
+        Text {
+            text: fact.value;
+            color: Theme.soft;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component Title inherits Text {
+    color: Theme.text;
+    font-family: Theme.display;
+    font-size: 22px;
+    font-weight: 700;
+    overflow: elide;
+}
+
+export component Label inherits Text {
+    color: Theme.muted;
+    font-family: Theme.display;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: Theme.tracked ? 1.5px : 0px;
+    vertical-alignment: center;
+}
+
+// A key, or a pad's button, as the hints show it.
+export component KeyCap inherits Rectangle {
+    in property <string> text;
+    property <Sign> sign: Keys.sign(root.text);
+    width: root.sign != Sign.none ? 22px : max(22px, word.preferred-width + 12px);
+    height: 22px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-width: 1px;
+    border-color: Theme.key-line;
+    background: Theme.inset;
+    if root.sign != Sign.none: Icon {
+        sign: root.sign;
+        ink: Theme.soft;
+        size: 12px;
+    }
+    word := Text {
+        visible: root.sign == Sign.none;
+        text: root.text;
+        color: Theme.soft;
+        font-family: "Noto Sans";
+        font-size: 11px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// ---- Controls --------------------------------------------------------
+
+export enum ButtonKind {
+    plain,
+    // The screen's main action.
+    main,
+    // What can't be undone.
+    danger,
+}
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <ButtonKind> kind;
+    in property <string> nav;
+    in property <int> nav-index;
+    in property <bool> enabled: true;
+    in property <length> font-size: 14px;
+    // The least room at each side of the text, and the least width.
+    in property <length> pad: 18px;
+    in property <length> least: 0px;
+    // Before the text; and after it, whether what it opens is.
+    in property <Sign> lead;
+    in property <Sign> sign;
+    property <length> before: root.lead != Sign.none ? 20px : 0px;
+    property <length> after: root.sign != Sign.none ? 20px : 0px;
+    property <bool> main: root.kind == ButtonKind.main && root.enabled;
+    width: max(root.least, word.preferred-width + root.before + root.after + 2 * root.pad);
+    height: 40px;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    Cut {
+        width: 100%;
+        height: 100%;
+        cut: root.height > 44px ? 12px : 9px;
+        background: !root.enabled ? Theme.dead : root.main ? (hit.has-hover ? Theme.action-hover : Theme.action) : hit.has-hover ? Theme.raised-hover : Theme.raised;
+        line: !root.enabled ? Theme.dead-line : root.main ? Theme.action : root.kind == ButtonKind.danger ? Theme.bad-line : Theme.control;
+    }
+
+    hit := Focusable {
+        nav: root.nav;
+        nav-index: root.nav-index;
+        enabled: root.enabled;
+    }
+
+    if root.lead != Sign.none: Icon {
+        x: word.x + (word.width - word.preferred-width) / 2 - 8px - self.width;
+        sign: root.lead;
+        ink: word.color;
+        size: 12px;
+    }
+
+    if root.sign != Sign.none: Icon {
+        x: word.x + (word.width + word.preferred-width) / 2 + 8px;
+        sign: root.sign;
+        ink: word.color;
+        size: 12px;
+    }
+
+    word := Text {
+        x: root.before;
+        width: parent.width - root.before - root.after;
+        text: root.text;
+        color: !root.enabled ? Theme.dim : root.main ? Theme.action-ink : root.kind == ButtonKind.danger ? Theme.bad : Theme.text;
+        font-family: Theme.display;
+        font-size: root.font-size;
+        font-weight: 700;
+        letter-spacing: !Theme.tracked ? 0px : root.kind == ButtonKind.main ? 2.6px : 1.2px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// An arrow of a control that steps a value with left and right: a click
+// on it steps the value its way (`by`, -1 or 1).
+export component StepArrow inherits Rectangle {
+    in property <string> nav;
+    in property <int> by;
+    in property <bool> lit;
+    in property <bool> enabled: true;
+    min-width: 24px;
+    accessible-role: button;
+    accessible-label: root.by < 0 ? "-" : "+";
+    hit := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                Nav.point(root.nav, 0);
+            }
+        }
+        clicked => {
+            Nav.step(root.nav, root.by);
+        }
+    }
+
+    Icon {
+        sign: root.by < 0 ? Sign.back : Sign.forth;
+        ink: !root.enabled ? Theme.dead-line : root.lit || hit.has-hover ? Theme.gold : Theme.muted;
+    }
+}
+
+// A button of one drawn sign.
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <string> nav;
+    in property <int> nav-index;
+    in property <bool> on;
+    in property <bool> boxed;
+    in property <bool> enabled: true;
+    in property <length> icon-size: 22px;
+    out property <bool> hovered: hit.has-hover;
+    out property <bool> focused: hit.focused;
+    width: 44px;
+    height: 44px;
+    accessible-role: button;
+    accessible-label: root.label;
+    if root.boxed: Cut {
+        width: 100%;
+        height: 100%;
+        cut: 9px;
+        background: !root.enabled ? Theme.dead : hit.has-hover ? Theme.raised-hover : Theme.raised;
+        line: root.enabled ? Theme.control : Theme.dead-line;
+    }
+    Image {
+        width: root.icon-size;
+        height: root.icon-size;
+        source: root.icon;
+        colorize: root.on ? Theme.gold : !root.enabled ? Theme.dim : hit.has-hover ? Theme.text : root.boxed ? Theme.text : Theme.muted;
+    }
+
+    hit := Focusable {
+        nav: root.nav;
+        nav-index: root.nav-index;
+        enabled: root.enabled;
+    }
+}
+
+// A choice that opens a list of them.
+export component Picker inherits Rectangle {
+    in property <string> text;
+    in property <string> label;
+    in property <string> nav;
+    in property <bool> enabled: true;
+    // Beside the choice: how a download goes.
+    in property <string> note;
+    height: 40px;
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: root.text;
+    Rectangle {
+        background: root.enabled ? Theme.inset : Theme.dead;
+        border-width: 1px;
+        border-color: !root.enabled ? Theme.dead-line : hit.has-hover ? Theme.action : Theme.control;
+    }
+
+    hit := Focusable {
+        nav: root.nav;
+        enabled: root.enabled;
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: root.enabled ? Theme.text : Theme.dim;
+            font-size: 14px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.note != "": HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 5px;
+            Icon {
+                sign: Sign.download;
+                ink: Theme.code;
+            }
+
+            Text {
+                text: root.note;
+                color: Theme.code;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Caret {
+                stroke: root.enabled ? Theme.muted : Theme.dead-line;
+            }
+        }
+    }
+}
+
+export component Check inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    in property <string> nav;
+    in property <int> nav-index;
+    height: 24px;
+    min-width: row.preferred-width;
+    preferred-width: self.min-width;
+    horizontal-stretch: 0;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-label: root.text;
+    hit := Focusable {
+        nav: root.nav;
+        nav-index: root.nav-index;
+    }
+
+    row := HorizontalLayout {
+        padding-left: 2px;
+        padding-right: 2px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 14px;
+                height: 14px;
+                border-width: 1px;
+                border-color: root.checked ? Theme.action : hit.has-hover ? Theme.text : Theme.muted;
+                background: root.checked ? Theme.action : transparent;
+                Path {
+                    visible: root.checked;
+                    width: 8px;
+                    height: 6px;
+                    viewbox-width: 8;
+                    viewbox-height: 6;
+                    stroke: Theme.action-ink;
+                    stroke-width: 2px;
+                    commands: "M 0.5 3 L 3 5.5 L 7.5 0.5";
+                }
+            }
+        }
+
+        Text {
+            text: root.text;
+            color: hit.has-hover ? Theme.text : Theme.soft;
+            font-size: 13px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// One tab of a row of them: a word, gold and underlined while its page is
+// the one shown.
+export component Tab inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <string> nav;
+    in property <int> nav-index;
+    in property <length> font-size: 13px;
+    in property <length> pad: 12px;
+    in property <length> bar: 2px;
+    // Something in it breaks the game's rules.
+    in property <bool> bad;
+    // Something is going on in it.
+    in property <bool> live;
+    property <length> after: root.live ? 18px : 0px;
+    height: 32px;
+    min-width: word.preferred-width + root.after + 2 * root.pad;
+    preferred-width: self.min-width;
+    horizontal-stretch: 0;
+    accessible-role: tab;
+    accessible-label: root.text;
+    if root.live: Icon {
+        x: parent.width - root.pad - self.width;
+        sign: Sign.on;
+        ink: Theme.action;
+        size: 12px;
+    }
+
+    word := Text {
+        x: 0;
+        width: parent.width - root.after;
+        text: root.text;
+        color: root.bad ? Theme.bad : root.on ? Theme.gold : hit.has-hover ? Theme.text : Theme.muted;
+        font-family: Theme.display;
+        font-size: root.font-size;
+        font-weight: 700;
+        letter-spacing: Theme.tracked ? root.font-size * 0.09 : 0px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: root.bar;
+        background: root.on ? Theme.gold : transparent;
+    }
+
+    hit := Focusable {
+        nav: root.nav;
+        nav-index: root.nav-index;
+    }
+}
+
+// A line of text to type in. The app owns its text: what is typed is told
+// to it (`Nav.edited`) and comes back through `text`.
+export component Field inherits Rectangle {
+    in property <string> nav;
+    in property <string> text;
+    in property <string> placeholder;
+    in property <bool> enabled: true;
+    in property <bool> error;
+    out property <bool> editing: hit.focused && Nav.editing;
+    property <int> seq: Nav.edit-seq;
+    property <length> scroll;
+    height: 40px;
+    accessible-role: text-input;
+    accessible-label: root.placeholder;
+    accessible-value: root.text;
+    Rectangle {
+        background: root.enabled ? Theme.inset : Theme.dead;
+        border-width: 1px;
+        border-color: !root.enabled ? Theme.dead-line : root.editing ? Theme.gold : root.error ? Theme.bad-line : hit.has-hover ? Theme.action : Theme.control;
+    }
+
+    hit := Focusable {
+        nav: root.nav;
+        kind: NavKind.field;
+        enabled: root.enabled;
+    }
+
+    Text {
+        x: 14px;
+        width: parent.width - 28px;
+        visible: !root.editing;
+        text: root.text == "" ? root.placeholder : root.text;
+        color: root.text == "" || !root.enabled ? Theme.dim : Theme.text;
+        font-size: 14px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Rectangle {
+        x: 14px;
+        width: parent.width - 28px;
+        clip: true;
+        input := TextInput {
+            x: min(0px, max(parent.width - self.width, root.scroll));
+            width: max(parent.width, self.preferred-width + 2px);
+            visible: root.editing;
+            enabled: root.editing;
+            color: Theme.text;
+            font-size: 14px;
+            vertical-alignment: center;
+            single-line: true;
+            text-cursor-width: 2px;
+            selection-background-color: Theme.control;
+            selection-foreground-color: Theme.text;
+            edited => {
+                Nav.edited(root.nav, 0, self.text);
+                if self.text != root.text {
+                    self.text = root.text;
+                    self.set-selection-offsets(100000, 100000);
+                }
+            }
+            accepted => {
+                Nav.edit-done(root.nav, 0, self.text);
+            }
+            cursor-position-changed(at) => {
+                if at.x + root.scroll < 0px {
+                    root.scroll = -at.x;
+                } else if at.x + root.scroll > parent.width - 2px {
+                    root.scroll = parent.width - 2px - at.x;
+                }
+            }
+        }
+    }
+
+    // An edit begins: with the letter typed, or with the text as it is,
+    // all selected.
+    changed seq => {
+        if hit.focused && Nav.editing {
+            Nav.edit-began(root.nav, 0, root.text);
+            root.scroll = 0px;
+            input.text = Nav.edit-seed == "" ? root.text : Nav.edit-seed;
+            input.focus();
+            if Nav.edit-seed == "" {
+                input.select-all();
+            } else {
+                input.set-selection-offsets(100000, 100000);
+            }
+        }
+    }
+    // It ends: the keys go back to the app.
+    changed editing => {
+        if !root.editing {
+            input.clear-focus();
+        }
+    }
+    changed text => {
+        if root.editing && input.text != root.text {
+            input.text = root.text;
+            input.set-selection-offsets(100000, 100000);
+        }
+    }
+}
+
+// ---- What scrolls ----------------------------------------------------
+
+// What a list or a page does besides holding what it scrolls: it is
+// registered for the focus, tells the app where it is, and scrolls what
+// the app asks for into view.
+component Scroller inherits Rectangle {
+    in property <string> nav;
+    in property <bool> list;
+    in property <int> count;
+    in property <length> pitch;
+    in property <length> row-height;
+    in property <length> content;
+    in-out property <length> content-y;
+    out property <length> view-width: self.width - (root.content > self.height + 0.5px ? 12px : 0px);
+    out property <length> content-height: max(self.height, root.content);
+    out property <length> scroll: -root.content-y;
+    property <int> seq: Nav.reveal-seq;
+    property <[int]> token;
+    property <length> ax: self.absolute-position.x;
+    property <length> ay: self.absolute-position.y;
+    function place() {
+        Nav.page(root.nav, root.ax, root.ay, root.view-width, self.height, root.content-height, root.scroll);
+        if root.list {
+            Nav.list(root.nav, root.count, root.pitch, root.row-height, root.scroll, root.view-width);
+        }
+    }
+    Rectangle {
+        x: parent.width - 4px;
+        y: root.content > 0 ? parent.height * root.scroll / root.content-height : 0px;
+        width: 4px;
+        height: parent.height * root.height / root.content-height;
+        visible: root.content > root.height + 0.5px;
+        background: Theme.control;
+    }
+
+    init => {
+        token = Nav.register(root.nav, 0, root.list ? NavKind.list : NavKind.page);
+        place();
+    }
+    changed ax => {
+        place();
+    }
+    changed ay => {
+        place();
+    }
+    changed width => {
+        place();
+    }
+    changed height => {
+        place();
+    }
+    changed count => {
+        place();
+    }
+    changed content => {
+        root.content-y = clamp(root.content-y, min(0px, root.height - root.content-height), 0px);
+        place();
+    }
+    changed scroll => {
+        place();
+    }
+    changed seq => {
+        if Nav.reveal-id == root.nav {
+            root.content-y = clamp(root.content-y - Nav.reveal-dy, min(0px, root.height - root.content-height), 0px);
+        }
+    }
+}
+
+// A list of rows of one height. Put the rows inside, at `index * pitch`,
+// `row-width` wide; the list as a whole is one stop for the focus, which
+// then moves through its rows.
+export component ListView inherits Rectangle {
+    in property <string> nav;
+    in property <int> count;
+    in property <length> row-height: 56px;
+    in property <length> gap: 4px;
+    out property <length> pitch: root.row-height + root.gap;
+    out property <length> row-width: scroller.view-width;
+    out property <int> focused-row: Nav.id == root.nav ? Nav.index : -1;
+    scroller := Scroller {
+        width: parent.width;
+        height: parent.height;
+        nav: root.nav;
+        list: true;
+        count: root.count;
+        pitch: root.pitch;
+        row-height: root.row-height;
+        content: root.count * root.pitch - root.gap;
+        content-y <=> flick.viewport-y;
+    }
+
+    flick := Flickable {
+        x: 0;
+        y: 0;
+        width: scroller.view-width;
+        height: parent.height;
+        viewport-width: self.width;
+        viewport-height: scroller.content-height;
+        @children
+    }
+}
+
+// A part of a screen that scrolls when what it holds doesn't fit.
+export component ScrollPage inherits Rectangle {
+    in property <string> nav;
+    in property <length> content-height;
+    out property <length> view-width: scroller.view-width;
+    scroller := Scroller {
+        width: parent.width;
+        height: parent.height;
+        nav: root.nav;
+        content: root.content-height;
+        content-y <=> flick.viewport-y;
+    }
+
+    flick := Flickable {
+        x: 0;
+        y: 0;
+        width: scroller.view-width;
+        height: parent.height;
+        viewport-width: self.width;
+        viewport-height: scroller.content-height;
+        @children
+    }
+}
+
+// A row of a list: gold with a bar at its left while it is the chosen one.
+export component Row inherits Rectangle {
+    in property <string> text;
+    in property <string> side;
+    // Before the text, and at the row's end.
+    in property <Sign> lead;
+    in property <Sign> sign;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <string> nav;
+    in property <int> nav-index;
+    in property <length> font-size: 16px;
+    in property <string> face: Theme.body;
+    background: root.on ? Theme.gold-tint : hit.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.text;
+    Rectangle {
+        x: 0;
+        width: 3px;
+        background: root.on ? Theme.gold : transparent;
+    }
+
+    hit := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            Nav.activate(root.nav, root.nav-index);
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                Nav.point(root.nav, root.nav-index);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 17px;
+        padding-right: 14px;
+        spacing: 12px;
+        if root.lead != Sign.none: Icon {
+            sign: root.lead;
+            ink: name.color;
+        }
+
+        name := Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: !root.enabled ? Theme.dim : root.on ? Theme.gold : Theme.text;
+            font-family: root.face;
+            font-size: root.font-size;
+            font-weight: 700;
+            vertical-alignment: center;
+            // (A long name takes the two lines a tall row has room for.)
+            wrap: root.height > 3 * root.font-size ? TextWrap.word-wrap : TextWrap.no-wrap;
+            overflow: elide;
+        }
+
+        if root.side != "": Text {
+            horizontal-stretch: 0;
+            text: root.side;
+            color: Theme.muted;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+
+        if root.sign != Sign.none: Icon {
+            sign: root.sign;
+            ink: Theme.muted;
+        }
+    }
+}

@@ -68,7 +68,7 @@ jobs:
                 "wasm-bindgen-${ver}-x86_64-unknown-linux-musl/wasm-bindgen"
 
       # Optional to build.sh, not to a deploy: without wasm-opt the
-      # module ships at ~14MB. A binaryen release rather than apt:
+      # module ships some 10MB larger. A binaryen release rather than apt:
       # ubuntu's binaryen (117 on noble) predates the standardized
       # feature-set default and can't parse the reference-types
       # instructions rustc emits by default since 1.82 — see the note
@@ -81,10 +81,11 @@ jobs:
           echo "/opt/binaryen-version_131/bin" >> "$GITHUB_PATH"
 
       - name: Build
-        run: ./tango-lite-web/build.sh
+        run: ./tango/web/build.sh
 
       # dist/ is the whole site — flat static files, pushed to the
-      # existing direct-upload Pages project (lite.tango.n1gp.net).
+      # existing direct-upload Pages project (lite.tango.n1gp.net), which
+      # the earlier browser app (Tango Lite) deployed to too.
       # `--branch=main` because a tag checkout is a detached HEAD:
       # wrangler can't read a branch name off it, and the deploy has to
       # name the project's production branch to be a production deploy
@@ -94,4 +95,4 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy tango-lite-web/dist --project-name=tango-lite-web --branch=main
+          command: pages deploy tango/web/dist --project-name=tango-lite-web --branch=main

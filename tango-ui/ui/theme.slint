@@ -1,0 +1,106 @@
+// The look, in one place: the colors, the type and the metrics every
+// screen uses, and the global the translated strings come through.
+//
+// Lengths are in units of the 1280 by 800 reference window: the app sets
+// the window's scale so one `px` here is one unit, whatever the window's
+// size, so nothing in these files multiplies by a scale.
+
+import "../fonts/chakra-petch/ChakraPetch-SemiBold.ttf";
+import "../fonts/chakra-petch/ChakraPetch-Bold.ttf";
+import "../fonts/corporate-logo/Corporate-Logo-Bold-ver3.otf";
+import "../fonts/NotoSans-Bold.ttf";
+import "../fonts/NotoSans-Regular.ttf";
+
+export global Theme {
+    // (The app sets these for the theme and the accent chosen; what is
+    // written here is the dark theme in Tango's green.)
+    // The ground and what stands on it.
+    in-out property <color> ground: #0e1011;
+    in-out property <color> bar: #08090a;
+    in-out property <color> panel: #141718;
+    in-out property <color> raised: #1b2120;
+    in-out property <color> raised-hover: #243029;
+    in-out property <color> inset: #060708;
+    in-out property <color> dead: #111314;
+    in-out property <color> shade: #060708d6;
+    in-out property <color> ring: #ffffff0a;
+    // A row under the pointer.
+    in-out property <color> hover: #ffffff0d;
+    // Lines: around panels, around controls, around what can't be used.
+    in-out property <color> line: #2f5233;
+    in-out property <color> control: #3c6b41;
+    in-out property <color> dead-line: #2a2f2d;
+    in-out property <color> key-line: #5a625f;
+    // Text.
+    in-out property <color> text: #eceeed;
+    in-out property <color> soft: #c3c9c6;
+    in-out property <color> muted: #a3aaa7;
+    in-out property <color> dim: #7f8784;
+    // Tango's green is the main action; gold is the cursor and whatever is
+    // chosen.
+    in-out property <color> action: #4caf50;
+    in-out property <color> action-hover: #66c96a;
+    in-out property <color> action-ink: #071a0b;
+    in-out property <color> gold: #ffd23d;
+    in-out property <color> gold-ink: #142234;
+    in-out property <color> gold-tint: #ffd23d1f;
+    in-out property <color> gold-glow: #ffd23d80;
+    in-out property <color> bad: #ff9b8f;
+    in-out property <color> bad-line: #b0493f;
+    // A build's own colors.
+    in-out property <color> mega: #6cc4ff;
+    in-out property <color> giga: #ff8fc0;
+    in-out property <color> dark: #b3a1ff;
+    in-out property <color> code: #ffb62e;
+    in-out property <color> regular: #ff7d9a;
+    in-out property <color> tag: #7fe36c;
+
+    // The two sides of a match, as the games draw their players: yours
+    // red, the opponent's blue. A side's edge, the deep end of its box,
+    // the end that fades, its label, and its quieter lines.
+    in-out property <color> you-line: #a8423a;
+    in-out property <color> you-deep: #4a1d1a;
+    in-out property <color> you-fade: #1a1514;
+    in-out property <color> you-label: #ffa79e;
+    in-out property <color> you-soft: #d0c6c4;
+    in-out property <color> them-line: #3567ad;
+    in-out property <color> them-deep: #172f52;
+    in-out property <color> them-fade: #14171b;
+    in-out property <color> them-label: #a9cbff;
+    in-out property <color> them-soft: #c3cad4;
+
+    // The faces, which follow the language: the display face has Latin
+    // letters only, so the app puts the body's in its place for a language
+    // written in anything else.
+    in property <string> display: "Chakra Petch";
+    in property <string> body: "Noto Sans";
+    // Tracking spreads Latin capitals; it only gaps other scripts.
+    in property <bool> tracked: true;
+
+    out property <duration> quick: 90ms;
+    out property <duration> brisk: 160ms;
+}
+
+// The app's strings. Every word a screen shows comes through here by its
+// key in Tango's own translation files, so a screen is in the language
+// chosen, and changes with it: `rev` goes up as the language does, and
+// each string that read it is asked for again.
+// What the app runs on.
+export global Host {
+    // In a browser: no folders to open or pick (files come in through
+    // the browser's picker and go out as downloads), no window to size,
+    // no updates to have.
+    in property <bool> web;
+}
+
+export global Tr {
+    in property <int> rev;
+    pure callback lookup(string, int) -> string;
+    public pure function t(key: string) -> string {
+        return root.lookup(key, root.rev);
+    }
+    // In capitals.
+    public pure function up(key: string) -> string {
+        return root.lookup(key, root.rev).to-uppercase();
+    }
+}

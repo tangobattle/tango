@@ -75,8 +75,8 @@ playback, seeking, and prefetching their own threads. The browser uses a
 combined driver that budgets the work across event-loop turns.
 `tango-session::replay::EngineReplay` is the one mapping from a decoded
 recording to the local seat's backend and its `ReplayConfig`; playback,
-headless analysis (`tango-session::replay::analyze`), and both hosts' video
-export build from it.
+the replay list's analysis (`ReplaySet::analysis`), and video export build from
+it.
 
 `analysis::StatsBuilder` folds confirmed samples and events for live matches
 and offline replay analysis. `telemetry` stores rollback-aware observations;

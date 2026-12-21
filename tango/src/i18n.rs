@@ -1,136 +1,175 @@
+//! The app's strings, in every language Tango has (`locales/`).
+
 pub use fluent_templates::fluent_bundle::FluentValue;
 use fluent_templates::Loader;
-
-// Macros live at crate root via `#[macro_export]`; re-export them
-// under `crate::i18n::*` too so callers can `use crate::i18n::{t,
-// t_opt};` and pick up the macros alongside the underlying fns.
-#[allow(unused_imports)]
-pub use crate::{t, t_opt};
-
-/// The locale set is the library's, shared with the game-name bundles.
-/// Strings the non-en locales don't translate (tango-specific keys like
-/// crash-*, tab-*, replays-incomplete, etc.) fall back to en-US via the
-/// fluent_templates static_loader's fallback_language.
-pub use tango_library::lang::SUPPORTED_LANGS;
+use unic_langid::LanguageIdentifier;
 
 fluent_templates::static_loader! {
-    static LOCALES = {
+    static STRINGS = {
         locales: "./locales",
         fallback_language: "en-US",
-        // Disable Fluent's BiDi isolation, which otherwise wraps every
-        // interpolated placeholder (e.g. `path` in the crash dialog) in
-        // U+2068/U+2069 control chars. Text renderers hide those, but
-        // rfd's native message dialogs draw them as garbage boxes. Matches
-        // what game.rs does for its own bundles.
+        // (Otherwise what is put into a string is wrapped in invisible
+        // direction marks, which end up in what is copied.)
         customise: |bundle| bundle.set_use_isolating(false),
     };
 }
 
-/// Look up `key` in the bundle; returns `None` if the locale (and
-/// the fallback locale) don't define it, OR if the template references
-/// a placeholder the caller didn't pass — `try_lookup` (fluent-templates
-/// 0.14) downgrades format errors to `None` instead of panicking the
-/// way `lookup` does.
-pub fn t_opt(lang: &unic_langid::LanguageIdentifier, key: &str) -> Option<String> {
-    LOCALES.try_lookup(lang, key)
+/// The string `key` names in `lang`, or in English where that language
+/// doesn't have it. `None` if no file does.
+pub fn t_opt(lang: &LanguageIdentifier, key: &str, args: &[(&'static str, FluentValue<'_>)]) -> Option<String> {
+    let args: std::collections::HashMap<std::borrow::Cow<'static, str>, FluentValue<'_>> =
+        args.iter().map(|(k, v)| ((*k).into(), v.clone())).collect();
+    STRINGS.try_lookup_with_args(lang, key, &args)
 }
 
-pub fn t(lang: &unic_langid::LanguageIdentifier, key: &str) -> String {
-    // The `⟦…⟧` wrapping is a debug-only visual sentinel so a
-    // missing string sticks out in the UI. Never pattern-match it
-    // — use `t_opt` if you need the missing-key signal.
-    t_opt(lang, key).unwrap_or_else(|| format!("⟦{key}⟧"))
+/// As [`t_opt`]; a key no file has is shown as itself, in brackets that
+/// make it stand out.
+pub fn t(lang: &LanguageIdentifier, key: &str, args: &[(&'static str, FluentValue<'_>)]) -> String {
+    t_opt(lang, key, args).unwrap_or_else(|| format!("⟦{key}⟧"))
 }
 
-/// Like [`t_opt`], but substitutes Fluent placeholders. Returns
-/// `None` if the locale (and fallback locale) don't define `key`
-/// or if formatting fails (e.g. a placeholder we didn't pass).
-pub fn t_args_opt(
-    lang: &unic_langid::LanguageIdentifier,
-    key: &str,
-    args: &[(&'static str, FluentValue<'_>)],
-) -> Option<String> {
-    let map: std::collections::HashMap<std::borrow::Cow<'static, str>, FluentValue<'_>> = args
-        .iter()
-        .map(|(k, v)| (std::borrow::Cow::Borrowed(*k), v.clone()))
-        .collect();
-    LOCALES.try_lookup_with_args(lang, key, &map)
-}
-
-/// Like [`t`], but substitutes Fluent placeholders. Pass each
-/// `(name, value)` as a borrowed slice so callers don't have to build
-/// a HashMap inline:
-///
-/// ```ignore
-/// t_args(lang, "welcome-step-roms-detected", &[("count", 4.into())])
-/// ```
-pub fn t_args(lang: &unic_langid::LanguageIdentifier, key: &str, args: &[(&'static str, FluentValue<'_>)]) -> String {
-    t_args_opt(lang, key, args).unwrap_or_else(|| format!("⟦{key}⟧"))
-}
-
-/// Look up `$key` (string literal, enforced at compile time) in the
-/// bundle and return a `String`. Extra `name = value` pairs are
-/// passed as fluent placeholders via `FluentValue::from`.
-///
-/// ```ignore
-/// t!(lang, "save-empty");
-/// t!(lang, "lobby-latency", ms = 42i64);
-/// ```
+/// The string `$key` names, with Fluent's arguments after it. The key is a
+/// literal, so the test below finds every one that is used.
 #[macro_export]
 macro_rules! t {
-    ($lang:expr, $key:literal $(,)?) => {
-        $crate::i18n::t($lang, $key)
-    };
-    ($lang:expr, $key:literal, $($k:ident = $v:expr),+ $(,)?) => {
-        $crate::i18n::t_args(
-            $lang,
-            $key,
-            &[$((stringify!($k), $crate::i18n::FluentValue::from($v))),+],
-        )
+    ($lang:expr, $key:literal $(, $k:ident = $v:expr)* $(,)?) => {
+        $crate::i18n::t($lang, $key, &[$((stringify!($k), $crate::i18n::FluentValue::from($v))),*])
     };
 }
 
-/// Like [`t!`] but returns `Option<String>` — `None` if the locale
-/// (and fallback locale) don't define `$key`. Use when you need to
-/// branch on "string actually defined".
-#[macro_export]
-macro_rules! t_opt {
-    ($lang:expr, $key:literal $(,)?) => {
-        $crate::i18n::t_opt($lang, $key)
-    };
-    ($lang:expr, $key:literal, $($k:ident = $v:expr),+ $(,)?) => {
-        $crate::i18n::t_args_opt(
-            $lang,
-            $key,
-            &[$((stringify!($k), $crate::i18n::FluentValue::from($v))),+],
-        )
-    };
+/// How a language is written: what the UI's faces depend on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Script {
+    Latin,
+    Cyrillic,
+    Japanese,
+    SimplifiedChinese,
+    TraditionalChinese,
 }
 
-/// Picker option for the language dropdown. Holds the
-/// `LanguageIdentifier` (what gets serialized into config) plus
-/// the endonym from each locale's `LANGUAGE` Fluent key. The
-/// `Display` impl renders the endonym so the picker shows
-/// "日本語" instead of "ja-JP".
-#[derive(Clone, PartialEq, Eq, Hash)]
-pub struct LanguageChoice {
-    pub id: unic_langid::LanguageIdentifier,
-    pub label: String,
-}
-
-impl LanguageChoice {
-    /// Build a [`LanguageChoice`] for `id` by reading the
-    /// `LANGUAGE` key from `id`'s own locale (so users see their
-    /// language's name in its own script). Falls back to the
-    /// locale code if the key is missing.
-    pub fn new(id: unic_langid::LanguageIdentifier) -> Self {
-        let label = t_opt(&id, "LANGUAGE").unwrap_or_else(|| id.to_string());
-        Self { id, label }
+pub fn script(lang: &LanguageIdentifier) -> Script {
+    let mut lang = lang.clone();
+    lang.maximize();
+    match lang.script.as_ref().map(|s| s.as_str()) {
+        Some("Jpan") => Script::Japanese,
+        Some("Hans") => Script::SimplifiedChinese,
+        Some("Hant") => Script::TraditionalChinese,
+        Some("Cyrl") => Script::Cyrillic,
+        _ => Script::Latin,
     }
 }
 
-impl std::fmt::Display for LanguageChoice {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.label)
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tango_library::lang::{FALLBACK_LANG, SUPPORTED_LANGS};
+
+    /// The string literals after each `marker` in `text`.
+    fn literals<'a>(text: &'a str, marker: &str) -> Vec<&'a str> {
+        text.split(marker)
+            .skip(1)
+            .filter_map(|rest| rest.trim_start().strip_prefix('"')?.split('"').next())
+            .collect()
+    }
+
+    fn sources(dir: &str, extension: &str) -> Vec<String> {
+        let mut out = vec![];
+        let mut dirs = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(dir)];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    dirs.push(path);
+                } else if path.extension().is_some_and(|e| e == extension) {
+                    out.push(std::fs::read_to_string(path).unwrap());
+                }
+            }
+        }
+        out
+    }
+
+    /// Every key the UI and the app ask for exists.
+    #[test]
+    fn every_key_used_exists() {
+        let mut keys = vec![];
+        for text in &sources("../tango-ui/ui", "slint") {
+            keys.extend(literals(text, "Tr.t(").iter().map(|k| k.to_string()));
+            keys.extend(literals(text, "Tr.up(").iter().map(|k| k.to_string()));
+        }
+        for text in &sources("src", "rs") {
+            for (at, call) in text.match_indices("t!(") {
+                // (Not the end of another macro's name: `assert!(`.)
+                if text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                    continue;
+                }
+                let rest = &text[at + call.len()..];
+                if let Some(key) = rest
+                    .split_once(',')
+                    .and_then(|(_, rest)| rest.trim_start().strip_prefix('"'))
+                {
+                    keys.push(key.split('"').next().unwrap().to_string());
+                }
+            }
+        }
+        assert!(keys.len() > 60, "found only {}", keys.len());
+        for key in keys {
+            assert!(in_files(&key), "no string for {key}");
+        }
+    }
+
+    fn in_files(key: &str) -> bool {
+        sources("locales/en-US", "ftl")
+            .iter()
+            .any(|text| text.lines().any(|line| line.starts_with(&format!("{key} ="))))
+    }
+
+    /// Each language has every string, in the English's order.
+    #[test]
+    fn every_string_is_in_every_language() {
+        let read = |lang: &LanguageIdentifier| {
+            let path = format!("{}/locales/{lang}/main.ftl", env!("CARGO_MANIFEST_DIR"));
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+        };
+        let keys = |text: &str| -> Vec<String> {
+            text.lines()
+                .filter(|l| !l.starts_with([' ', '#', '}']))
+                .filter_map(|l| Some(l.split_once(" =")?.0.to_string()))
+                .collect()
+        };
+        let english = keys(&read(&FALLBACK_LANG));
+        assert!(!english.is_empty());
+        for lang in SUPPORTED_LANGS {
+            let text = read(lang);
+            assert_eq!(keys(&text), english, "{lang}");
+            for arg in ["$count", "$error"] {
+                assert!(text.contains(arg), "{lang} lacks {arg}");
+            }
+        }
+    }
+
+    /// Counts follow the language's own plural rules.
+    #[test]
+    fn counts_are_worded_by_the_language() {
+        let of = |lang: &str, n: i64| t!(&lang.parse().unwrap(), "play-saves-count", count = n);
+        assert_eq!(of("en-US", 1), "1 save");
+        assert_eq!(of("en-US", 6), "6 saves");
+        assert_eq!(of("ru-RU", 1), "1 сохранение");
+        assert_eq!(of("ru-RU", 3), "3 сохранения");
+        assert_eq!(of("ru-RU", 6), "6 сохранений");
+        assert_eq!(of("ja-JP", 6), "セーブ 6 件");
+    }
+
+    #[test]
+    fn scripts_follow_the_language() {
+        for lang in SUPPORTED_LANGS {
+            let expected = match lang.language.as_str() {
+                "ja" => Script::Japanese,
+                "ru" => Script::Cyrillic,
+                "zh" if *lang == "zh-TW" => Script::TraditionalChinese,
+                "zh" => Script::SimplifiedChinese,
+                _ => Script::Latin,
+            };
+            assert_eq!(script(lang), expected, "{lang}");
+        }
     }
 }

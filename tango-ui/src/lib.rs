@@ -1,16 +1,14 @@
-//! The iced look-and-feel the desktop app and the save editor share: the
-//! [`widgets`] and [`style`] metrics drawn on both sides of the
-//! gamesupport boundary, the [`anim`] timelines they move on, and
-//! [`copy_feedback`]'s "Copied!" flash. The browser app draws with
-//! Dioxus and doesn't use it.
-//!
-//! Strictly the overlap. The app (`tango::ui`) and the save-editor layer
-//! (`tango-gamesupport-common-ui::editor`) each own their own `widgets` /
-//! `style` / `anim` modules that re-export these and add whatever only
-//! they use, so nothing one-sided accumulates here — and this crate
-//! carries no game-support knowledge at all.
+//! Tango's UI: what `slint-build` makes of `ui/app.slint`. The app that
+//! drives it is `tango`.
 
-pub mod anim;
-pub mod copy_feedback;
-pub mod style;
-pub mod widgets;
+slint::include_modules!();
+
+/// The Noto faces the app registers itself (`ui/theme.slint` imports the
+/// UI's own), for the scripts and the emoji the UI's faces don't have.
+pub mod fonts {
+    pub const LATIN: &[u8] = include_bytes!("../fonts/NotoSans-Regular.ttf");
+    pub const JAPANESE: &[u8] = include_bytes!("../fonts/NotoSansJP-Regular.otf");
+    pub const SIMPLIFIED: &[u8] = include_bytes!("../fonts/NotoSansSC-Regular.otf");
+    pub const TRADITIONAL: &[u8] = include_bytes!("../fonts/NotoSansTC-Regular.otf");
+    pub const EMOJI: &[u8] = include_bytes!("../fonts/NotoEmoji-Regular.ttf");
+}

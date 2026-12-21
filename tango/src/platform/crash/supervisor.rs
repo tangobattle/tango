@@ -39,10 +39,10 @@ fn rotate_logs(dir: &std::path::Path, base: &str) {
 /// Returns the exit code we should propagate to the OS.
 pub fn run() -> anyhow::Result<i32> {
     use std::io::Write;
-    let config = crate::config::Config::load_or_create();
+    let config = crate::config::Config::load(&crate::library::STORAGE);
     let lang = config.language.clone();
 
-    let logs_dir = config.logs_path();
+    let logs_dir = config.library.data_path.join("logs");
     let _ = std::fs::create_dir_all(&logs_dir);
     rotate_logs(&logs_dir, "tango.log");
     rotate_logs(&logs_dir, "tango.dmp");
@@ -85,7 +85,15 @@ pub fn run() -> anyhow::Result<i32> {
     if crash_server.is_some() {
         cmd.env(super::CRASH_SOCKET_ENV_VAR, &sock_path);
     }
-    let status = cmd.spawn()?.wait()?;
+    let mut status = cmd.spawn()?.wait()?;
+    // (Its window couldn't be drawn with the GPU: once more without.)
+    if status.code() == Some(super::NO_RENDERER_EXIT) && !super::software_renderer() {
+        writeln!(
+            &mut log_file,
+            "no GPU renderer worked: starting again with the software one"
+        )?;
+        status = cmd.env(super::RENDERER_ENV_VAR, "software").spawn()?.wait()?;
+    }
 
     writeln!(&mut log_file, "exit status: {status:?}")?;
 

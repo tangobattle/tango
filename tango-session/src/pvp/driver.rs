@@ -159,9 +159,14 @@ impl crate::Drive for PvpBoot {
         // engine's worker threads finish starting only between ticks,
         // while the host's loop yields. Booting before then would spin
         // on threads that can never arrive, so the boot waits out the
-        // gate; the priming notice is already up either way.
-        if self.pending.is_some() && !self.backend.ready(2) {
-            return true;
+        // gate; the priming notice is already up either way. (Asked for
+        // again each time: another pair, an analysis's say, may have
+        // claimed what `prepare` set aside.)
+        if self.pending.is_some() {
+            self.backend.prepare(2);
+            if !self.backend.ready(2) {
+                return true;
+            }
         }
         if let Some((pieces, drive)) = self.pending.take() {
             let audio = self.audio.take().expect("the boot runs once");

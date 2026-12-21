@@ -42,11 +42,15 @@ pub struct Capture {
     snap: crate::Snapshot,
     /// Both seats' rendered frames at this tick.
     pub frames: LiveFrames,
+    /// The memory it holds, near enough.
+    bytes: usize,
 }
 
 impl Capture {
-    pub fn new(snap: crate::Snapshot, frames: LiveFrames) -> Self {
-        Capture { snap, frames }
+    /// `snap_bytes` is the memory `snap` holds ([`Link::snapshot_bytes`]).
+    pub fn new(snap: crate::Snapshot, snap_bytes: usize, frames: LiveFrames) -> Self {
+        let bytes = snap_bytes + frames.frames.iter().map(Vec::len).sum::<usize>();
+        Capture { snap, frames, bytes }
     }
 
     /// The tick this capture is poised at.
@@ -75,62 +79,112 @@ pub const REWIND_FRAMES: u32 = 90;
 /// cap bounds the ring's memory whatever a chase does.
 const REWIND_MAX_ENTRIES: usize = 192;
 
+/// The most memory a recording's keyframes, and the rewind window behind
+/// the playhead, may hold. A desktop holds all of them. A page has 2 GiB
+/// for everything, and a DS pair's captures run to ten megabytes each: the
+/// rewind window alone would fill it.
+const KEYFRAME_BYTES: usize = if cfg!(target_arch = "wasm32") {
+    512 << 20
+} else {
+    usize::MAX
+};
+const REWIND_BYTES: usize = if cfg!(target_arch = "wasm32") {
+    256 << 20
+} else {
+    usize::MAX
+};
+
 /// Sparse keyframe store covering the whole replay, shared between the
-/// prefetch worker, the drive loop, and the seek chase.
-///
-/// Generic over what it stores — the seam keeps [`Capture`]s, an
-/// engine's probe harness can keep its own richer snapshots — with the
-/// tick supplied at insertion.
-pub struct SnapshotStore<T = Capture>(Arc<Mutex<BTreeMap<u32, Arc<T>>>>);
+/// prefetch worker, the drive loop, and the seek chase. One that outgrows
+/// its memory keeps every other keyframe and takes them half as often from
+/// then on: seeks reach as far, with further to walk.
+#[derive(Clone)]
+pub struct SnapshotStore(Arc<Mutex<Keyframes>>);
 
-impl<T> Default for SnapshotStore<T> {
+struct Keyframes {
+    entries: BTreeMap<u32, Arc<Capture>>,
+    interval: u32,
+    bytes: usize,
+    most: usize,
+}
+
+impl Default for SnapshotStore {
     fn default() -> Self {
-        SnapshotStore(Arc::new(Mutex::new(BTreeMap::new())))
+        Self::holding(KEYFRAME_BYTES)
     }
 }
 
-impl<T> Clone for SnapshotStore<T> {
-    fn clone(&self) -> Self {
-        SnapshotStore(self.0.clone())
-    }
-}
-
-impl<T> SnapshotStore<T> {
+impl SnapshotStore {
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// True if no keyframe exists within [`KEYFRAME_INTERVAL`] at or
+    fn holding(most: usize) -> Self {
+        SnapshotStore(Arc::new(Mutex::new(Keyframes {
+            entries: BTreeMap::new(),
+            interval: KEYFRAME_INTERVAL,
+            bytes: 0,
+            most,
+        })))
+    }
+
+    /// True if no keyframe exists within an interval
+    /// ([`KEYFRAME_INTERVAL`], or what it has been stretched to) at or
     /// before `tick` — capturing here fills a gap.
     pub fn snapshot_needed(&self, tick: u32) -> bool {
-        let lo = tick.saturating_sub(KEYFRAME_INTERVAL);
-        self.0
-            .lock()
-            .unwrap()
+        let keyframes = self.0.lock().unwrap();
+        let lo = tick.saturating_sub(keyframes.interval);
+        keyframes
+            .entries
             .range((std::ops::Bound::Excluded(lo), std::ops::Bound::Included(tick)))
             .next()
             .is_none()
     }
 
-    pub fn push(&self, tick: u32, snap: Arc<T>) {
-        self.0.lock().unwrap().insert(tick, snap);
+    pub fn push(&self, tick: u32, snap: Arc<Capture>) {
+        let mut keyframes = self.0.lock().unwrap();
+        let Keyframes {
+            entries,
+            interval,
+            bytes,
+            most,
+        } = &mut *keyframes;
+        *bytes += snap.bytes;
+        if let Some(old) = entries.insert(tick, snap) {
+            *bytes -= old.bytes;
+        }
+        while *bytes > *most && entries.len() > 2 {
+            *interval *= 2;
+            let mut last = None;
+            entries.retain(|&tick, snap| {
+                // (The first is always kept: every seek can fall back on it.)
+                let keep = last.is_none_or(|last| tick - last >= *interval);
+                match keep {
+                    true => last = Some(tick),
+                    false => *bytes -= snap.bytes,
+                }
+                keep
+            });
+        }
     }
 
     /// Largest keyframe with `tick <= target`, if any.
-    pub fn best_at_or_before(&self, target: u32) -> Option<Arc<T>> {
+    pub fn best_at_or_before(&self, target: u32) -> Option<Arc<Capture>> {
         self.0
             .lock()
             .unwrap()
+            .entries
             .range(..=target)
             .next_back()
             .map(|(_, s)| s.clone())
     }
 
     /// Largest keyframe with `lo_exclusive < tick <= hi_inclusive`.
-    pub fn best_in_range(&self, lo_exclusive: u32, hi_inclusive: u32) -> Option<Arc<T>> {
+    pub fn best_in_range(&self, lo_exclusive: u32, hi_inclusive: u32) -> Option<Arc<Capture>> {
         self.0
             .lock()
             .unwrap()
+            .entries
             .range((
                 std::ops::Bound::Excluded(lo_exclusive),
                 std::ops::Bound::Included(hi_inclusive),
@@ -146,31 +200,33 @@ impl<T> SnapshotStore<T> {
 /// playback drags the anchor along and a seek re-anchors it at its
 /// target; eviction drops captures that fall behind the window, then
 /// whichever end lies farthest from the anchor.
-pub struct RewindRing<T = Capture>(Arc<RewindRingInner<T>>);
+#[derive(Clone)]
+pub struct RewindRing(Arc<RewindRingInner>);
 
-struct RewindRingInner<T> {
-    entries: Mutex<BTreeMap<u32, Arc<T>>>,
+struct RewindRingInner {
+    entries: Mutex<BTreeMap<u32, Arc<Capture>>>,
     anchor: AtomicU32,
+    /// The most memory the captures may hold.
+    most: usize,
 }
 
-impl<T> Default for RewindRing<T> {
+impl Default for RewindRing {
     fn default() -> Self {
+        Self::holding(REWIND_BYTES)
+    }
+}
+
+impl RewindRing {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn holding(most: usize) -> Self {
         RewindRing(Arc::new(RewindRingInner {
             entries: Mutex::new(BTreeMap::new()),
             anchor: AtomicU32::new(0),
+            most,
         }))
-    }
-}
-
-impl<T> Clone for RewindRing<T> {
-    fn clone(&self) -> Self {
-        RewindRing(self.0.clone())
-    }
-}
-
-impl<T> RewindRing<T> {
-    pub fn new() -> Self {
-        Self::default()
     }
 
     /// Re-anchor the window at `tick` (each seek chase's target); normal
@@ -179,7 +235,7 @@ impl<T> RewindRing<T> {
         self.0.anchor.store(tick, Ordering::Release);
     }
 
-    pub fn insert(&self, tick: u32, snap: Arc<T>) {
+    pub fn insert(&self, tick: u32, snap: Arc<Capture>) {
         // Forward playback drags the anchor along; captures below it
         // (seek catch-up runs) leave it where the chase put it.
         self.0.anchor.fetch_max(tick, Ordering::AcqRel);
@@ -194,18 +250,20 @@ impl<T> RewindRing<T> {
                 break;
             }
         }
-        while entries.len() > REWIND_MAX_ENTRIES {
+        let mut bytes: usize = entries.values().map(|snap| snap.bytes).sum();
+        while entries.len() > REWIND_MAX_ENTRIES || (bytes > self.0.most && entries.len() > 1) {
             let (&lo, _) = entries.first_key_value().unwrap();
             let (&hi, _) = entries.last_key_value().unwrap();
-            if lo.abs_diff(anchor) >= hi.abs_diff(anchor) {
-                entries.pop_first();
+            let gone = if lo.abs_diff(anchor) >= hi.abs_diff(anchor) {
+                entries.pop_first()
             } else {
-                entries.pop_last();
-            }
+                entries.pop_last()
+            };
+            bytes -= gone.map_or(0, |(_, snap)| snap.bytes);
         }
     }
 
-    pub fn best_at_or_before(&self, target: u32) -> Option<Arc<T>> {
+    pub fn best_at_or_before(&self, target: u32) -> Option<Arc<Capture>> {
         self.0
             .entries
             .lock()
@@ -215,7 +273,7 @@ impl<T> RewindRing<T> {
             .map(|(_, s)| s.clone())
     }
 
-    pub fn best_in_range(&self, lo_exclusive: u32, hi_inclusive: u32) -> Option<Arc<T>> {
+    pub fn best_in_range(&self, lo_exclusive: u32, hi_inclusive: u32) -> Option<Arc<Capture>> {
         self.0
             .entries
             .lock()
@@ -356,15 +414,8 @@ impl Playback {
     /// Capture the pair (with both frames) at the current cursor.
     pub fn capture(&mut self) -> Result<Arc<Capture>, crate::Error> {
         let snap = self.link.snapshot(None)?;
-        let f0 = self.link.side(0).frame().unwrap_or_default();
-        let f1 = self.link.side(1).frame().unwrap_or_default();
-        Ok(Arc::new(Capture {
-            snap,
-            frames: LiveFrames {
-                tick: self.cursor,
-                frames: [f0, f1],
-            },
-        }))
+        let bytes = self.link.snapshot_bytes(&snap);
+        Ok(Arc::new(Capture::new(snap, bytes, self.frames())))
     }
 
     /// Restore the pair to `capture` and move the cursor there.
@@ -580,7 +631,7 @@ impl StatsPass {
             }
             let tick = self.playback.cursor();
             if let Some(progress) = &self.progress {
-                progress.store(tick, Ordering::Relaxed);
+                progress.fetch_max(tick, Ordering::Relaxed);
             }
 
             if let Some(telemetry) = &self.telemetry {
@@ -611,7 +662,8 @@ impl StatsPass {
 
     /// Report [`progress`](Self::progress) into `cell` as the pass
     /// covers each tick, rather than leaving a host to read it between
-    /// slices.
+    /// slices. The cell is only ever raised: a host may raise it too, by
+    /// what it has captured itself.
     ///
     /// A slice is background work sized for how often the *host* wants
     /// control back — hundreds of ticks, which on a DS-class pair is a
@@ -621,7 +673,7 @@ impl StatsPass {
     /// store per tick decouples the two, leaving the budget to mean
     /// only what it says.
     pub fn report_progress_into(&mut self, cell: Arc<AtomicU32>) {
-        cell.store(self.playback.cursor(), Ordering::Relaxed);
+        cell.fetch_max(self.playback.cursor(), Ordering::Relaxed);
         self.progress = Some(cell);
     }
 
@@ -635,6 +687,42 @@ impl StatsPass {
     /// pass done. A cancelled pass yields nothing.
     pub fn finish(self) -> Option<crate::analysis::MatchStats> {
         self.playback.at_end().then(|| self.builder.map(|b| b.finish()))?
+    }
+}
+
+/// The batch analysis ([`ReplaySet::analysis`]): the recording
+/// re-simulated front to back on a pair nobody watches, its telemetry
+/// folded as it goes. Unlike [`StatsPass`] it lays no keyframes and
+/// rasterizes nothing.
+pub struct AnalysisPass {
+    playback: Playback,
+    telemetry: TelemetryHandle,
+    builder: crate::analysis::StatsBuilder,
+    local_player: usize,
+}
+
+impl AnalysisPass {
+    /// Simulate one tick and fold it. `false` once the recording is
+    /// over, with nothing done.
+    pub fn step(&mut self) -> bool {
+        if !self.playback.step() {
+            return false;
+        }
+        // Everything is final on a linear re-sim — fold as we go.
+        let (samples, events) = self.telemetry.lock().unwrap().take_through(self.playback.cursor());
+        crate::analysis::fold_confirmed(&mut self.builder, self.local_player, samples, events);
+        true
+    }
+
+    /// The fold so far, for live partial previews.
+    pub fn builder(&self) -> &crate::analysis::StatsBuilder {
+        &self.builder
+    }
+
+    /// The analysis, once [`step`](Self::step) has said the recording is
+    /// over.
+    pub fn finish(self) -> crate::analysis::MatchStats {
+        self.builder.finish()
     }
 }
 
@@ -804,24 +892,16 @@ impl ReplaySet {
         Ok(Playback::new(booted.link, self.inputs.clone()))
     }
 
-    /// Re-simulate the whole recording front to back and fold its
-    /// telemetry into [`MatchStats`](crate::analysis::MatchStats) — the
-    /// batch flavor of [`Self::stats`], for a host computing statistics
-    /// with no viewer attached: no keyframes are laid, and both sides
-    /// skip rasterization once primed. Blocks for the priming walk and
-    /// then the full linear pass — seconds of CPU, so run it on a
-    /// worker.
-    ///
-    /// `on_progress` is called once per simulated tick with
-    /// `(done, total)` and the in-flight builder for live partial
-    /// previews. Flipping `cancel` (checked mid-prime and per tick)
-    /// aborts with [`Error::Cancelled`](crate::Error::Cancelled) and
-    /// nothing partial.
-    pub fn analyze(
-        &self,
-        on_progress: &mut dyn FnMut(u32, u32, &crate::analysis::StatsBuilder),
-        cancel: &AtomicBool,
-    ) -> Result<crate::analysis::MatchStats, crate::Error> {
+    /// Boot the batch analysis: the whole recording re-simulated front
+    /// to back, its telemetry folded into
+    /// [`MatchStats`](crate::analysis::MatchStats) — the flavor of
+    /// [`Self::stats`] for a host computing statistics with no viewer
+    /// attached. Blocks for the priming walk, which flipping `cancel`
+    /// aborts with [`Error::Cancelled`](crate::Error::Cancelled); the
+    /// pass itself is seconds of CPU, a tick to each
+    /// [`step`](AnalysisPass::step), for a worker to run through or a
+    /// host without one to fit between other things.
+    pub fn analysis(&self, cancel: &AtomicBool) -> Result<AnalysisPass, crate::Error> {
         let booted = self.boot.boot(true, cancel)?;
         // No telemetry, no analysis: without pollers the fold would
         // produce an empty result that reads as a real (statless)
@@ -833,22 +913,12 @@ impl ReplaySet {
         for player in 0..2 {
             playback.side(player).set_render(false);
         }
-        let mut builder = crate::analysis::StatsBuilder::new();
-        let total = playback.total();
-        loop {
-            if cancel.load(Ordering::Relaxed) || self.cancel.load(Ordering::Relaxed) {
-                return Err(crate::Error::Cancelled);
-            }
-            if !playback.step() {
-                break;
-            }
-            let tick = playback.cursor();
-            // Everything is final on a linear re-sim — fold as we go.
-            let (samples, events) = telemetry.lock().unwrap().take_through(tick);
-            crate::analysis::fold_confirmed(&mut builder, self.local_player, samples, events);
-            on_progress(tick, total, &builder);
-        }
-        Ok(builder.finish())
+        Ok(AnalysisPass {
+            playback,
+            telemetry,
+            builder: crate::analysis::StatsBuilder::new(),
+            local_player: self.local_player,
+        })
     }
 
     /// Boot the statistics pass. Blocks for the priming walk.
@@ -987,6 +1057,7 @@ mod tests {
     fn cap(tick: u32) -> Arc<Capture> {
         Arc::new(Capture::new(
             Box::new(()),
+            100,
             LiveFrames {
                 tick,
                 frames: [vec![], vec![]],
@@ -999,7 +1070,7 @@ mod tests {
     /// from the target.
     #[test]
     fn the_store_keeps_sparse_keyframes() {
-        let store: SnapshotStore = SnapshotStore::new();
+        let store = SnapshotStore::new();
         assert!(store.snapshot_needed(1));
         store.push(1, cap(1));
         assert!(!store.snapshot_needed(KEYFRAME_INTERVAL));
@@ -1017,7 +1088,7 @@ mod tests {
     /// falling out the back are evicted as the anchor advances.
     #[test]
     fn the_ring_trails_its_anchor() {
-        let ring: RewindRing = RewindRing::new();
+        let ring = RewindRing::new();
         let horizon = REWIND_FRAMES + KEYFRAME_INTERVAL + 1;
         for tick in 0..=horizon * 2 {
             ring.insert(tick, cap(tick));
@@ -1026,5 +1097,39 @@ mod tests {
         // The oldest entries fell out as the anchor (dragged by the
         // inserts) moved past them.
         assert_eq!(ring.best_at_or_before(horizon - 1).map(|s| s.tick()), None);
+    }
+    /// A store out of memory stretches its interval rather than forget an
+    /// end of the recording: the whole of it stays within reach.
+    #[test]
+    fn a_full_store_thins_out() {
+        let store = SnapshotStore::holding(10 * 100);
+        let ticks = KEYFRAME_INTERVAL * 100;
+        for tick in 0..=ticks {
+            if store.snapshot_needed(tick) {
+                store.push(tick, cap(tick));
+            }
+        }
+        let keyframes = store.0.lock().unwrap();
+        assert!(keyframes.bytes <= keyframes.most);
+        assert_eq!(keyframes.bytes, keyframes.entries.len() * 100);
+        assert!(keyframes.entries.len() > 3);
+        assert!(keyframes.entries.contains_key(&0));
+        let mut last = 0;
+        for &tick in keyframes.entries.keys().chain([&ticks]) {
+            assert!(tick - last <= 2 * keyframes.interval, "{last} to {tick}");
+            last = tick;
+        }
+    }
+
+    /// And a ring gives up what lies farthest from its anchor.
+    #[test]
+    fn a_full_ring_stays_by_its_anchor() {
+        let ring = RewindRing::holding(10 * 100);
+        for tick in 0..50 {
+            ring.insert(tick, cap(tick));
+        }
+        assert_eq!(ring.best_at_or_before(49).map(|s| s.tick()), Some(49));
+        assert_eq!(ring.best_at_or_before(40).map(|s| s.tick()), Some(40));
+        assert_eq!(ring.best_at_or_before(39).map(|s| s.tick()), None);
     }
 }

@@ -3,7 +3,6 @@
 //! [`tango_match::ReplayConfig`], so playback, analysis and export all
 //! re-simulate the identical match.
 
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 /// Why a recording can't be handed to its game's engine.
@@ -78,23 +77,4 @@ impl EngineReplay {
     pub fn total_ticks(&self) -> u32 {
         self.config.inputs.len() as u32
     }
-}
-
-/// Re-simulate a recording headlessly for its match statistics: open it
-/// on the local game's engine and run the seam's linear analysis pass
-/// ([`tango_match::ReplaySet::analyze`]) over it. Seconds of CPU; a host
-/// with threads runs it on a worker. `on_progress` reports `(ticks done,
-/// ticks total)` plus the in-flight builder for live partial previews;
-/// flipping `cancel` aborts with nothing partial.
-pub fn analyze(
-    games: [tango_gamesupport::GameRef; 2],
-    roms: [Vec<u8>; 2],
-    replay: &tango_replay::Replay,
-    on_progress: &mut dyn FnMut(u32, u32, &tango_match::analysis::StatsBuilder),
-    cancel: &AtomicBool,
-) -> Result<tango_match::analysis::MatchStats, crate::Error> {
-    let mut engine = EngineReplay::new(games, roms, replay)?;
-    engine.config.want_stats = true;
-    let set = engine.backend.open_replay(engine.config)?;
-    Ok(set.analyze(on_progress, cancel)?)
 }

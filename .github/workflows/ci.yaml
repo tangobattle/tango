@@ -151,7 +151,7 @@ jobs:
           shared-key: release-web
           cache-on-failure: true
 
-      # Triple, profile, features AND flags match tango-lite-web/build.sh
+      # Triple, profile, features AND flags match tango/web/build.sh
       # — note `release`, not `release-dist`; the web build keeps the
       # stock profile.
       - name: Check
@@ -168,7 +168,7 @@ jobs:
             -Clink-arg=--export=__tls_base
             -Clink-arg=--export=__heap_base
             -Clink-arg=--export=__data_end
-        run: cargo check --package tango-lite-web --features gamesupport-all --profile release --target wasm32-unknown-unknown -Zbuild-std=std,panic_abort
+        run: cargo check --package tango --features gamesupport-all --profile release --target wasm32-unknown-unknown -Zbuild-std=std,panic_abort
 
   check-linux-x86_64:
     runs-on: ubuntu-22.04

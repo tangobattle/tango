@@ -1,0 +1,93 @@
+// The small signs that stand in a line of text: a key's arrow, a download, a
+// check. Drawn, never a font's: a letter's look and place are its font's own.
+
+export enum Sign {
+    none,
+    // The arrow keys, a pad's directions one at a time and all together, and
+    // a Mac's command key.
+    up,
+    down,
+    left,
+    right,
+    pad-up,
+    pad-down,
+    pad-left,
+    pad-right,
+    dpad,
+    command,
+    // Steps of a value, and what unfolds and folds.
+    back,
+    forth,
+    open,
+    shut,
+    // What a thing is: to be fetched, here, a favorite, wrong; and what
+    // takes it away, or adds one.
+    download,
+    done,
+    favorite,
+    remove,
+    add,
+    warning,
+    fast,
+    // Shown or not.
+    on,
+    off,
+    target,
+}
+
+// Beside text in a row: as wide as it is drawn, and centered in the height.
+export component Icon inherits Rectangle {
+    in property <Sign> sign;
+    in property <color> ink;
+    in property <length> size: 14px;
+    width: root.size;
+    min-height: root.size;
+    horizontal-stretch: 0;
+    Image {
+        width: root.size;
+        height: root.size;
+        source: root.sign == Sign.up ? @image-url("icons/arrow-up.svg")
+            : root.sign == Sign.down ? @image-url("icons/arrow-down.svg")
+            : root.sign == Sign.left ? @image-url("icons/arrow-left.svg")
+            : root.sign == Sign.right ? @image-url("icons/arrow-right.svg")
+            : root.sign == Sign.pad-up ? @image-url("icons/pad-up.svg")
+            : root.sign == Sign.pad-down ? @image-url("icons/pad-down.svg")
+            : root.sign == Sign.pad-left ? @image-url("icons/pad-left.svg")
+            : root.sign == Sign.pad-right ? @image-url("icons/pad-right.svg")
+            : root.sign == Sign.dpad ? @image-url("icons/dpad.svg")
+            : root.sign == Sign.command ? @image-url("icons/command.svg")
+            : root.sign == Sign.back ? @image-url("icons/chevron-left.svg")
+            : root.sign == Sign.forth ? @image-url("icons/chevron-right.svg")
+            : root.sign == Sign.open ? @image-url("icons/chevron-down.svg")
+            : root.sign == Sign.shut ? @image-url("icons/chevron-up.svg")
+            : root.sign == Sign.download ? @image-url("icons/download.svg")
+            : root.sign == Sign.done ? @image-url("icons/done.svg")
+            : root.sign == Sign.favorite ? @image-url("icons/star-filled.svg")
+            : root.sign == Sign.remove ? @image-url("icons/close.svg")
+            : root.sign == Sign.add ? @image-url("icons/plus.svg")
+            : root.sign == Sign.warning ? @image-url("icons/warning.svg")
+            : root.sign == Sign.fast ? @image-url("icons/fast.svg")
+            : root.sign == Sign.on ? @image-url("icons/dot.svg")
+            : root.sign == Sign.off ? @image-url("icons/ring.svg")
+            : root.sign == Sign.target ? @image-url("icons/target.svg")
+            : @image-url("");
+        colorize: root.ink;
+    }
+}
+
+export global Keys {
+    // The sign drawn on a key's cap, if it isn't a word.
+    pure public function sign(key: string) -> Sign {
+        return key == "↑" ? Sign.up
+            : key == "↓" ? Sign.down
+            : key == "←" ? Sign.left
+            : key == "→" ? Sign.right
+            : key == "▲" ? Sign.pad-up
+            : key == "▼" ? Sign.pad-down
+            : key == "◀" ? Sign.pad-left
+            : key == "▶" ? Sign.pad-right
+            : key == "✚" ? Sign.dpad
+            : key == "⌘" ? Sign.command
+            : Sign.none;
+    }
+}

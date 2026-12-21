@@ -5,8 +5,8 @@
 //! The Dock's Quit and logging out take the same path. AppKit asks the app
 //! delegate first (`applicationShouldTerminate:`), so this gives winit's
 //! delegate that method: it cancels, and closes the window instead, which
-//! arrives as `CloseRequested` and quits from there (`iced::exit` stops the
-//! run loop with `stop:`, not `terminate:`, so it doesn't come back here).
+//! arrives as Slint's close request and quits from there (the event loop
+//! stops with `stop:`, not `terminate:`, so it doesn't come back here).
 
 use objc2::runtime::{AnyClass, AnyObject, Sel};
 use objc2::{class, msg_send, sel};
@@ -15,8 +15,8 @@ use objc2::{class, msg_send, sel};
 const TERMINATE_CANCEL: usize = 0;
 const TERMINATE_NOW: usize = 1;
 
-/// Hook quitting. Call after the event loop exists (winit sets the
-/// delegate then): in the app's boot.
+/// Hook quitting. Call once the event loop runs (winit sets the delegate
+/// before that).
 pub fn install() {
     unsafe {
         let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];

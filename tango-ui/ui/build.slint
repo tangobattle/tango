@@ -1,0 +1,974 @@
+// A save's build, read only: its tabs (NaviCust, folder, patch cards and
+// whatever else its game has), what can be copied of each, and the body
+// of the one shown. The app fills `Build` from the save; the lobby and
+// the replay screens show the same thing of another save.
+
+import { Theme, Tr } from "theme.slint";
+import { Nav, Focusable } from "nav.slint";
+import { Icon, Sign } from "sign.slint";
+import { Button, Check, KeyCap, Label, ScrollPage, Tab } from "widgets.slint";
+
+export struct BuildTab {
+    text: string,
+    // Something in it breaks the game's rules.
+    bad: bool,
+}
+
+// What class of chip a line is: the color of its name.
+export enum LineKind {
+    plain,
+    mega,
+    giga,
+    dark,
+}
+
+// One line of a build: a chip of a folder, a card, a program; or a
+// heading over the lines under it.
+export struct BuildLine {
+    title: bool,
+    place: string,
+    icon: image,
+    name: string,
+    kind: LineKind,
+    regular: bool,
+    tag: bool,
+    note: string,
+    code: string,
+    // Switched off, or a slot with nothing in it.
+    off: bool,
+    bad: bool,
+}
+
+export struct BuildCount {
+    text: string,
+    over: bool,
+}
+
+// One square of the NaviCust. An edge is where the part in it ends.
+export struct GridCell {
+    // Outside the board's corners: nothing is drawn.
+    hidden: bool,
+    // The ring around the board, where a part may hang over.
+    outside: bool,
+    filled: bool,
+    // A plus part: crossed lines.
+    plus: bool,
+    color: color,
+    shade: color,
+    top: bool,
+    left: bool,
+    bottom: bool,
+    right: bool,
+    // The four squares that meet at its lower right corner are all its
+    // part's.
+    corner: bool,
+}
+
+export struct GridPart {
+    color: color,
+    plus: bool,
+    name: string,
+    text: string,
+}
+
+export struct CardEffect {
+    text: string,
+    bad: bool,
+}
+
+export struct CardRow {
+    place: string,
+    name: string,
+    mb: string,
+    parameters: [CardEffect],
+    abilities: [CardEffect],
+    off: bool,
+    over: bool,
+    y: length,
+    height: length,
+}
+
+// One card of Battle Chip Challenge's program deck: its navi, a program
+// of the run, R's or L's.
+export struct DeckCard {
+    icon: image,
+    name: string,
+    mb: string,
+    kind: LineKind,
+    // Nothing in the slot.
+    empty: bool,
+    bad: bool,
+    // Being replaced.
+    picked: bool,
+}
+
+export enum BuildPage {
+    // Nothing to show: `empty` says why.
+    none,
+    lines,
+    navicust,
+    cards,
+    deck,
+}
+
+export enum Copied {
+    nothing,
+    text,
+    image,
+}
+
+// What a build view shows: a tab of a build, its counts and problems,
+// and the page itself.
+export struct BuildData {
+    tabs: [BuildTab],
+    tab: int,
+    page: BuildPage,
+    empty: string,
+    // The face what the game itself wrote is set in: a Japanese game's
+    // words in the Japanese one, whatever the app's language.
+    face: string,
+    counts: [BuildCount],
+    // What on this tab breaks the game's rules, a line each.
+    problems: [string],
+    can-group: bool,
+    grouped: bool,
+    can-copy: bool,
+    can-copy-image: bool,
+    copied: Copied,
+    left: [BuildLine],
+    right: [BuildLine],
+    columns: int,
+    rows: int,
+    command-line: int,
+    cells: [GridCell],
+    bar: [color],
+    style-name: string,
+    parts: [GridPart],
+    cards: [CardRow],
+    cards-height: length,
+    // The navi's card, then the slots': the nine of the run, R, L.
+    deck: [DeckCard],
+    // Streamer mode: the build hidden behind its game's logo until it is
+    // asked for.
+    covered: bool,
+    cover: image,
+}
+
+// The build on Play, Replays and the save editor's side; a match's
+// drawers show theirs themselves.
+export global Build {
+    in property <BuildData> data;
+}
+
+component LineRow inherits Rectangle {
+    in property <string> face;
+    in property <BuildLine> line;
+    // Its place, where that is a sign.
+    in property <Sign> mark;
+    height: 22px;
+    if root.line.title: Label {
+        x: 0;
+        y: 4px;
+        height: 18px;
+        text: root.line.name;
+        color: root.line.bad ? Theme.bad : Theme.muted;
+    }
+    if !root.line.title: HorizontalLayout {
+        spacing: 10px;
+        if root.mark != Sign.none: Icon {
+            width: 18px;
+            sign: root.mark;
+            ink: Theme.dim;
+            size: 12px;
+        }
+
+        if root.mark == Sign.none: Text {
+            width: 18px;
+            text: root.line.place;
+            color: Theme.dim;
+            font-size: 11px;
+            vertical-alignment: center;
+            wrap: no-wrap;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Image {
+                width: 14px;
+                height: 14px;
+                source: root.line.icon;
+                image-rendering: pixelated;
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.line.name;
+            color: root.line.bad ? Theme.bad : root.line.off ? Theme.dim : root.line.kind == LineKind.mega ? Theme.mega : root.line.kind == LineKind.giga ? Theme.giga : root.line.kind == LineKind.dark ? Theme.dark : Theme.text;
+            font-family: root.face;
+            font-size: 13px;
+            font-weight: 700;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.line.regular: Label {
+            text: "REG";
+            color: Theme.regular;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.8px;
+        }
+        if root.line.tag: Label {
+            text: "TAG";
+            color: Theme.tag;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.8px;
+        }
+        if root.line.note != "": Text {
+            text: root.line.note;
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+        if root.line.code != "": Text {
+            width: 14px;
+            text: root.line.code;
+            color: Theme.code;
+            font-size: 13px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component LinesBody inherits Rectangle {
+    in property <BuildData> data;
+    in property <string> nav;
+    property <int> most: max(root.data.left.length, root.data.right.length);
+    page := ScrollPage {
+        nav: root.nav + ".page";
+        content-height: root.most * 22px;
+        for line[i] in root.data.left: LineRow {
+            face: root.data.face;
+            x: 0;
+            y: i * 22px;
+            width: (page.view-width - 32px) / 2;
+            line: line;
+        }
+        for line[i] in root.data.right: LineRow {
+            face: root.data.face;
+            x: (page.view-width + 32px) / 2;
+            y: i * 22px;
+            width: (page.view-width - 32px) / 2;
+            line: line;
+        }
+    }
+}
+
+// The NaviCust's squares, `pitch` apart. The gaps between them are dark
+// where a part ends and its darker color where it goes on, so each part
+// is outlined, even beside another of its color; a square of the ring
+// with a part in it is shaded, as the game shades what hangs over the
+// board. The command line's two lines run over its row.
+export component NaviGrid inherits Rectangle {
+    in property <[GridCell]> cells;
+    in property <int> columns;
+    in property <int> rows;
+    in property <int> command-line;
+    in property <length> pitch: 50px;
+    out property <length> gap: root.pitch >= 40px ? 4px : 3px;
+    out property <length> cell: root.pitch - root.gap;
+    width: root.pitch * root.columns + root.gap;
+    height: root.pitch * root.rows + root.gap;
+
+    // (The board under the squares: dark round each, the cut corners
+    // left out.)
+    for cell[i] in root.cells: Rectangle {
+        x: mod(i, root.columns) * root.pitch;
+        y: floor(i / root.columns) * root.pitch;
+        width: root.pitch + root.gap;
+        height: root.pitch + root.gap;
+        visible: !cell.hidden;
+        background: #000000;
+    }
+
+    for cell[i] in root.cells: Rectangle {
+        x: root.gap + mod(i, root.columns) * root.pitch;
+        y: root.gap + floor(i / root.columns) * root.pitch;
+        width: root.cell;
+        height: root.cell;
+        visible: !cell.hidden;
+        background: cell.filled ? cell.color : cell.outside ? #151818 : #242a28;
+        if cell.filled && cell.plus: Rectangle {
+            x: (parent.width - 3px) / 2;
+            width: 3px;
+            background: cell.shade;
+        }
+        if cell.filled && cell.plus: Rectangle {
+            y: (parent.height - 3px) / 2;
+            height: 3px;
+            background: cell.shade;
+        }
+        if cell.filled && !cell.right: Rectangle {
+            x: parent.width;
+            width: root.gap;
+            background: cell.shade;
+        }
+        if cell.filled && !cell.bottom: Rectangle {
+            y: parent.height;
+            height: root.gap;
+            background: cell.shade;
+        }
+        if cell.filled && cell.corner: Rectangle {
+            x: parent.width;
+            y: parent.height;
+            width: root.gap;
+            height: root.gap;
+            background: cell.shade;
+        }
+        if cell.filled && cell.outside: Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width + (cell.right ? 0px : root.gap);
+            height: parent.height + (cell.bottom ? 0px : root.gap);
+            background: #00000080;
+        }
+    }
+
+    for at in [0.25, 0.75]: Rectangle {
+        x: 0;
+        y: root.gap + root.command-line * root.pitch + at * root.cell - 1px;
+        width: root.width;
+        height: 2px;
+        visible: root.cells.length > 0;
+        background: #f4f4f4c8;
+    }
+}
+
+component GridBody inherits Rectangle {
+    in property <BuildData> data;
+    in property <string> nav;
+    // (No room for the parts beside the board at its widest: under it,
+    // the board a little over half the height.)
+    property <length> widest: min(50px, 350px / max(1, root.data.columns));
+    property <bool> under: root.width < root.widest * root.data.columns + 4px + 24px + 240px;
+    property <length> cell: min(root.widest, ((root.under ? root.height * 0.55 : root.height) - 34px) / max(1, root.data.rows));
+    property <length> grid-width: root.cell * root.data.columns + 4px;
+
+    // The colors the parts are in, over the board; and a BN3 save's style.
+    HorizontalLayout {
+        x: 0;
+        y: 0;
+        height: 22px;
+        spacing: 6px;
+        alignment: start;
+        for color in root.data.bar: Rectangle {
+            width: 34px;
+            background: #202020;
+            border-width: 1px;
+            border-color: #000000;
+            Rectangle {
+                width: parent.width - 4px;
+                height: parent.height - 4px;
+                background: color;
+            }
+        }
+        if root.data.style-name != "": Text {
+            text: "  " + root.data.style-name;
+            color: Theme.text;
+            font-family: root.data.face;
+            font-size: 13px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+
+    NaviGrid {
+        x: 0;
+        y: 34px;
+        cells: root.data.cells;
+        columns: root.data.columns;
+        rows: root.data.rows;
+        command-line: root.data.command-line;
+        pitch: root.cell;
+    }
+
+    list := ScrollPage {
+        property <length> column: 24px + root.grid-width;
+        x: root.under ? 0px : self.column;
+        y: root.under ? 34px + root.cell * root.data.rows + 4px + 16px : 0px;
+        width: root.under ? root.width : root.width - self.column;
+        height: root.height - self.y;
+        nav: root.nav + ".page";
+        content-height: 24px + root.data.parts.length * 30px;
+        Label {
+            x: 0;
+            y: 0;
+            height: 20px;
+            text: Tr.up("navicust-parts");
+        }
+
+        for part[i] in root.data.parts: HorizontalLayout {
+            x: 0;
+            y: 24px + i * 30px;
+            width: list.view-width;
+            height: 30px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 12px;
+                    height: 12px;
+                    background: part.color;
+                    if part.plus: Rectangle {
+                        Rectangle {
+                            width: 2px;
+                            background: #00000059;
+                        }
+
+                        Rectangle {
+                            height: 2px;
+                            background: #00000059;
+                        }
+                    }
+                }
+            }
+
+            Text {
+                width: 96px;
+                text: part.name;
+                color: Theme.text;
+                font-family: root.data.face;
+                font-size: 13px;
+                font-weight: 700;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            Text {
+                horizontal-stretch: 1;
+                text: part.text;
+                color: Theme.muted;
+                font-family: root.data.face;
+                font-size: 13px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+component EffectText inherits Text {
+    in property <string> face;
+    in property <CardEffect> effect;
+    in property <bool> off;
+    height: 18px;
+    text: root.effect.text;
+    color: root.off ? Theme.dim : root.effect.bad ? #cf8df0 : Theme.code;
+    font-family: root.face;
+    font-size: 12px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component CardsBody inherits Rectangle {
+    in property <BuildData> data;
+    in property <string> nav;
+    page := ScrollPage {
+        nav: root.nav + ".page";
+        content-height: root.data.cards-height;
+        for card[i] in root.data.cards: Rectangle {
+            x: 0;
+            y: card.y;
+            width: page.view-width;
+            height: card.height;
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: #ffffff12;
+            }
+
+            Text {
+                x: 0;
+                y: 6px;
+                width: 24px;
+                height: 18px;
+                text: card.place;
+                color: Theme.dim;
+                font-size: 11px;
+                vertical-alignment: center;
+            }
+
+            Text {
+                x: 28px;
+                y: 6px;
+                width: 190px;
+                height: 18px;
+                text: card.name;
+                color: card.over ? Theme.bad : card.off ? Theme.dim : Theme.text;
+                font-family: root.data.face;
+                font-size: 13px;
+                font-weight: 700;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            Text {
+                x: 222px;
+                y: 6px;
+                width: 48px;
+                height: 18px;
+                text: card.mb;
+                color: card.over ? Theme.bad : Theme.muted;
+                font-size: 12px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+
+            for effect[j] in card.parameters: EffectText {
+                face: root.data.face;
+                x: 294px;
+                y: 6px + j * 18px;
+                width: (parent.width - 304px) / 2;
+                effect: effect;
+                off: card.off;
+            }
+            for effect[j] in card.abilities: EffectText {
+                face: root.data.face;
+                x: 304px + (parent.width - 304px) / 2;
+                y: 6px + j * 18px;
+                width: (parent.width - 304px) / 2;
+                effect: effect;
+                off: card.off;
+            }
+        }
+    }
+}
+
+// Where a card of the deck sits: its column (the navi's first, with R
+// over it and L under it) and how far down the board.
+struct DeckSpot {
+    column: int,
+    y: length,
+}
+
+// A trace from a card of one column to one of the next, where it leaves
+// the first and where it enters the second.
+struct DeckWire {
+    from: int,
+    from-y: length,
+    to-y: length,
+}
+
+component DeckSlot inherits Rectangle {
+    in property <DeckCard> card;
+    in property <string> face;
+    in property <string> nav;
+    in property <int> index;
+    callback hovered(bool);
+    background: root.card.picked ? Theme.gold-tint : root.card.empty ? Theme.inset : Theme.raised;
+    border-width: 1px;
+    border-color: root.card.bad ? Theme.bad-line : root.card.picked ? Theme.gold : hit.has-hover ? Theme.action : Theme.control;
+    accessible-role: button;
+    accessible-label: root.card.name;
+    hit := Focusable {
+        nav: root.nav;
+        nav-index: root.index;
+        enabled: root.nav != "";
+        changed has-hover => {
+            root.hovered(self.has-hover);
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                if !root.card.empty: Image {
+                    source: root.card.icon;
+                    image-rendering: pixelated;
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: root.card.name;
+                color: root.card.bad ? Theme.bad : root.card.empty ? Theme.dim : root.card.kind == LineKind.mega ? Theme.mega : root.card.kind == LineKind.giga ? Theme.giga : root.card.kind == LineKind.dark ? Theme.dark : Theme.text;
+                font-family: root.face;
+                font-size: 13px;
+                font-weight: 700;
+                overflow: elide;
+            }
+
+            if !root.card.empty: Text {
+                text: root.card.mb;
+                color: root.card.bad ? Theme.bad : Theme.muted;
+                font-size: 10px;
+            }
+        }
+    }
+}
+
+// Battle Chip Challenge's program deck, laid out as the game's PRG DECK
+// screen lays it out: the navi, then the run of nine in columns of two,
+// three and four, the battle taking them column by column. The navi feeds
+// the first two, and each program the two beside it in the next column.
+// R and L sit over and under the navi, wired to nothing: their buttons
+// set them off. The cards get narrower to fit, the gaps first.
+//
+// With `nav` the cards are its controls, the navi's index 0 and the
+// slots' after it; without, they are only shown.
+export component DeckBoard inherits Rectangle {
+    in property <[DeckCard]> cards;
+    in property <string> face;
+    in property <string> nav;
+    // The pointer came onto card `index` (true), or left it.
+    callback hovered(int, bool);
+    property <length> card-h: 44px;
+    property <length> pad: 16px;
+    // (The board as wide as it would like: its cards, its gaps and the
+    // room the R and L beside their cards take.)
+    property <length> cards-width: 4 * 184px;
+    property <length> gaps-width: 2 * 16px + 3 * 28px;
+    property <length> letters-width: 2 * 22px;
+    property <float> gap-scale: max(0.4, min(1, (root.width - root.letters-width - root.cards-width) / root.gaps-width));
+    property <float> card-scale: max(0.4, min(1, (root.width - root.letters-width - root.gaps-width * root.gap-scale) / root.cards-width));
+    property <length> card-w: 184px * root.card-scale;
+    property <length> column-gap: 28px * root.gap-scale;
+    property <length> side: 16px * root.gap-scale + 22px;
+    property <length> board-width: 2 * root.side + 4 * root.card-w + 3 * root.column-gap;
+    property <length> left: max(0px, (root.width - root.board-width) / 2);
+    // The navi's, the run's two, three and four, then R and L.
+    property <[DeckSpot]> spots: [
+        { column: 0, y: 81px },
+        { column: 1, y: 54px },
+        { column: 1, y: 108px },
+        { column: 2, y: 27px },
+        { column: 2, y: 81px },
+        { column: 2, y: 135px },
+        { column: 3, y: 0px },
+        { column: 3, y: 54px },
+        { column: 3, y: 108px },
+        { column: 3, y: 162px },
+        { column: 0, y: 0px },
+        { column: 0, y: 162px },
+    ];
+    // Where two traces enter one card they enter apart, the upper card's
+    // above the lower's.
+    property <[DeckWire]> wires: [
+        { from: 0, from-y: 103px, to-y: 76px },
+        { from: 0, from-y: 103px, to-y: 130px },
+        { from: 1, from-y: 76px, to-y: 49px },
+        { from: 1, from-y: 76px, to-y: 97px },
+        { from: 1, from-y: 130px, to-y: 109px },
+        { from: 1, from-y: 130px, to-y: 157px },
+        { from: 2, from-y: 49px, to-y: 22px },
+        { from: 2, from-y: 49px, to-y: 70px },
+        { from: 2, from-y: 103px, to-y: 82px },
+        { from: 2, from-y: 103px, to-y: 124px },
+        { from: 2, from-y: 157px, to-y: 136px },
+        { from: 2, from-y: 157px, to-y: 184px },
+    ];
+    height: 206px + 2 * root.pad;
+
+    pure function column-x(column: int) -> length {
+        return root.left + root.side + column * (root.card-w + root.column-gap);
+    }
+
+    for wire in root.wires: Rectangle {
+        property <length> from-x: root.column-x(wire.from) + root.card-w;
+        property <length> to-x: root.column-x(wire.from + 1);
+        property <length> mid: (self.from-x + self.to-x) / 2;
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        Rectangle {
+            x: parent.from-x;
+            y: root.pad + wire.from-y - 1px;
+            width: parent.mid - parent.from-x + 1px;
+            height: 2px;
+            background: Theme.control;
+        }
+
+        Rectangle {
+            x: parent.mid - 1px;
+            y: root.pad + min(wire.from-y, wire.to-y) - 1px;
+            width: 2px;
+            height: max(wire.from-y, wire.to-y) - min(wire.from-y, wire.to-y) + 2px;
+            background: Theme.control;
+        }
+
+        Rectangle {
+            x: parent.mid - 1px;
+            y: root.pad + wire.to-y - 1px;
+            width: parent.to-x - parent.mid + 1px;
+            height: 2px;
+            background: Theme.control;
+        }
+    }
+
+    for card[i] in root.cards: DeckSlot {
+        x: root.column-x(root.spots[i].column);
+        y: root.pad + root.spots[i].y;
+        width: root.card-w;
+        height: root.card-h;
+        card: card;
+        face: root.face;
+        nav: root.nav;
+        index: i;
+        hovered(on) => {
+            root.hovered(i, on);
+        }
+    }
+
+    // The buttons that set R and L off, beside their cards.
+    for letter[i] in ["R", "L"]: Text {
+        x: root.column-x(0) - 22px;
+        y: root.pad + (i == 0 ? 0px : 162px);
+        width: 16px;
+        height: root.card-h;
+        text: letter;
+        color: Theme.action;
+        font-size: 12px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component DeckBody inherits Rectangle {
+    in property <BuildData> data;
+    // (Too narrow for the board, as a match's drawer can be: a list, in
+    // the order the battle takes them.)
+    property <bool> narrow: root.width < 560px;
+    if !root.narrow: DeckBoard {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        cards: root.data.deck;
+        face: root.data.face;
+    }
+    for card[i] in root.narrow ? root.data.deck : []: LineRow {
+        x: 0;
+        y: i * 22px;
+        width: root.width;
+        face: root.data.face;
+        mark: i == 0 ? Sign.target : Sign.none;
+        line: {
+            place: i == 10 ? "R" : i == 11 ? "L" : i,
+            icon: card.icon,
+            name: card.name,
+            kind: card.kind,
+            note: card.mb,
+            off: card.empty,
+            bad: card.bad,
+        };
+    }
+}
+
+// The whole of it: the row of tabs with the copies at its right, the
+// counts with the grouping beside them, and the body.
+export component BuildView inherits Rectangle {
+    in property <BuildData> data: Build.data;
+    // What its controls are called to the focus: "build" unless there's
+    // another build view beside it.
+    in property <string> nav: "build";
+    // (Four tabs and both copy buttons need a tighter row to fit; and
+    // narrow, as a match's drawer can be, the copy buttons get a row of
+    // their own.)
+    property <bool> tight: root.data.tabs.length > 3;
+    property <bool> narrow: root.width < 560px;
+    property <length> copy-row: root.narrow && (root.data.can-copy || root.data.can-copy-image || root.data.can-group) ? 40px : 0px;
+    if !root.data.covered: Rectangle {
+        HorizontalLayout {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: 32px;
+            spacing: root.tight ? 6px : 10px;
+            if root.data.tabs.length > 1: VerticalLayout {
+                alignment: center;
+                KeyCap {
+                    text: Nav.pad ? "L" : "Q";
+                }
+            }
+            for tab[i] in root.data.tabs: Tab {
+                text: tab.text.to-uppercase();
+                pad: root.tight ? 7px : 12px;
+                font-size: root.tight ? 12px : 13px;
+                on: i == root.data.tab;
+                bad: tab.bad;
+                nav: root.nav + ".tab";
+                nav-index: i;
+            }
+            if root.data.tabs.length > 1: VerticalLayout {
+                alignment: center;
+                KeyCap {
+                    text: Nav.pad ? "R" : "W";
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+
+            if !root.narrow && root.data.can-copy-image: Button {
+                height: 32px;
+                font-size: root.tight ? 11px : 12px;
+                pad: root.tight ? 9px : 14px;
+                least: root.tight ? 0px : 128px;
+                nav: root.nav + ".copy-image";
+                text: (root.data.copied == Copied.image ? Tr.up("copied") : Tr.up("save-copy-image"));
+            }
+            if !root.narrow && root.data.can-copy: Button {
+                height: 32px;
+                font-size: root.tight ? 11px : 12px;
+                pad: root.tight ? 9px : 14px;
+                least: root.tight ? 0px : 88px;
+                nav: root.nav + ".copy";
+                text: root.data.copied == Copied.text ? Tr.up("copied") : Tr.up("save-copy");
+            }
+        }
+
+        if root.copy-row > 0: HorizontalLayout {
+            x: 0;
+            y: 40px;
+            width: parent.width;
+            height: 30px;
+            spacing: 8px;
+            alignment: start;
+            if root.data.can-copy-image: Button {
+                font-size: 11px;
+                pad: 10px;
+                nav: root.nav + ".copy-image";
+                text: (root.data.copied == Copied.image ? Tr.up("copied") : Tr.up("save-copy-image"));
+            }
+            if root.data.can-copy: Button {
+                font-size: 11px;
+                pad: 10px;
+                nav: root.nav + ".copy";
+                text: root.data.copied == Copied.text ? Tr.up("copied") : Tr.up("save-copy");
+            }
+            Rectangle { horizontal-stretch: 1; }
+
+            if root.data.can-group: Check {
+                text: Tr.t("folder-group");
+                checked: root.data.grouped;
+                nav: root.nav + ".group";
+            }
+        }
+
+        if root.data.counts.length > 0 || (!root.narrow && root.data.can-group): HorizontalLayout {
+            x: 0;
+            y: 46px + root.copy-row;
+            width: parent.width;
+            height: 24px;
+            spacing: 16px;
+            for count in root.data.counts: Text {
+                text: count.text;
+                color: count.over ? Theme.bad : Theme.soft;
+                font-size: 13px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+
+            if !root.narrow && root.data.can-group: Check {
+                text: Tr.t("folder-group");
+                checked: root.data.grouped;
+                nav: root.nav + ".group";
+            }
+        }
+        problems := VerticalLayout {
+            property <bool> headed: root.data.counts.length > 0 || (!root.narrow && root.data.can-group);
+            x: 0;
+            y: (self.headed ? 76px : 48px) + root.copy-row;
+            width: parent.width;
+            height: root.data.problems.length > 0 ? self.preferred-height : 0px;
+            padding-bottom: root.data.problems.length > 0 ? 10px : 0px;
+            spacing: 2px;
+            for problem in root.data.problems: HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: start;
+                    Icon {
+                        height: 17px;
+                        sign: Sign.warning;
+                        ink: Theme.bad;
+                    }
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: problem;
+                    color: Theme.bad;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        Rectangle {
+            x: 0;
+            y: problems.y + problems.height;
+            width: parent.width;
+            height: parent.height - self.y;
+            if root.data.page == BuildPage.lines: LinesBody { data: root.data; nav: root.nav; }
+            if root.data.page == BuildPage.navicust: GridBody { data: root.data; nav: root.nav; }
+            if root.data.page == BuildPage.cards: CardsBody { data: root.data; nav: root.nav; }
+            if root.data.page == BuildPage.deck: DeckBody { data: root.data; }
+            if root.data.page == BuildPage.none: Text {
+                text: root.data.empty;
+                color: Theme.muted;
+                font-size: 14px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    if root.data.covered: Rectangle {
+        background: Theme.raised;
+        Image {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2 - 20px;
+            width: min(parent.width - 64px, 360px);
+            height: min(parent.height - 120px, 180px);
+            source: root.data.cover;
+            image-fit: contain;
+            opacity: 0.35;
+        }
+
+        Text {
+            x: 24px;
+            y: parent.height - 52px;
+            height: 36px;
+            text: Tr.t("settings-streamer-mode");
+            color: Theme.muted;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+
+        HorizontalLayout {
+            x: parent.width - self.width - 16px;
+            y: parent.height - 52px;
+            width: self.preferred-width;
+            height: 36px;
+            Button {
+                text: Tr.up("save-review");
+                nav: root.nav + ".review";
+            }
+        }
+    }
+}

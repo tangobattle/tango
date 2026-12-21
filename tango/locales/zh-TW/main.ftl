@@ -1,11 +1,11 @@
+# Everything Tango says, in this language.
+
 # Window
 # Endonym for this locale; shown in the language picker.
 LANGUAGE = 繁體中文（台灣、香港、澳門）
-
 window-title = Tango
 # Tooltip on the top bar's close button (fullscreen only).
 window-quit = 結束 Tango
-
 # Crash handler dialogs (parent process)
 crash = 糟糕，Tango 遇到錯誤並已當機！
 
@@ -15,24 +15,19 @@ crash = 糟糕，Tango 遇到錯誤並已當機！
 crash-no-log = 糟糕，Tango 遇到錯誤並已當機！
 
     { $error }
-
 # Discord rich presence
 discord-presence-looking = 正在尋找對戰
 discord-presence-in-single-player = 單人遊戲中
 discord-presence-in-lobby = 大廳中
 discord-presence-in-progress = 對戰進行中
-
 # Top-bar tabs
 tab-play = 對戰
 tab-replays = 重播
 tab-patches = 補丁
 tab-settings = 設定
-
 # Play selectors
 play-no-game = 未選擇遊戲
-play-no-save = 選擇存檔
 save-actions = 存檔操作
-
 # Save management
 save-open-folder = 開啟資料夾
 save-duplicate = 建立副本
@@ -46,28 +41,22 @@ save-name-placeholder = 新名稱
 save-new = 新增存檔
 save-new-confirm = 建立
 save-template-default = （預設）
-save-template-pick = 選擇範本…
 empty-scanning-title = 正在掃描遊戲庫…
 empty-scanning-body = 正在讀取 ROM、存檔與補丁。
-
 # Empty-state hints
 empty-no-roms-title = 找不到遊戲 ROM
 empty-no-roms-body = 將你的 Battle Network / Rockman EXE .gba 檔案放入：
 empty-no-saves-title = 此遊戲沒有存檔檔案
 empty-no-saves-body = 將此遊戲的 .sav 檔案放入：
-play-patch-downloading = ↓ …
-play-patch-downloading-progress = ↓ { $percent }%
-play-patch-download-failed = ↓ 失敗
+empty-no-saves-body-web = 新增此遊戲的 .sav 檔案。
+play-patch-downloading = …
+play-patch-downloading-progress = { $percent }%
+play-patch-download-failed = 失敗
 play-no-patch = 無補丁
-play-patch-toggle = 使用補丁…
-play-play = 開始遊戲
 play-version-placeholder = —
-
 # Play bottom strip
 play-link-code = 連線代碼（留空則隨機產生）
-play-link-code-random = 隨機連線代碼
 play-training = 訓練
-training-pip = 對手畫面
 training-opponent-view = 對手畫面顯示
 opponent-view-off = 關閉
 opponent-view-picture-in-picture = 子母畫面
@@ -76,7 +65,6 @@ opponent-view-stack-vertically = 垂直排列
 training-swap = 交換位置
 play-fight = 戰鬥
 play-cancel = 離開
-play-status-idle = 輸入連線代碼開始連線對戰，留空則進行單人遊戲。
 play-status-connecting = 正在連線至配對伺服器…
 play-status-direct-connecting = 正在連線至對手…
 play-status-waiting-opponent = 正在等待對手…
@@ -98,7 +86,6 @@ lobby-no-game = （未選擇遊戲）
 lobby-latency = 延遲：{ $ms } 毫秒
 lobby-latency-direct = 延遲（直連）：{ $ms } 毫秒
 lobby-latency-relayed = 延遲（中繼）：{ $ms } 毫秒
-lobby-link-code = 連線代碼：{ $code }
 lobby-direct-host = 正在 UDP 連接埠監聽：{ $port }
 lobby-direct-connect = 正在透過 UDP 連線：{ $target }
 lobby-handshake = 正在交換設定…
@@ -106,7 +93,6 @@ lobby-match-type = 對戰類型
 lobby-frame-delay-suggest = 根據延遲建議
 lobby-no-match-types = （此遊戲沒有可用的對戰類型）
 lobby-pick-game-first = 請先選擇遊戲
-
 lobby-compat-ok = 相容 — 可以開始對戰。
 lobby-compat-missing-game = 有一方尚未選擇遊戲。
 lobby-compat-missing-rom = 雙方並未都安裝該遊戲或補丁。
@@ -125,17 +111,11 @@ lobby-blind-peer-on = 對手正在隱藏其配置。
 lobby-blind-self-on = 你正在隱藏自己的配置。
 session-opponent = 對手配置
 session-self = 我的配置
-session-back-to-session = 返回對戰
 session-build-warning-title = 對手的配置無效
-session-build-warning-dismiss = 關閉配置警告
 session-build-warning-show-violations = 查看違規項目
 session-build-warning-hide-violations = 隱藏違規項目
-# PvP telemetry deck cell tooltips
-session-stat-tps = 每秒影格數（目前/最大）
 session-stat-skew = 時鐘偏移
 session-stat-lead = 領先
-session-stat-depth = 預測錯誤深度
-session-stat-ping = 網路延遲
 session-results-victory = 勝利！
 session-results-defeat = 敗北
 session-results-draw = 平手
@@ -148,37 +128,12 @@ session-results-round = 第 { $number } 回合
 session-results-draws = { $count } 個回合以平手作收
 session-results-watch-replay = 觀看重播
 session-results-done = 完成
-
-# Save view sub-tabs
-
-# Navi pane
-navi-style = 樣式
-
 # Folder pane
 save-copy = 複製
 copied = 已複製！
-
-# Navi pane
-navi-id = 領航員 ID
-navi-link-navi = 連結領航員
-navi-buster = 洛克砲
-navi-power-attack = 強力攻擊
-navi-style-unset = （無樣式）
 navicust-parts = 已安裝的程式零件
-navicust-empty = （未安裝）
-
-# Navicust editor
-
-# Patch card editor
-
-# Auto Battle Data pane
-
-# Auto Battle Data editor
-
 # Common
 save-empty = 此存檔沒有此檢視的資料。
-play-no-selection = 選擇一個遊戲與存檔以檢視。
-
 # Replays
 replays-filter-all-games = 所有遊戲
 replays-filter-any-time = 任何時間
@@ -191,15 +146,14 @@ replays-analyzing = 正在分析重播…
 replays-show-incomplete = 顯示未完成
 replays-direct-marker = （直連）
 replays-watch = 觀看
-replays-watch-missing-rom = 觀看（尚未掃描此遊戲的 ROM）
 replays-export = 算繪
 replays-export-progress = 正在算繪…
 replays-export-cancel = 取消
 replays-export-cancelling = 正在取消…
 replays-export-success = 算繪完成。
 replays-export-error = 算繪失敗：{ $error }
+replays-export-no-rounds = 未選擇要匯出的回合
 replays-export-open = 開啟算繪檔案
-replays-export-reset = 重設
 replays-export-scale = 縮放
 replays-export-scale-raw = 原始
 replays-export-twosided = 雙方視角
@@ -210,13 +164,9 @@ replays-export-save-as = 另存新檔…
 playback-close = 關閉
 playback-play = 播放
 playback-pause = 暫停
-playback-options = 選項
 playback-speed = 速度
+playback-speed-custom-screen = 任一方處於自訂畫面時 2× 速
 playback-input-display = 輸入顯示 (I)
-playback-pip = 對手畫面
-playback-opponent-view = 對手畫面顯示
-playback-swap-perspective = 對手視角 (Tab)
-playback-clip-tools = 剪輯
 playback-clip-start = 標記剪輯起點
 playback-clip-end = 標記剪輯終點
 playback-clip-clear = 清除剪輯標記
@@ -227,8 +177,6 @@ playback-disconnect-detail = 你將結束與對手的對戰。
 playback-cancel = 取消
 playback-reconnecting = 連線已中斷
 playback-reconnecting-detail = 正在重新連線…
-playback-exit-hold = 正在結束…
-playback-exit-hold-detail = 按住 Esc 結束——放開取消。
 playback-priming-match = 正在開始對戰…
 playback-priming-match-detail = 兩邊的遊戲正在啟動到戰鬥畫面。
 playback-priming-peer = 正在等待對手…
@@ -236,7 +184,6 @@ playback-priming-peer-detail = 對方的遊戲仍在啟動。
 playback-priming-replay = 正在開始重播…
 playback-priming-replay-detail = 遊戲正在啟動到戰鬥畫面。
 playback-priming-elapsed = { $secs } 秒
-playback-priming-failed = 遊戲未能進入戰鬥。
 replays-select-prompt = 選擇一個重播。
 replays-streamer-hidden = HP 與晶片記錄在實況模式下隱藏。
 replays-streamer-show = 顯示
@@ -244,14 +191,11 @@ replays-queue-add = 加入佇列
 replays-queue-count = 佇列中 { $n } 個
 replays-queue-play = 播放佇列
 replays-queue-clear = 清空佇列
-replays-queue-remove = 從佇列移除
 replays-queue-missing = 找不到重播檔案
 replays-queue-up-next = 接下來 { $n } 個
 playback-queue-autoplay = 自動播放佇列中的下一個
 replays-scanning = 正在掃描重播…
 play-opponent = 對手
-replays-match-type = 對戰類型：
-replays-duration = 時長：
 replays-round-count = { $count } 個回合
 replays-incomplete = 未完成
 play-you = 自己
@@ -270,11 +214,6 @@ patches-downloading-progress = 正在下載… { $percent }%
 patches-download-failed = 下載失敗
 patches-retry = 重試
 patches-reveal-package = 顯示補丁包
-
-# Patches
-patches-update = 更新
-patches-updating = 正在更新…
-patches-update-failed = 更新失敗：{ $error }
 patches-open-folder = 開啟資料夾
 patches-favorite = 收藏
 patches-unfavorite = 取消收藏
@@ -293,7 +232,6 @@ patches-netplay-compatibility = 連線相容性：
 patches-netplay-isolated = 僅限此版本
 patches-netplay-vanilla = 可與無補丁的遊戲對戰
 patches-netplay-group = 可與以下對戰：{ $group }
-
 # Settings panel
 settings-section-general = 一般
 settings-section-graphics = 圖形
@@ -302,17 +240,12 @@ settings-section-audio = 音訊
 settings-volume = 音量
 settings-nickname = 暱稱
 settings-language = 語言
-settings-data-path = 資料路徑
 settings-streamer-mode = 實況模式
-settings-section-experimental = 實驗性功能
-settings-enable-save-editor = 啟用存檔編輯器
-settings-experimental-warning = 實驗性功能可能損壞或破壞你的存檔，可能隨時遭到變更或移除，並且可能缺少使存檔在連線對戰中保持合法的檢查。使用風險自負。
 settings-section-about = 關於
 settings-section-input = 輸入
 settings-input-press-key = 按下按鍵或按鈕…
 settings-input-add = 新增綁定
 settings-input-reset = 還原預設
-settings-input-select-hint = 點擊按鍵以編輯其綁定
 input-key-up = 上
 input-key-down = 下
 input-key-left = 左
@@ -369,16 +302,16 @@ settings-accent-protoman-red = 布魯斯紅
 settings-accent-roll-pink = 羅爾粉紅
 settings-accent-gutsman-yellow = 氣力人黃
 settings-accent-bass-purple = 佛魯特紫
-settings-group-profile = 個人資料
-settings-group-interface = 介面
-settings-group-storage = 儲存
 settings-group-patches = 補丁
-settings-group-updates = 更新
-settings-group-window = 視窗
-settings-group-emulator = 模擬器
 settings-matchmaking-endpoint = 配對伺服器位址
 settings-data-folder = 資料夾
 settings-data-folder-change = 變更…
+settings-files = 檔案
+files-add = 新增檔案…
+files-download = 下載
+files-added = 已新增。ROM：{ $roms } · 存檔：{ $saves } · 重播：{ $replays }
+files-unknown = 不是 ROM、存檔或重播的檔案：{ $count }
+welcome-step-roms-description-web = 選擇你的 Battle Network / Rockman EXE ROM（.gba、.nds）。它們會保存在此瀏覽器中。
 settings-patch-repo = 補丁儲存庫
 settings-enable-patch-autoupdate = 在背景自動更新補丁
 settings-allow-prerelease-upgrades = 檢查應用程式更新時包含預先發行版本
@@ -390,10 +323,8 @@ settings-use-relay-never = 從不
 settings-show-opponent-setup = 對戰開始時顯示對手的配置
 settings-window-size = 視窗大小
 settings-fullscreen = 全螢幕
-settings-ui-scale = UI 縮放
 settings-video-filter = 影片濾鏡
 settings-fractional-scaling = 分數縮放
-settings-group-ds = 任天堂DS
 settings-ds-screen-stacking = 螢幕排列
 settings-ds-screen-stacking-horizontal = 水平
 settings-ds-screen-stacking-vertical = 垂直
@@ -411,7 +342,6 @@ updater-not-now = 以後再說
 updater-up-to-date = v{ $version }（最新版）
 updater-updating = 正在更新至 Tango v{ $version }…
 updater-failed = 無法更新至 Tango v{ $version }。
-
 # Welcome screen
 welcome-title = 歡迎使用 Tango！
 welcome-subtitle = 開始遊玩前，你只需完成幾個步驟。
@@ -423,10 +353,189 @@ welcome-step-nickname = 設定你的暱稱
 welcome-step-nickname-description = 你可以隨時在設定中變更。
 welcome-open-folder = 開啟 ROM 資料夾
 welcome-roms-needed = 繼續前請至少新增一個 ROM。
-
 # Common actions
 rescan = 重新掃描
-
-# Game names live in games.ftl — same Fluent attribute scheme the
-# legacy app uses (game-<family> = base name; .variant-N for each
-# regional/colour variant; .match-type-X-Y for per-mode labels).
+save-review = 檢視
+save-tab-navicust = 領航客製
+save-tab-folder = 卡組
+save-tab-patch-cards = 改造卡
+save-tab-auto-battle-data = 自動戰鬥資料
+save-file = 檔案{ $num }
+folder-group = 依晶片分組
+save-copy-image = 複製為圖片
+save-edit = 編輯
+save-edit-save = 儲存
+save-edit-cancel = 取消
+folder-edit-folder = 卡組
+folder-edit-count = { $count } / { $limit }
+folder-edit-navi = 領航員 { $used } / { $limit }
+folder-edit-mega = MEGA { $used } / { $limit }
+folder-edit-giga = GIGA { $used } / { $limit }
+folder-edit-dark = 黑暗 { $used } / { $limit }
+folder-edit-reg-memory = 常規 { $mb }MB
+folder-edit-tag-memory = 搭檔 { $mb }MB
+build-chip-unknown = 晶片#{ $id }
+build-patch-card-unknown = 改造卡#{ $id }
+build-navicust-part-unknown = NaviCust零件#{ $id }
+build-violation-navicust-materialization = 實體化的NaviCust網格與已安裝零件不符。
+build-violation-chip-illegal-for-program-deck = 此卡槽不能使用該程式晶片。
+build-violation-program-deck-exceeds-memory = 連線卡組占用{ $used }MB；容量為{ $limit }MB。
+build-violation-slot-in-chip-exceeds-memory = 此SLOT IN晶片占用{ $used }MB；上限為{ $limit }MB。
+build-violation-program-deck-missing-navi = 程式卡組沒有有效的領航員晶片。
+build-violation = { $subject }：{ $reason }
+build-violation-patch-cards-exceed-memory = 改造卡總記憶體：{ $used }MB；上限為{ $limit }MB。
+build-violation-patch-card4-wrong-slot-reason = 安裝在改造卡槽{ $actual_slot }；應位於{ $expected_slot }。
+build-violation-patch-card4-not-in-catalog-reason = 改造卡槽{ $actual_slot }不在此遊戲的目錄中。
+build-violation-folder-not-full = 卡組中有 { $used } 張晶片，需要 { $required } 張。
+build-violation-chip-illegal-for-game = 在此遊戲或版本中不可用。
+build-violation-chip-code-unavailable = 此代碼不適用於該晶片。
+build-violation-too-many-copies-of-chip = 已安裝 { $used } 張；上限為 { $limit } 張。
+build-violation-too-many-navi-chips = 卡組中有 { $used } 張領航員晶片；上限為 { $limit } 張。
+build-violation-too-many-mega-chips = 卡組中有 { $used } 張MEGA晶片；上限為 { $limit } 張。
+build-violation-too-many-giga-chips = 卡組中有 { $used } 張GIGA晶片；上限為 { $limit } 張。
+build-violation-too-many-dark-chips = 卡組中有 { $used } 張黑暗晶片；上限為 { $limit } 張。
+build-violation-regular-chip-exceeds-memory = 常規晶片占用 { $used }MB；上限為 { $limit }MB。
+build-violation-tag-chips-exceed-memory = 搭檔晶片共占用 { $used }MB；上限為 { $limit }MB。
+build-violation-navicust-invalid-shape-reason = 以無效形狀放置在網格中。
+save-edit-sort = 排序
+save-edit-clear = 全部清除
+folder-sort-id = ID
+folder-sort-name = 名稱
+folder-sort-code = 代碼
+folder-sort-attack = 攻擊力
+folder-sort-ap = AP
+folder-sort-element = 屬性
+folder-sort-mb = MB
+folder-sort-hp = HP
+folder-sort-sp = SP
+navi-base-hp = HP
+navi-buster-attack = 攻擊
+navi-buster-rapid = 連射
+navi-buster-charge = 蓄力
+navicust-edit-grid = 領航客製
+navicust-edit-count = { $count } 個程式零件
+navicust-edit-rotate = 旋轉
+navicust-edit-compress = 壓縮
+navicust-sort-id = ID
+navicust-sort-name = 名稱
+navicust-sort-color = 顏色
+patch-card-edit-count = { $count } 張卡片
+patch-card-edit-mb = { $mb }MB / { $limit }MB
+patch-card-sort-id = ID
+patch-card-sort-name = 名稱
+patch-card-sort-mb = MB
+patch-card4-none = 無
+auto-battle-data-secondary-standard-chips = 標準晶片（副）
+auto-battle-data-standard-chips = 標準晶片
+auto-battle-data-mega-chips = MEGA 晶片
+auto-battle-data-giga-chip = GIGA 晶片
+auto-battle-data-combos = 連段
+auto-battle-data-program-advance = 程式進階
+auto-battle-data-edit-used = 已使用
+auto-battle-data-edit-secondary = 副
+auto-battle-data-edit-count = { $count } 個晶片
+save-tab-program-deck = 程式卡組
+save-tab-party = 隊伍
+deck-mb = { $used }/{ $capacity }MB
+deck-mb-uncapped = { $used }MB
+deck-slot-in = 插入 { $max }MB
+bn5ds-leader = 隊長
+bn5ds-team-none = (無)
+bn5ds-chip-attack = 晶片
+bn5ds-partycust-add = 新增程式
+bn5ds-partycust-empty = 沒有程式
+build-violation-partycust-gauge = 自訂量表已使用 {$used}/{$limit} 格。
+build-violation-partycust-gauge-with-program = 此程式占用{ $cost }格；總計{ $used }格；上限為{ $limit }格。
+build-violation-partycust-copies = 已裝備 {$used} 次；上限為 {$limit} 次。
+# What the Slint app says that Tango's own files (tango/locales,
+# tango-gamesupport-common-ui/locales) have no word for.
+play-choose-game = 選擇遊戲
+play-saves-count = { $count } 個存檔
+play-no-rom = 找不到 ROM
+play-patch = 補丁
+play-version = 版本
+play-solo = 單人遊玩
+save-error-empty = 請輸入名稱。
+save-error-invalid = 無法使用此名稱。
+save-error-exists = 已有同名存檔。
+save-error-failed = 操作失敗：{ $error }
+hint-move = 移動
+hint-choose = 選擇
+hint-back = 返回
+hint-close = 關閉
+hint-cancel = 取消
+hint-game = 選擇遊戲
+hint-tab = 切換分頁
+hint-copy = 複製
+session-resume = 繼續
+session-quit = 離開遊戲
+session-failed = 遊戲無法啟動
+session-failed-close = 確定
+hint-menu = 選單
+replay-seek = 跳轉
+replay-controls = 控制
+replay-key-space = 空白鍵
+replay-stop = 停止觀看
+replay-missing-rom = 收藏庫中缺少所需的遊戲。
+hint-setting = 變更設定
+lobby-is-ready = 已準備
+lobby-not-ready = 未準備
+lobby-code-label = 連線碼
+lobby-send-code = 把它傳給對手。
+lobby-copy = 複製
+lobby-copied = 已複製
+lobby-match = 對戰
+lobby-link = 連線
+lobby-not-connected = 未連線
+lobby-on = 開
+lobby-off = 關
+hint-drop = 放下
+hint-place = 放置
+hint-replace = 替換
+hint-regular = 常規
+hint-tag = 標籤
+hint-reorder = 移動
+hint-remove = 移除
+hint-pick-up = 拿起
+hint-put-in = 放入
+hint-take = 拿取
+hint-add = 新增
+edit-navi = 領航員
+edit-search = 搜尋…
+edit-command-line = 白線之間的零件位於指令線上。
+edit-installed = 已安裝
+edit-library = 晶片庫
+edit-parts = 零件
+edit-cards = 卡片
+edit-copies = 張數
+edit-not-legal = 此配置違反了遊戲規則。
+edit-folder-full = 資料夾已滿。
+edit-no-regular = 此遊戲沒有常規晶片。
+edit-no-tag = 此遊戲沒有標籤晶片。
+edit-tag-not-regular = 標籤晶片不能作為常規晶片。
+edit-regular-not-tag = 常規晶片不能作為標籤晶片。
+edit-two-tags = 已經有兩張標籤晶片。
+edit-navicust-full = NaviCust 已滿。
+edit-part-doesnt-fit = 放不下。
+edit-not-saved = 存檔未寫入：{ $error }
+edit-discard-title = 放棄變更？
+edit-discard = 放棄
+edit-keep-editing = 繼續編輯
+hint-switch = 開/關
+hint-count = 次數
+hint-type-count = 輸入次數
+hint-zero = 歸零
+edit-off = 關
+edit-slot = 槽位
+edit-cost = 消耗
+edit-chips = 晶片
+edit-navis = 領航員
+edit-programs = 程式
+edit-file = 檔案
+replays-chart-none = 此重播沒有 HP 圖表。
+link-connection = 連線
+link-jitter = 抖動
+link-seat = 席位
+link-round-trip = 往返
+link-rollback = 回滾深度
+link-speed = 速度

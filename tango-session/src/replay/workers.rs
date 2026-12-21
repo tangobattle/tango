@@ -12,6 +12,9 @@ pub(super) struct Playhead {
     pub(super) set: Arc<tango_match::ReplaySet>,
     pub(super) playback: SharedPlayback,
     pub(super) cursor: Arc<AtomicU32>,
+    /// The session's reach ([`ReplaySession::prefetch_progress`]), which
+    /// playback raises where it runs ahead of the prefetch pass.
+    pub(super) reach: Arc<AtomicU32>,
     pub(super) paused: Arc<crate::PauseGate>,
     pub(super) cancel: Arc<AtomicBool>,
     pub(super) perspective: Perspective,
@@ -75,6 +78,7 @@ impl Playhead {
         }
         pb.step();
         self.cursor.store(pb.cursor(), Ordering::Relaxed);
+        self.reach.fetch_max(pb.cursor(), Ordering::Relaxed);
         self.speed.set_custom_screen_active(pb.either_player_in_custom_screen());
         self.perspective.publish_frames(&pb.frames());
         true
@@ -138,9 +142,13 @@ impl crate::Drive for DriveWorker {
         // engine's worker threads finish starting between ticks) — the
         // boot would spin on threads that can never arrive, so it
         // waits the gate out. Playback shows its booting notice
-        // meanwhile.
-        if !self.booted && !self.backend.ready(4) {
-            return true;
+        // meanwhile. (Asked for again each time: another pair, an
+        // analysis's say, may have claimed what `prepare` set aside.)
+        if !self.booted {
+            self.backend.prepare(4);
+            if !self.backend.ready(4) {
+                return true;
+            }
         }
         if !self.boot_if_needed() {
             return false;
@@ -354,7 +362,11 @@ impl Driver {
     const SEEK_SLICE: u32 = 64;
 
     /// Advance the prefetch pass, opening its pair on the first call.
-    /// `false` once the pass is done (or was never wanted).
+    /// `false` when there is nothing for it to do: the pass is done (or
+    /// was never wanted), or the display pair isn't up yet. The pass
+    /// starts from that pair's first state, and has no thread to wait
+    /// for it on; without it, it would boot a pair of its own, past the
+    /// gate the display pair is still waiting at.
     ///
     /// Deliberately not part of [`Drive::tick`]: this is background work
     /// that competes with playback for the same thread, so *when* and
@@ -362,7 +374,7 @@ impl Driver {
     /// whatever the frame left over, and getting that wrong pegs the
     /// event loop.
     pub fn prefetch_step(&mut self, budget: u32) -> bool {
-        self.prefetch.step(budget)
+        self.drive.booted && self.prefetch.step(budget)
     }
 }
 

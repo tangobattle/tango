@@ -24,13 +24,9 @@ use fluent_templates::fluent_bundle::FluentResource;
 
 pub use tango_gamesupport::{Family, Game, Region};
 
-/// A game's core families and, in editor builds, its UI implementation.
-/// Keeping the editor here leaves `Family` independent of Cargo feature
-/// unification: a headless game can coexist with an editor consumer.
+/// A game's families.
 struct GameSupport {
     families: &'static [&'static Family],
-    #[cfg(feature = "ui")]
-    editor: &'static dyn tango_gamesupport::SaveEditor,
 }
 
 macro_rules! register_games {
@@ -45,8 +41,6 @@ macro_rules! register_games {
                 #[cfg(feature = $feature)]
                 GameSupport {
                     families: $crate_name $(:: $crate_rest)* ::FAMILIES,
-                    #[cfg(feature = "ui")]
-                    editor: &$crate_name $(:: $crate_rest)* ::ui::SAVE_EDITOR,
                 },
             )*
         ];
@@ -74,17 +68,6 @@ pub static FAMILIES: LazyLock<Vec<&'static Family>> = LazyLock::new(|| {
         .flat_map(|support| support.families.iter().copied())
         .collect()
 });
-
-/// Editor for a game from this registry. UI support is optional and enables
-/// editors for exactly the registered games, including the empty editor
-/// for games with no editable save model.
-#[cfg(feature = "ui")]
-pub fn save_editor(game: GameRef) -> Option<&'static dyn tango_gamesupport::SaveEditor> {
-    SUPPORT
-        .iter()
-        .find(|support| support.families.iter().any(|family| std::ptr::eq(*family, game.family)))
-        .map(|support| support.editor)
-}
 
 /// The flat game registry, derived from [`FAMILIES`].
 pub static GAMES: LazyLock<Vec<GameRef>> = LazyLock::new(|| tango_gamesupport::games_of(&FAMILIES));
@@ -320,8 +303,6 @@ mod tests {
                 assert!(std::ptr::eq(game.family, *family));
                 assert_eq!(find_by_family_and_variant(family.id, game.variant), Some(game));
                 assert_eq!(find_by_rom_info(game.rom_code, game.revision), Some(game));
-                #[cfg(feature = "ui")]
-                assert!(save_editor(game).is_some(), "missing editor for {}", family.id);
             }
         }
         assert_eq!(

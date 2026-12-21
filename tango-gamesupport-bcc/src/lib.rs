@@ -6,8 +6,6 @@
 //! with the ROM identity, parsers, and presentation bits.
 
 pub use tango_gamesupport_bcc_dataview as dataview;
-#[cfg(feature = "ui")]
-pub use tango_gamesupport_bcc_ui as ui;
 
 pub mod pvp;
 

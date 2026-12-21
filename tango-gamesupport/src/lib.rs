@@ -123,18 +123,6 @@ pub type BoxedSave = Box<dyn SaveData>;
 /// Boxed opaque ROM assets the parsers hand back.
 pub type BoxedAssets = Box<dyn AssetsData>;
 
-// The save-editor embedding API, feature-gated so the base crate stays
-// a pure detection/registry surface. Deliberately shape-oblivious: the
-// trait speaks opaque envelopes; the private gamesupport UI layer
-// implements it.
-#[cfg(feature = "ui")]
-pub mod save_editor;
-#[cfg(feature = "ui")]
-pub use save_editor::{
-    BuildWarnings, ChipDisplay, LoadedSave, LoadedSavePayload, OpaqueBuildWarnings, SaveEditor, SaveEditorEvent,
-    SaveEditorMessage, SaveEditorState,
-};
-
 /// One ROM revision Tango supports, with all of its per-game info.
 ///
 /// Built as a `&'static` in the owning `tango-gamesupport-<game>` crate.

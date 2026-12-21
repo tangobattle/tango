@@ -1,0 +1,185 @@
+/* The page is the app's window: one canvas, the whole viewport, and
+ * nothing that scrolls or selects around it. */
+
+html,
+body {
+    margin: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #0e1011;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+/* (Clear of a phone's notch and its home bar.) */
+body {
+    box-sizing: border-box;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* `!important`: winit writes the window's first size on the canvas itself,
+ * which would hold it there whatever size the page is. The app scales its
+ * screens to the size it finds (`fit` in main.rs). */
+#canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    outline: none;
+    touch-action: none;
+}
+
+.boot {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #8f9694;
+    font: 15px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* The pad over a game (`src/web/pad.rs`), where the main pointer is a
+ * finger. Only its controls take touches: between them is the canvas. */
+.pad {
+    display: none;
+}
+
+@media (pointer: coarse) {
+    .pad.shown {
+        display: block;
+        position: fixed;
+        top: env(safe-area-inset-top);
+        right: env(safe-area-inset-right);
+        bottom: env(safe-area-inset-bottom);
+        left: env(safe-area-inset-left);
+        pointer-events: none;
+        color: #c3c9c6;
+        font: 600 15px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    .pad > * {
+        position: absolute;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: none;
+        background: rgba(28, 34, 33, 0.5);
+        border: 1px solid rgba(76, 175, 80, 0.45);
+    }
+
+    .pad > [hidden] {
+        display: none;
+    }
+
+    .pad > .held {
+        color: #1c1500;
+        background: rgba(255, 202, 58, 0.75);
+        border-color: #ffca3a;
+    }
+
+    .pad svg {
+        pointer-events: none;
+    }
+
+    .pad-directions {
+        left: 14px;
+        bottom: 16px;
+        width: 140px;
+        height: 140px;
+        border-radius: 50%;
+    }
+
+    .pad-directions svg {
+        width: 118px;
+        height: 118px;
+        opacity: 0.3;
+    }
+
+    /* B down and left of A, as on the console; and the DS's other two
+     * around them. */
+    .pad-a,
+    .pad-b,
+    .pad-x,
+    .pad-y {
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        font-size: 18px;
+    }
+
+    .pad-a {
+        right: 14px;
+        bottom: 80px;
+    }
+
+    .pad-b {
+        right: 82px;
+        bottom: 22px;
+    }
+
+    .pad-x {
+        right: 82px;
+        bottom: 138px;
+    }
+
+    .pad-y {
+        right: 150px;
+        bottom: 80px;
+    }
+
+    .pad-l,
+    .pad-r {
+        top: 0;
+        width: 96px;
+        height: 40px;
+    }
+
+    .pad-l {
+        left: 0;
+        border-radius: 0 0 14px 0;
+        border-width: 0 1px 1px 0;
+    }
+
+    .pad-r {
+        right: 0;
+        border-radius: 0 0 0 14px;
+        border-width: 0 0 1px 1px;
+    }
+
+    .pad-select,
+    .pad-start {
+        bottom: 10px;
+        width: 72px;
+        height: 30px;
+        border-radius: 15px;
+        font-size: 11px;
+        letter-spacing: 0.06em;
+    }
+
+    .pad-select {
+        right: calc(50% + 6px);
+    }
+
+    .pad-start {
+        left: calc(50% + 6px);
+    }
+
+    .pad-menu {
+        top: 0;
+        left: calc(50% - 28px);
+        width: 56px;
+        height: 34px;
+        border-radius: 0 0 14px 14px;
+        border-top-width: 0;
+    }
+
+    .pad-menu svg {
+        width: 20px;
+        height: 20px;
+    }
+}

@@ -1,13 +1,13 @@
 //! Discord rich-presence client wrapper. Owns a background
 //! tokio task that maintains the IPC connection (auto-reconnect
 //! on failure, every 15 s), and exposes setter / poller methods
-//! the UI calls from the main thread.
+//! the UI calls from the window's thread.
 
 use discord_ipc as rpc;
 
 pub use rpc::activity;
 
-use crate::i18n;
+use crate::t;
 
 const APP_ID: u64 = 974089681333534750;
 
@@ -17,17 +17,15 @@ pub struct GameInfo {
 }
 
 pub fn make_game_info(
-    game: crate::library::rom::GameRef,
+    game: tango_library::rom::GameRef,
     patch: Option<(&str, &semver::Version)>,
     language: &unic_langid::LanguageIdentifier,
 ) -> GameInfo {
-    // Play tab stores `&dyn tango_gamesupport::Game` directly so we
-    // read `family_and_variant` straight off the gamedb trait.
     let family = game.family_and_variant().0.to_string();
     // Game-name localization goes through the per-family path, not the
     // app's general i18n loader.
     let mut title =
-        crate::library::game::family_str(&family, language, "name").unwrap_or_else(|| format!("⟦game-{family}⟧"));
+        tango_library::game::family_str(&family, language, "name").unwrap_or_else(|| format!("⟦game-{family}⟧"));
     if let Some((patch_name, patch_version)) = patch.as_ref() {
         title.push_str(&format!(" + {} v{}", patch_name, patch_version));
     }
@@ -48,12 +46,12 @@ pub fn make_base_activity(game_info: Option<GameInfo>) -> rpc::activity::Activit
 }
 
 pub fn make_looking_activity(
-    ident: &crate::netplay::LinkIdent,
+    ident: &tango_lobby::LinkIdent,
     lang: &unic_langid::LanguageIdentifier,
     game_info: Option<GameInfo>,
 ) -> rpc::activity::Activity {
     rpc::activity::Activity {
-        state: Some(i18n::t!(lang, "discord-presence-looking")),
+        state: Some(t!(lang, "discord-presence-looking")),
         // Only matchmaking codes carry a join secret — direct-TCP
         // sessions aren't joinable via Discord deep-link.
         secrets: ident.matchmaking_code().map(|s| rpc::activity::Secrets {
@@ -74,10 +72,10 @@ pub fn make_looking_activity(
 /// and Discord drops the grouping — important not just for
 /// privacy but because a synthetic placeholder like `party:direct`
 /// would collide with a matchmaking code of literally `"direct"`.
-fn party_id(ident: &crate::netplay::LinkIdent) -> Option<String> {
+fn party_id(ident: &tango_lobby::LinkIdent) -> Option<String> {
     match ident {
-        crate::netplay::LinkIdent::Matchmaking(code) => Some(format!("party:{code}")),
-        crate::netplay::LinkIdent::Direct(_) => None,
+        tango_lobby::LinkIdent::Matchmaking(code) => Some(format!("party:{code}")),
+        tango_lobby::LinkIdent::Direct(_) => None,
     }
 }
 
@@ -87,7 +85,7 @@ pub fn make_single_player_activity(
     game_info: Option<GameInfo>,
 ) -> rpc::activity::Activity {
     rpc::activity::Activity {
-        state: Some(i18n::t!(lang, "discord-presence-in-single-player")),
+        state: Some(t!(lang, "discord-presence-in-single-player")),
         timestamps: Some(rpc::activity::Timestamps {
             start: start_time
                 .duration_since(std::time::UNIX_EPOCH)
@@ -101,12 +99,12 @@ pub fn make_single_player_activity(
 }
 
 pub fn make_in_lobby_activity(
-    ident: &crate::netplay::LinkIdent,
+    ident: &tango_lobby::LinkIdent,
     lang: &unic_langid::LanguageIdentifier,
     game_info: Option<GameInfo>,
 ) -> rpc::activity::Activity {
     rpc::activity::Activity {
-        state: Some(i18n::t!(lang, "discord-presence-in-lobby")),
+        state: Some(t!(lang, "discord-presence-in-lobby")),
         party: Some(rpc::activity::Party {
             id: party_id(ident),
             size: Some([2, 2]),
@@ -121,7 +119,7 @@ pub fn make_in_progress_activity(
     game_info: Option<GameInfo>,
 ) -> rpc::activity::Activity {
     rpc::activity::Activity {
-        state: Some(i18n::t!(lang, "discord-presence-in-progress")),
+        state: Some(t!(lang, "discord-presence-in-progress")),
         party: Some(rpc::activity::Party {
             id: None,
             size: Some([2, 2]),
@@ -280,10 +278,6 @@ impl Client {
                 }
             });
         }
-    }
-
-    pub fn has_current_join_secret(&self) -> bool {
-        self.current_join_secret.blocking_lock().is_some()
     }
 
     pub fn take_current_join_secret(&self) -> Option<String> {

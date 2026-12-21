@@ -11,8 +11,6 @@
 //! behaves exactly as it does on hardware.
 
 pub use tango_gamesupport_exeoss_dataview as dataview;
-#[cfg(feature = "ui")]
-pub use tango_gamesupport_exeoss_ui as ui;
 
 pub mod pvp;
 

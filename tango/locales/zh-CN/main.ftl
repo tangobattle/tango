@@ -1,11 +1,11 @@
+# Everything Tango says, in this language.
+
 # Window
 # Endonym for this locale; shown in the language picker.
 LANGUAGE = 简体中文（中国）
-
 window-title = Tango
 # Tooltip on the top bar's close button (fullscreen only).
 window-quit = 退出 Tango
-
 # Crash handler dialogs (parent process)
 crash = 糟糕，Tango 遇到错误并已崩溃！
 
@@ -15,24 +15,19 @@ crash = 糟糕，Tango 遇到错误并已崩溃！
 crash-no-log = 糟糕，Tango 遇到错误并已崩溃！
 
     { $error }
-
 # Discord rich presence
 discord-presence-looking = 正在寻找对战
 discord-presence-in-single-player = 单人游戏中
 discord-presence-in-lobby = 大厅中
 discord-presence-in-progress = 对战进行中
-
 # Top-bar tabs
 tab-play = 对战
 tab-replays = 录像
 tab-patches = 补丁
 tab-settings = 设置
-
 # Play selectors
 play-no-game = 未选择游戏
-play-no-save = 选择存档
 save-actions = 存档操作
-
 # Save management
 save-open-folder = 打开文件夹
 save-duplicate = 创建副本
@@ -46,28 +41,22 @@ save-name-placeholder = 新名称
 save-new = 新建存档
 save-new-confirm = 创建
 save-template-default = （默认）
-save-template-pick = 选择模板…
 empty-scanning-title = 正在扫描游戏库…
 empty-scanning-body = 正在读取 ROM、存档和补丁。
-
 # Empty-state hints
 empty-no-roms-title = 未找到游戏 ROM
 empty-no-roms-body = 将你的 Battle Network / Rockman EXE .gba 文件放入：
 empty-no-saves-title = 此游戏没有存档文件
 empty-no-saves-body = 将此游戏的 .sav 文件放入：
-play-patch-downloading = ↓ …
-play-patch-downloading-progress = ↓ { $percent }%
-play-patch-download-failed = ↓ 失败
+empty-no-saves-body-web = 添加此游戏的 .sav 文件。
+play-patch-downloading = …
+play-patch-downloading-progress = { $percent }%
+play-patch-download-failed = 失败
 play-no-patch = 无补丁
-play-patch-toggle = 使用补丁…
-play-play = 开始游戏
 play-version-placeholder = —
-
 # Play bottom strip
 play-link-code = 链接代码（留空则随机生成）
-play-link-code-random = 随机链接代码
 play-training = 训练
-training-pip = 对手画面
 training-opponent-view = 对手画面显示
 opponent-view-off = 关闭
 opponent-view-picture-in-picture = 画中画
@@ -76,7 +65,6 @@ opponent-view-stack-vertically = 垂直排列
 training-swap = 交换位置
 play-fight = 战斗
 play-cancel = 离开
-play-status-idle = 输入链接代码开始联机对战，留空则进行单人游戏。
 play-status-connecting = 正在连接匹配服务器…
 play-status-direct-connecting = 正在连接对手…
 play-status-waiting-opponent = 正在等待对手…
@@ -98,7 +86,6 @@ lobby-no-game = （未选择游戏）
 lobby-latency = 延迟：{ $ms } 毫秒
 lobby-latency-direct = 延迟（直连）：{ $ms } 毫秒
 lobby-latency-relayed = 延迟（中继）：{ $ms } 毫秒
-lobby-link-code = 链接代码：{ $code }
 lobby-direct-host = 正在 UDP 端口监听：{ $port }
 lobby-direct-connect = 正在通过 UDP 连接：{ $target }
 lobby-handshake = 正在交换设置…
@@ -106,7 +93,6 @@ lobby-match-type = 对战类型
 lobby-frame-delay-suggest = 根据延迟推荐
 lobby-no-match-types = （此游戏没有可用的对战类型）
 lobby-pick-game-first = 请先选择游戏
-
 lobby-compat-ok = 兼容 — 可以开始对战。
 lobby-compat-missing-game = 有一方尚未选择游戏。
 lobby-compat-missing-rom = 双方未都安装该游戏或补丁。
@@ -125,17 +111,11 @@ lobby-blind-peer-on = 对手正在隐藏其配置。
 lobby-blind-self-on = 你正在隐藏自己的配置。
 session-opponent = 对手配置
 session-self = 我的配置
-session-back-to-session = 返回对战
 session-build-warning-title = 对手的配置无效
-session-build-warning-dismiss = 关闭配置警告
 session-build-warning-show-violations = 查看违规项
 session-build-warning-hide-violations = 隐藏违规项
-# PvP telemetry deck cell tooltips
-session-stat-tps = 每秒帧数（当前/最大）
 session-stat-skew = 时钟偏移
 session-stat-lead = 领先
-session-stat-depth = 预测错误深度
-session-stat-ping = 网络延迟
 session-results-victory = 胜利！
 session-results-defeat = 败北
 session-results-draw = 平局
@@ -148,37 +128,12 @@ session-results-round = 第 { $number } 回合
 session-results-draws = { $count } 个回合以平局结束
 session-results-watch-replay = 观看录像
 session-results-done = 完成
-
-# Save view sub-tabs
-
-# Navi pane
-navi-style = 样式
-
 # Folder pane
 save-copy = 复制
 copied = 已复制！
-
-# Navi pane
-navi-id = 领航员 ID
-navi-link-navi = 链接领航员
-navi-buster = 洛克炮
-navi-power-attack = 强力攻击
-navi-style-unset = （无样式）
 navicust-parts = 已安装的程序零件
-navicust-empty = （未安装）
-
-# Navicust editor
-
-# Patch card editor
-
-# Auto Battle Data pane
-
-# Auto Battle Data editor
-
 # Common
 save-empty = 此存档没有该视图的数据。
-play-no-selection = 选择一个游戏和存档以查看。
-
 # Replays
 replays-filter-all-games = 所有游戏
 replays-filter-any-time = 任意时间
@@ -191,15 +146,14 @@ replays-analyzing = 正在分析录像…
 replays-show-incomplete = 显示未完成
 replays-direct-marker = （直连）
 replays-watch = 观看
-replays-watch-missing-rom = 观看（未扫描此游戏的 ROM）
 replays-export = 渲染
 replays-export-progress = 正在渲染…
 replays-export-cancel = 取消
 replays-export-cancelling = 正在取消…
 replays-export-success = 渲染完成。
 replays-export-error = 渲染失败：{ $error }
+replays-export-no-rounds = 未选择要导出的回合
 replays-export-open = 打开渲染文件
-replays-export-reset = 重置
 replays-export-scale = 缩放
 replays-export-scale-raw = 原始
 replays-export-twosided = 双方视角
@@ -210,13 +164,9 @@ replays-export-save-as = 另存为…
 playback-close = 关闭
 playback-play = 播放
 playback-pause = 暂停
-playback-options = 选项
 playback-speed = 速度
+playback-speed-custom-screen = 任一方处于自定义画面时 2× 速
 playback-input-display = 输入显示 (I)
-playback-pip = 对手画面
-playback-opponent-view = 对手画面显示
-playback-swap-perspective = 对手视角 (Tab)
-playback-clip-tools = 剪辑
 playback-clip-start = 标记剪辑起点
 playback-clip-end = 标记剪辑终点
 playback-clip-clear = 清除剪辑标记
@@ -227,8 +177,6 @@ playback-disconnect-detail = 你将结束与对手的对战。
 playback-cancel = 取消
 playback-reconnecting = 连接已断开
 playback-reconnecting-detail = 正在重新连接…
-playback-exit-hold = 正在退出…
-playback-exit-hold-detail = 按住 Esc 退出——松开取消。
 playback-priming-match = 正在开始对战…
 playback-priming-match-detail = 两边的游戏正在启动到战斗画面。
 playback-priming-peer = 正在等待对手…
@@ -236,7 +184,6 @@ playback-priming-peer-detail = 对方的游戏仍在启动。
 playback-priming-replay = 正在开始录像…
 playback-priming-replay-detail = 游戏正在启动到战斗画面。
 playback-priming-elapsed = { $secs } 秒
-playback-priming-failed = 游戏未能进入战斗。
 replays-select-prompt = 选择一个录像。
 replays-streamer-hidden = HP 与芯片记录在直播模式下隐藏。
 replays-streamer-show = 显示
@@ -244,14 +191,11 @@ replays-queue-add = 加入队列
 replays-queue-count = 队列中 { $n } 个
 replays-queue-play = 播放队列
 replays-queue-clear = 清空队列
-replays-queue-remove = 从队列移除
 replays-queue-missing = 找不到录像文件
 replays-queue-up-next = 接下来 { $n } 个
 playback-queue-autoplay = 自动播放队列中的下一个
 replays-scanning = 正在扫描录像…
 play-opponent = 对手
-replays-match-type = 对战类型：
-replays-duration = 时长：
 replays-round-count = { $count } 个回合
 replays-incomplete = 未完成
 play-you = 自己
@@ -270,11 +214,6 @@ patches-downloading-progress = 正在下载… { $percent }%
 patches-download-failed = 下载失败
 patches-retry = 重试
 patches-reveal-package = 显示补丁包
-
-# Patches
-patches-update = 更新
-patches-updating = 正在更新…
-patches-update-failed = 更新失败：{ $error }
 patches-open-folder = 打开文件夹
 patches-favorite = 收藏
 patches-unfavorite = 取消收藏
@@ -293,7 +232,6 @@ patches-netplay-compatibility = 联机兼容性：
 patches-netplay-isolated = 仅限此版本
 patches-netplay-vanilla = 可与无补丁的游戏对战
 patches-netplay-group = 可与以下对战：{ $group }
-
 # Settings panel
 settings-section-general = 常规
 settings-section-graphics = 图形
@@ -302,17 +240,12 @@ settings-section-audio = 音频
 settings-volume = 音量
 settings-nickname = 昵称
 settings-language = 语言
-settings-data-path = 数据路径
 settings-streamer-mode = 直播模式
-settings-section-experimental = 实验性功能
-settings-enable-save-editor = 启用存档编辑器
-settings-experimental-warning = 实验性功能可能损坏或破坏你的存档，可能随时被更改或移除，并且可能缺少使存档在联机对战中保持合法的检查。使用风险自负。
 settings-section-about = 关于
 settings-section-input = 输入
 settings-input-press-key = 按下按键或按钮…
 settings-input-add = 添加绑定
 settings-input-reset = 恢复默认
-settings-input-select-hint = 点击按键以编辑其绑定
 input-key-up = 上
 input-key-down = 下
 input-key-left = 左
@@ -369,16 +302,16 @@ settings-accent-protoman-red = 布鲁斯红
 settings-accent-roll-pink = 罗尔粉
 settings-accent-gutsman-yellow = 气力人黄
 settings-accent-bass-purple = 佛鲁特紫
-settings-group-profile = 个人资料
-settings-group-interface = 界面
-settings-group-storage = 存储
 settings-group-patches = 补丁
-settings-group-updates = 更新
-settings-group-window = 窗口
-settings-group-emulator = 模拟器
 settings-matchmaking-endpoint = 匹配服务器地址
 settings-data-folder = 数据文件夹
 settings-data-folder-change = 更改…
+settings-files = 文件
+files-add = 添加文件…
+files-download = 下载
+files-added = 已添加。ROM：{ $roms } · 存档：{ $saves } · 录像：{ $replays }
+files-unknown = 不是 ROM、存档或录像的文件：{ $count }
+welcome-step-roms-description-web = 选择你的 Battle Network / Rockman EXE ROM（.gba、.nds）。它们会保存在此浏览器中。
 settings-patch-repo = 补丁仓库
 settings-enable-patch-autoupdate = 在后台自动更新补丁
 settings-allow-prerelease-upgrades = 检查应用更新时包含预发布版本
@@ -390,10 +323,8 @@ settings-use-relay-never = 从不
 settings-show-opponent-setup = 对战开始时显示对手的配置
 settings-window-size = 窗口大小
 settings-fullscreen = 全屏
-settings-ui-scale = UI 缩放
 settings-video-filter = 视频滤镜
 settings-fractional-scaling = 分数缩放
-settings-group-ds = 任天堂DS
 settings-ds-screen-stacking = 屏幕排列
 settings-ds-screen-stacking-horizontal = 水平
 settings-ds-screen-stacking-vertical = 垂直
@@ -411,7 +342,6 @@ updater-not-now = 以后再说
 updater-up-to-date = v{ $version }（最新）
 updater-updating = 正在更新到 Tango v{ $version }…
 updater-failed = 无法更新到 Tango v{ $version }。
-
 # Welcome screen
 welcome-title = 欢迎使用 Tango！
 welcome-subtitle = 开始游玩前，你只需完成几个步骤。
@@ -423,10 +353,189 @@ welcome-step-nickname = 设置你的昵称
 welcome-step-nickname-description = 你可以随时在设置中更改。
 welcome-open-folder = 打开 ROM 文件夹
 welcome-roms-needed = 继续前请至少添加一个 ROM。
-
 # Common actions
 rescan = 重新扫描
-
-# Game names live in games.ftl — same Fluent attribute scheme the
-# legacy app uses (game-<family> = base name; .variant-N for each
-# regional/colour variant; .match-type-X-Y for per-mode labels).
+save-review = 查看
+save-tab-navicust = 领航定制
+save-tab-folder = 卡组
+save-tab-patch-cards = 改造卡
+save-tab-auto-battle-data = 自动战斗数据
+save-file = 文件{ $num }
+folder-group = 按芯片分组
+save-copy-image = 复制为图片
+save-edit = 编辑
+save-edit-save = 保存
+save-edit-cancel = 取消
+folder-edit-folder = 卡组
+folder-edit-count = { $count } / { $limit }
+folder-edit-navi = 领航员 { $used } / { $limit }
+folder-edit-mega = MEGA { $used } / { $limit }
+folder-edit-giga = GIGA { $used } / { $limit }
+folder-edit-dark = 黑暗 { $used } / { $limit }
+folder-edit-reg-memory = 常规 { $mb }MB
+folder-edit-tag-memory = 搭档 { $mb }MB
+build-chip-unknown = 芯片#{ $id }
+build-patch-card-unknown = 改造卡#{ $id }
+build-navicust-part-unknown = NaviCust部件#{ $id }
+build-violation-navicust-materialization = 实体化的NaviCust网格与已安装部件不匹配。
+build-violation-chip-illegal-for-program-deck = 此卡槽不能使用该程序芯片。
+build-violation-program-deck-exceeds-memory = 连线卡组占用{ $used }MB；容量为{ $limit }MB。
+build-violation-slot-in-chip-exceeds-memory = 此SLOT IN芯片占用{ $used }MB；上限为{ $limit }MB。
+build-violation-program-deck-missing-navi = 程序卡组没有有效的领航员芯片。
+build-violation = { $subject }：{ $reason }
+build-violation-patch-cards-exceed-memory = 改造卡总内存：{ $used }MB；上限为{ $limit }MB。
+build-violation-patch-card4-wrong-slot-reason = 安装在改造卡槽{ $actual_slot }；应位于{ $expected_slot }。
+build-violation-patch-card4-not-in-catalog-reason = 改造卡槽{ $actual_slot }不在此游戏的目录中。
+build-violation-folder-not-full = 卡组中有 { $used } 张芯片，需要 { $required } 张。
+build-violation-chip-illegal-for-game = 在此游戏或版本中不可用。
+build-violation-chip-code-unavailable = 此代码不适用于该芯片。
+build-violation-too-many-copies-of-chip = 已安装 { $used } 张；上限为 { $limit } 张。
+build-violation-too-many-navi-chips = 卡组中有 { $used } 张领航员芯片；上限为 { $limit } 张。
+build-violation-too-many-mega-chips = 卡组中有 { $used } 张MEGA芯片；上限为 { $limit } 张。
+build-violation-too-many-giga-chips = 卡组中有 { $used } 张GIGA芯片；上限为 { $limit } 张。
+build-violation-too-many-dark-chips = 卡组中有 { $used } 张黑暗芯片；上限为 { $limit } 张。
+build-violation-regular-chip-exceeds-memory = 常规芯片占用 { $used }MB；上限为 { $limit }MB。
+build-violation-tag-chips-exceed-memory = 搭档芯片共占用 { $used }MB；上限为 { $limit }MB。
+build-violation-navicust-invalid-shape-reason = 以无效形状放置在网格中。
+save-edit-sort = 排序
+save-edit-clear = 全部清除
+folder-sort-id = ID
+folder-sort-name = 名称
+folder-sort-code = 代码
+folder-sort-attack = 攻击力
+folder-sort-ap = AP
+folder-sort-element = 属性
+folder-sort-mb = MB
+folder-sort-hp = HP
+folder-sort-sp = SP
+navi-base-hp = HP
+navi-buster-attack = 攻击
+navi-buster-rapid = 连射
+navi-buster-charge = 蓄力
+navicust-edit-grid = 领航定制
+navicust-edit-count = { $count } 个程序零件
+navicust-edit-rotate = 旋转
+navicust-edit-compress = 压缩
+navicust-sort-id = ID
+navicust-sort-name = 名称
+navicust-sort-color = 颜色
+patch-card-edit-count = { $count } 张卡片
+patch-card-edit-mb = { $mb }MB / { $limit }MB
+patch-card-sort-id = ID
+patch-card-sort-name = 名称
+patch-card-sort-mb = MB
+patch-card4-none = 无
+auto-battle-data-secondary-standard-chips = 标准芯片（副）
+auto-battle-data-standard-chips = 标准芯片
+auto-battle-data-mega-chips = MEGA 芯片
+auto-battle-data-giga-chip = GIGA 芯片
+auto-battle-data-combos = 连段
+auto-battle-data-program-advance = 程序进阶
+auto-battle-data-edit-used = 已使用
+auto-battle-data-edit-secondary = 副
+auto-battle-data-edit-count = { $count } 个芯片
+save-tab-program-deck = 程序卡组
+save-tab-party = 队伍
+deck-mb = { $used }/{ $capacity }MB
+deck-mb-uncapped = { $used }MB
+deck-slot-in = 插入 { $max }MB
+bn5ds-leader = 队长
+bn5ds-team-none = (无)
+bn5ds-chip-attack = 芯片
+bn5ds-partycust-add = 添加程序
+bn5ds-partycust-empty = 没有程序
+build-violation-partycust-gauge = 自定义量表已使用 {$used}/{$limit} 格。
+build-violation-partycust-gauge-with-program = 此程序占用{ $cost }格；总计{ $used }格；上限为{ $limit }格。
+build-violation-partycust-copies = 已装备 {$used} 次；上限为 {$limit} 次。
+# What the Slint app says that Tango's own files (tango/locales,
+# tango-gamesupport-common-ui/locales) have no word for.
+play-choose-game = 选择游戏
+play-saves-count = { $count } 个存档
+play-no-rom = 未找到 ROM
+play-patch = 补丁
+play-version = 版本
+play-solo = 单人游玩
+save-error-empty = 请输入名称。
+save-error-invalid = 不能使用此名称。
+save-error-exists = 已有同名存档。
+save-error-failed = 操作失败：{ $error }
+hint-move = 移动
+hint-choose = 选择
+hint-back = 返回
+hint-close = 关闭
+hint-cancel = 取消
+hint-game = 选择游戏
+hint-tab = 切换标签页
+hint-copy = 复制
+session-resume = 继续
+session-quit = 退出游戏
+session-failed = 游戏无法启动
+session-failed-close = 确定
+hint-menu = 菜单
+replay-seek = 跳转
+replay-controls = 控制
+replay-key-space = 空格
+replay-stop = 停止观看
+replay-missing-rom = 库中缺少所需的游戏。
+hint-setting = 更改设置
+lobby-is-ready = 已准备
+lobby-not-ready = 未准备
+lobby-code-label = 连接码
+lobby-send-code = 把它发给对手。
+lobby-copy = 复制
+lobby-copied = 已复制
+lobby-match = 对战
+lobby-link = 连接
+lobby-not-connected = 未连接
+lobby-on = 开
+lobby-off = 关
+hint-drop = 放下
+hint-place = 放置
+hint-replace = 替换
+hint-regular = 常规
+hint-tag = 标签
+hint-reorder = 移动
+hint-remove = 移除
+hint-pick-up = 拿起
+hint-put-in = 放入
+hint-take = 拿取
+hint-add = 添加
+edit-navi = 领航员
+edit-search = 搜索…
+edit-command-line = 白线之间的部件位于指令线上。
+edit-installed = 已安装
+edit-library = 芯片库
+edit-parts = 部件
+edit-cards = 卡片
+edit-copies = 张数
+edit-not-legal = 此配置违反了游戏规则。
+edit-folder-full = 文件夹已满。
+edit-no-regular = 此游戏没有常规芯片。
+edit-no-tag = 此游戏没有标签芯片。
+edit-tag-not-regular = 标签芯片不能作为常规芯片。
+edit-regular-not-tag = 常规芯片不能作为标签芯片。
+edit-two-tags = 已经有两张标签芯片。
+edit-navicust-full = NaviCust 已满。
+edit-part-doesnt-fit = 放不下。
+edit-not-saved = 存档未写入：{ $error }
+edit-discard-title = 放弃更改？
+edit-discard = 放弃
+edit-keep-editing = 继续编辑
+hint-switch = 开/关
+hint-count = 次数
+hint-type-count = 输入次数
+hint-zero = 归零
+edit-off = 关
+edit-slot = 槽位
+edit-cost = 消耗
+edit-chips = 芯片
+edit-navis = 领航员
+edit-programs = 程序
+edit-file = 文件
+replays-chart-none = 此回放没有 HP 图表。
+link-connection = 连接
+link-jitter = 抖动
+link-seat = 席位
+link-round-trip = 往返
+link-rollback = 回滚深度
+link-speed = 速度

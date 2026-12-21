@@ -231,6 +231,10 @@ impl tango_match::Link for Link {
         }))
     }
 
+    fn snapshot_bytes(&self, snapshot: &tango_match::Snapshot) -> usize {
+        snapshot.downcast_ref::<DsSnapshot>().map_or(0, |s| s.snap.size())
+    }
+
     fn restore(&mut self, snapshot: &tango_match::Snapshot) -> Result<(), tango_match::Error> {
         let snapshot = snapshot
             .downcast_ref::<DsSnapshot>()

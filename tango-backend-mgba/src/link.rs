@@ -113,6 +113,11 @@ impl tango_match::Link for Link {
         }))
     }
 
+    fn snapshot_bytes(&self, _snapshot: &tango_match::Snapshot) -> usize {
+        // (Always the same: the rest of one is a few hundred bytes.)
+        2 * std::mem::size_of::<mgba::state::State>()
+    }
+
     fn restore(&mut self, snapshot: &tango_match::Snapshot) -> Result<(), tango_match::Error> {
         let snapshot = snapshot
             .downcast_ref::<GbaSnapshot>()

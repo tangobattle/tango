@@ -46,9 +46,6 @@ def check(root: Path) -> list[str]:
                 errors.append(f"{label}: gamesupport-all must list every game feature exactly once")
             game_sets[name] = games
             if name == "tango-library":
-                expected_ui = {"tango-gamesupport/ui", *(f"tango-{game}?/ui" for game in games)}
-                if set(features.get("ui", [])) != expected_ui:
-                    errors.append(f"{label}: ui must enable editors weakly for every optional game")
                 registered = set(re.findall(
                     r'"(gamesupport-[a-z0-9]+)"\s*=>',
                     (root / "tango-library/src/game.rs").read_text(),
@@ -66,12 +63,12 @@ def check(root: Path) -> list[str]:
     for dependency in sorted(shared.keys() - external.keys()):
         errors.append(f"workspace.dependencies: {dependency} is unused")
     if game_sets and any(games != next(iter(game_sets.values())) for games in game_sets.values()):
-        errors.append("desktop, browser, and library game features must agree")
+        errors.append("app and library game features must agree")
     return errors
 
 
 # A game's registration crate (`tango-gamesupport-bn6`), as opposed to its
-# `-dataview`/`-ui` halves or the shared `-common*` crates.
+# `-dataview` half or the shared `-common*` crates.
 GAME_REGISTRATION = re.compile(r"tango-gamesupport-(?!common$)[a-z0-9]+")
 
 
@@ -109,20 +106,16 @@ def check_boundaries(root: Path) -> list[str]:
     for path in (root / "tango-session/src").rglob("*.rs"):
         if "std::fs::" in path.read_text():
             errors.append(f"{path.relative_to(root)}: session persistence must use a host adapter")
-    for name in ("library", "engine", "link"):
-        path = root / f"tango-lite-web/src/{name}.rs"
-        if "thread_local!" in path.read_text():
-            errors.append(f"{path.relative_to(root)}: state must be owned by an explicit host handle")
     return errors
 
 
 def check_resolved_boundaries(root: Path) -> list[str]:
     errors = []
     checks = {
-        "tango-gamesupport-common-dataview": {"iced", "tango-ui"},
-        "tango-library": {"iced", "tango-ui", "tango-session", "tango-lobby", "tango-net"},
-        "tango-session": {"iced", "tango-net", "datachannel-wrapper", "tango-signaling"},
-        "tango-lobby": {"iced", "tango-library", "tango-session", "tango-match", "mgba", "melonds"},
+        "tango-gamesupport-common-dataview": {"slint", "tango-ui"},
+        "tango-library": {"slint", "tango-ui", "tango-session", "tango-lobby", "tango-net"},
+        "tango-session": {"slint", "tango-net", "datachannel-wrapper", "tango-signaling"},
+        "tango-lobby": {"slint", "tango-library", "tango-session", "tango-match", "mgba", "melonds"},
     }
     for crate, forbidden in checks.items():
         result = subprocess.run(["cargo", "tree", "--locked", "--offline", "--no-default-features", "-p", crate,

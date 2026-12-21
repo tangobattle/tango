@@ -1,0 +1,208 @@
+// A match's HP over time, round by round: on the Replays screen, and on
+// the card after a match.
+
+import { Theme, Tr } from "theme.slint";
+
+// A stretch of a round, as fractions of it: the custom screen open.
+export struct ChartSpan {
+    x: float,
+    w: float,
+}
+
+// A round of the match: its share of the width, how it ended (0 not, 1 won,
+// 2 lost, 3 drawn), both players' HP as SVG in a 1000 by 100 box, and the
+// chips each used, as ticks in a 1000 by 10 one.
+export struct ChartRound {
+    weight: float,
+    title: string,
+    outcome: int,
+    you: string,
+    them: string,
+    you-uses: string,
+    them-uses: string,
+    customs: [ChartSpan],
+}
+
+// The match: both players' HP across its rounds.
+export component MatchChart inherits Rectangle {
+    in property <[ChartRound]> rounds;
+    in property <string> note;
+    in property <string> max-hp;
+    // (Less room: the round titles and the chips' ticks left out.)
+    in property <bool> small;
+    // The pointer over a section (its index, and how far across it), or
+    // not (-1); and what the chart has there, with a line where.
+    callback hover(int, float);
+    in property <string> readout;
+    in property <int> readout-at: -1;
+    in property <float> readout-x;
+    out property <color> you-color: #d9384a;
+    out property <color> them-color: #3d73e6;
+    HorizontalLayout {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 20px;
+        spacing: 8px;
+        Rectangle {
+            width: 14px;
+            Rectangle {
+                y: (parent.height - 3px) / 2;
+                height: 3px;
+                background: root.you-color;
+            }
+        }
+
+        Text {
+            text: Tr.t("play-you");
+            color: Theme.soft;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+
+        Rectangle { width: 10px; }
+
+        Rectangle {
+            width: 14px;
+            Rectangle {
+                y: (parent.height - 3px) / 2;
+                height: 3px;
+                background: root.them-color;
+            }
+        }
+
+        Text {
+            text: Tr.t("play-opponent");
+            color: Theme.soft;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        Text {
+            text: root.readout-at >= 0 && root.readout != "" ? root.readout : root.max-hp;
+            color: root.readout-at >= 0 && root.readout != "" ? Theme.text : Theme.muted;
+            font-family: root.readout-at >= 0 && root.readout != "" ? "Noto Sans Mono" : Theme.body;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+
+    HorizontalLayout {
+        x: 0;
+        y: 28px;
+        width: parent.width;
+        height: parent.height - 28px;
+        spacing: 4px;
+        for round[i] in root.rounds: Rectangle {
+            horizontal-stretch: round.weight;
+            min-width: 0px;
+            preferred-width: 0px;
+            background: Theme.raised;
+            clip: true;
+            Rectangle {
+                x: 0;
+                y: 0;
+                height: 3px;
+                background: round.outcome == 1 ? Theme.action : round.outcome == 2 ? Theme.bad : round.outcome == 3 ? Theme.muted : transparent;
+            }
+
+            if !root.small: Text {
+                x: 8px;
+                y: 9px;
+                width: parent.width - 16px;
+                text: round.title;
+                color: round.outcome == 1 ? Theme.action : round.outcome == 2 ? Theme.bad : Theme.muted;
+                font-size: 11px;
+                font-weight: 700;
+                overflow: elide;
+            }
+
+            area := Rectangle {
+                x: 0;
+                y: root.small ? 8px : 32px;
+                width: parent.width;
+                height: parent.height - self.y - (root.small ? 6px : 40px);
+                for span in round.customs: Rectangle {
+                    x: span.x * parent.width;
+                    width: span.w * parent.width;
+                    background: Theme.hover;
+                }
+                if round.them != "": Path {
+                    width: 100%;
+                    height: 100%;
+                    viewbox-width: 1000;
+                    viewbox-height: 100;
+                    commands: round.them;
+                    stroke: root.them-color;
+                    stroke-width: 2px;
+                    fill: transparent;
+                }
+                if round.you != "": Path {
+                    width: 100%;
+                    height: 100%;
+                    viewbox-width: 1000;
+                    viewbox-height: 100;
+                    commands: round.you;
+                    stroke: root.you-color;
+                    stroke-width: 2px;
+                    fill: transparent;
+                }
+                if root.readout-at == i: Rectangle {
+                    x: root.readout-x * parent.width;
+                    width: 1px;
+                    background: Theme.soft;
+                }
+                pointing := TouchArea {
+                    changed mouse-x => {
+                        if self.has-hover {
+                            root.hover(i, clamp(self.mouse-x / max(1px, self.width), 0, 1));
+                        }
+                    }
+                    changed has-hover => {
+                        if !self.has-hover {
+                            root.hover(-1, 0);
+                        }
+                    }
+                }
+            }
+
+            if !root.small && round.you-uses != "": Path {
+                x: 0;
+                y: area.y + area.height + 10px;
+                width: parent.width;
+                height: 10px;
+                viewbox-width: 1000;
+                viewbox-height: 10;
+                commands: round.you-uses;
+                stroke: root.you-color;
+                stroke-width: 1.5px;
+            }
+            if !root.small && round.them-uses != "": Path {
+                x: 0;
+                y: area.y + area.height + 24px;
+                width: parent.width;
+                height: 10px;
+                viewbox-width: 1000;
+                viewbox-height: 10;
+                commands: round.them-uses;
+                stroke: root.them-color;
+                stroke-width: 1.5px;
+            }
+        }
+    }
+
+    if root.note != "": Text {
+        x: 0;
+        y: 28px;
+        width: parent.width;
+        height: parent.height - 28px;
+        text: root.note;
+        color: Theme.muted;
+        font-size: 14px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
+    }
+}

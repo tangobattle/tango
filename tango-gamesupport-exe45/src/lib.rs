@@ -1,6 +1,4 @@
 pub use tango_gamesupport_exe45_dataview as dataview;
-#[cfg(feature = "ui")]
-pub use tango_gamesupport_exe45_ui as ui;
 
 pub mod pvp;
 

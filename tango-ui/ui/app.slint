@@ -1,0 +1,100 @@
+// The window: the ground, the bar, the one screen shown, the hints, what
+// opens over them, and the cursor.
+
+import { Host, Theme, Tr } from "theme.slint";
+import { Nav, NavKind } from "nav.slint";
+import { Shell, Screen, Ground, TopBar, GameSettingsBar, Footer, PickLayer, AskLayer, Cursor } from "shell.slint";
+import { PlayScreen, Chooser, PlayView } from "screens/play.slint";
+import { GameScreen, Game, LinkFigures } from "screens/game.slint";
+import { SettingsScreen, SettingsView } from "screens/settings.slint";
+import { PatchesScreen, PatchesView, PatchRow } from "screens/patches.slint";
+import { ReplaysScreen, ReplaysView, ReplayRow, RenderLayer } from "screens/replays.slint";
+import { EditScreen, EditView, EditRow, EditPage, GhostCell } from "screens/edit.slint";
+import { WelcomeScreen, WelcomeView } from "screens/welcome.slint";
+import { Sign } from "sign.slint";
+import { Fact } from "widgets.slint";
+
+export { Host, Theme, Tr, Nav, NavKind }
+export { Shell, Screen, Hint, PickRow } from "shell.slint";
+export { PlayView, PlayState, SaveRow, GameTile, Stat } from "screens/play.slint";
+export { LobbyView } from "screens/lobby.slint";
+export { Game, LinkFigures }
+export { SettingsView, BindingRow } from "screens/settings.slint";
+export { PatchesView, PatchRow, Fact, Sign }
+export { ReplaysView, ReplayRow }
+export { QueueRow, RenderRound, RenderState } from "screens/replays.slint";
+export { ChartRound, ChartSpan } from "chart.slint";
+export { EditView, EditRow, EditPage, GhostCell }
+export { WelcomeView }
+export { Build, BuildPage, BuildTab, BuildLine, LineKind, BuildCount, GridCell, GridPart, CardRow, CardEffect, Copied, DeckCard } from "build.slint";
+
+export component AppWindow inherits Window {
+    title: Tr.t("window-title");
+    icon: @image-url("icons/tango.png");
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    background: Theme.ground;
+    default-font-family: Theme.body;
+    default-font-size: 14px;
+    Ground { }
+
+    // The layout is 1280 by 800 units; the app scales the window to fit,
+    // and what is left over at the sides stays ground.
+    Rectangle {
+        y: 64px;
+        x: (parent.width - 1280px) / 2;
+        width: 1280px;
+        height: parent.height - 108px;
+        if Nav.ready && Shell.screen == Screen.play: PlayScreen { }
+        if Nav.ready && Shell.screen == Screen.settings: SettingsScreen { }
+        if Nav.ready && Shell.screen == Screen.patches: PatchesScreen { }
+        if Nav.ready && Shell.screen == Screen.replays: ReplaysScreen { }
+        if Nav.ready && Shell.screen == Screen.edit: EditScreen { }
+    }
+
+    if Shell.screen == Screen.game: GameScreen {
+        width: 100%;
+        height: 100%;
+    }
+
+    if Nav.ready && Shell.screen == Screen.welcome: WelcomeScreen {
+        width: 100%;
+        height: parent.height - 44px;
+    }
+
+    if Nav.ready && Shell.screen != Screen.game && Shell.screen != Screen.welcome && !Shell.in-game: TopBar {
+        x: 0;
+        y: 0;
+        width: 100%;
+    }
+    if Nav.ready && Shell.in-game: GameSettingsBar {
+        x: 0;
+        y: 0;
+        width: 100%;
+    }
+
+    if PlayView.choosing: Chooser {
+        width: 100%;
+        height: parent.height - 44px;
+        y: 0;
+    }
+    if ReplaysView.rendering: RenderLayer { }
+    if Shell.picking: PickLayer { }
+    if Shell.asking: AskLayer { }
+    Footer {
+        visible: Shell.screen != Screen.game || Game.menu || Game.setup-focus >= 0 || ReplaysView.rendering;
+        x: 0;
+        y: parent.height - self.height;
+        width: 100%;
+    }
+
+    Cursor {
+        x: Nav.x - 5px;
+        y: Nav.y - 5px;
+        width: Nav.w + 10px;
+        height: Nav.h + 10px;
+        // (Not while the game has the keys: a drawer beside it can keep
+        // controls the focus could be on.)
+        visible: Nav.shown && Nav.id != "" && !Nav.editing && !(Shell.screen == Screen.game && !Game.menu && !Game.on-bar && !ReplaysView.rendering && Game.setup-focus < 0 && !Shell.asking && !Shell.picking);
+    }
+}

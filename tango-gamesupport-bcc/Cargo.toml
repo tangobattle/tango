@@ -6,10 +6,7 @@ license = "GPL-3.0-or-later"
 
 # The game's aggregator: the `Game` registrations (ROM identity,
 # parsers, templates, presentation bits) plus the pvp engine support,
-# re-exporting `tango-gamesupport-bcc-dataview` as `dataview` and —
-# behind the `ui` feature, the one cfg point — the save-editor UI crate
-# as `ui`. Headless engine builds never link a UI
-# toolkit.
+# re-exporting `tango-gamesupport-bcc-dataview` as `dataview`.
 
 [dependencies]
 tango-gamesupport = { path = "../tango-gamesupport" }
@@ -19,11 +16,6 @@ tango-match = { path = "../tango-match" }
 tango-backend-mgba = { path = "../tango-backend-mgba" }
 mgba.workspace = true
 image = { workspace = true, features = ["png"] }
-
-tango-gamesupport-bcc-ui = { path = "../tango-gamesupport-bcc-ui", optional = true }
-
-[features]
-ui = ["tango-gamesupport/ui", "dep:tango-gamesupport-bcc-ui"]
 
 [lints]
 workspace = true

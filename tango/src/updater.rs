@@ -5,19 +5,18 @@
 //!   1. [`startup`] runs first thing in `main`. Run by Velopack's
 //!      installer as a hook, it does its part and the process ends there.
 //!   2. [`check`] asks GitHub for a newer release with a package on this
-//!      build's channel, while the app shows its startup screen. If there
+//!      build's channel, as the window opens. If there
 //!      is none, or GitHub doesn't answer within [`CHECK_TIMEOUT`], the app
 //!      goes on.
-//!   3. Otherwise the startup screen asks the player whether to install it.
+//!   3. Otherwise the app asks the player whether to install it.
 //!      If so, [`Update::install`] downloads the package, Velopack verifies
 //!      it, and the app quits ([`Status::Installing`]): Velopack's own
 //!      updater waits for it to exit, swaps the new version in, and starts
 //!      it.
 //!
 //! The downloading is ours rather than Velopack's (its `GithubSource`) so
-//! that it goes through the system's certificates and proxy, like the rest
-//! of the app's HTTP. It lands in a staging folder that Velopack reads as a
-//! local release feed.
+//! that it goes through the system's certificates and proxy. It lands in a
+//! staging folder that Velopack reads as a local release feed.
 //!
 //! Only a packaged app (`win/`, `macos/`, `linux/`) can do any of this; a
 //! build run from the source tree asks nothing.
@@ -72,18 +71,6 @@ pub enum Status {
     Installing {
         version: String,
     },
-}
-
-impl Status {
-    /// Whether the app is still waiting on the updater before it starts.
-    pub fn is_pending(&self) -> bool {
-        match self {
-            Status::Checking | Status::Available { .. } | Status::Downloading { .. } | Status::Installing { .. } => {
-                true
-            }
-            Status::Unknown | Status::UpToDate | Status::Skipped { .. } => false,
-        }
-    }
 }
 
 /// Velopack's part of process startup. Has to come before anything else in
@@ -197,7 +184,7 @@ impl std::fmt::Debug for Update {
 impl Update {
     /// The newest version, if this isn't it.
     async fn find(locator: &VelopackLocator, allow_prerelease: bool) -> anyhow::Result<Option<Self>> {
-        let client = reqwest::Client::new();
+        let client = client()?;
         let releases = client
             .get(GITHUB_RELEASES_URL)
             .header("User-Agent", "tango")
@@ -281,6 +268,16 @@ impl Update {
         self.manager.wait_exit_then_apply_updates(package, false, true, args)?;
         Ok(())
     }
+}
+
+/// On rustls, unlike the rest of the app's HTTP: under Wine, Windows' own TLS
+/// takes half a minute to get an answer out of github.com.
+///
+/// It trusts the system's certificates, which is where an antivirus or a
+/// company proxy puts its own, and a bundled set (both are reqwest features):
+/// Windows only fetches some of its roots once its own TLS asks for them.
+fn client() -> reqwest::Result<reqwest::Client> {
+    reqwest::Client::builder().use_rustls_tls().build()
 }
 
 /// Download one of `release`'s assets into `dir`, reporting each whole

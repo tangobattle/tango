@@ -11,8 +11,6 @@
 //! as it does on hardware.
 
 pub use tango_gamesupport_bn5ds_dataview as dataview;
-#[cfg(feature = "ui")]
-pub use tango_gamesupport_bn5ds_ui as ui;
 
 pub mod pvp;
 

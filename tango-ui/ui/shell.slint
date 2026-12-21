@@ -1,0 +1,553 @@
+// What is around every screen: the ground, Tango's bar of tabs, the key
+// hints, the cursor, and what opens over a screen (a list to pick from, a
+// question).
+
+import { Theme, Tr } from "theme.slint";
+import { Nav, Focusable } from "nav.slint";
+import { Sign } from "sign.slint";
+import { Button, ButtonKind, Cut, Field, IconButton, KeyCap, ListView, Row, Tab, Title } from "widgets.slint";
+import { ChartRound, MatchChart } from "chart.slint";
+
+export enum Screen {
+    play,
+    replays,
+    patches,
+    settings,
+    // A game running.
+    game,
+    // A save being edited.
+    edit,
+    // The first run's questions.
+    welcome,
+}
+
+export struct Hint {
+    keys: [string],
+    text: string,
+}
+
+export struct PickRow {
+    text: string,
+    side: string,
+    lead: Sign,
+    sign: Sign,
+    on: bool,
+    enabled: bool,
+}
+
+export global Shell {
+    in property <Screen> screen;
+    // The settings are open from a game's menu: the game runs on under
+    // them, and they go back to it.
+    in property <bool> in-game;
+    // The window fills the screen, with no title bar to close it from:
+    // the top bar has a way out.
+    in property <bool> fullscreen;
+    // A lobby is up: the Play tab says so from the others.
+    in property <bool> lobby-up;
+    in property <[Hint]> hints;
+    in property <string> note;
+
+    // A list to pick from, over the screen: `pick.rows`.
+    in property <bool> picking;
+    in property <length> pick-x;
+    in property <length> pick-y;
+    in property <length> pick-w;
+    in property <length> pick-h;
+    in property <[PickRow]> pick-rows;
+
+    // A question, over the screen: `dialog.*`.
+    in property <bool> asking;
+    in property <string> ask-title;
+    in property <string> ask-body;
+    in property <bool> ask-field;
+    in property <string> ask-text;
+    in property <string> ask-error;
+    in property <string> ask-confirm;
+    in property <string> ask-cancel;
+    in property <bool> ask-danger;
+    in property <bool> ask-ready: true;
+    // The card after a match: the title's tone (1 won, 2 lost), the score
+    // with whom, the draws if any, and the match's HP drawn.
+    in property <bool> ask-results;
+    in property <int> results-tone;
+    in property <int> results-wins;
+    in property <int> results-losses;
+    in property <string> results-them;
+    in property <string> results-draws;
+    in property <[ChartRound]> results-chart;
+    in property <string> results-max-hp;
+    // How far something the question waits on has got, 0 to 1, in place
+    // of its buttons; or -1, for the buttons.
+    in property <float> ask-progress: -1;
+}
+
+export component Ground inherits Rectangle {
+    background: Theme.ground;
+    Image {
+        width: 100%;
+        height: 100%;
+        source: @image-url("icons/ground.svg");
+        image-fit: cover;
+        opacity: 0.55;
+    }
+}
+
+// The settings' bar while they're open from a game: their name, and the
+// way back to the game.
+export component GameSettingsBar inherits Rectangle {
+    height: 64px;
+    background: Theme.bar;
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
+
+    HorizontalLayout {
+        padding-left: 32px;
+        padding-right: 20px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: 28px;
+                height: 28px;
+                source: @image-url("icons/tango.png");
+            }
+        }
+
+        Text {
+            text: Tr.up("tab-settings");
+            color: Theme.text;
+            font-family: Theme.display;
+            font-size: 18px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        VerticalLayout {
+            alignment: center;
+            Button {
+                height: 36px;
+                text: Tr.up("session-resume");
+                kind: ButtonKind.main;
+                nav: "settings.resume";
+            }
+        }
+    }
+}
+
+// A screen's icon in the top bar, underlined like a tab's word while its
+// screen is the one shown.
+component IconTab inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> on;
+    in property <int> index;
+    width: 44px;
+    height: 64px;
+    IconButton {
+        icon: root.icon;
+        label: root.label;
+        on: root.on;
+        nav: "tab";
+        nav-index: root.index;
+    }
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: 3px;
+        background: root.on ? Theme.gold : transparent;
+    }
+}
+
+export component TopBar inherits Rectangle {
+    height: 64px;
+    background: Theme.bar;
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
+
+    HorizontalLayout {
+        padding-left: 32px;
+        padding-right: 20px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: 28px;
+                height: 28px;
+                source: @image-url("icons/tango.png");
+            }
+        }
+
+        HorizontalLayout {
+            Tab {
+                height: 64px;
+                font-size: 18px;
+                pad: 18px;
+                bar: 3px;
+                text: Tr.up("tab-play");
+                live: Shell.lobby-up && Shell.screen != Screen.play;
+                on: Shell.screen == Screen.play || Shell.screen == Screen.edit;
+                nav: "tab";
+                nav-index: 0;
+            }
+
+            Tab {
+                height: 64px;
+                font-size: 18px;
+                pad: 18px;
+                bar: 3px;
+                text: Tr.up("tab-replays");
+                on: Shell.screen == Screen.replays;
+                nav: "tab";
+                nav-index: 1;
+            }
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        IconTab {
+            icon: @image-url("icons/puzzle.svg");
+            label: Tr.t("tab-patches");
+            on: Shell.screen == Screen.patches;
+            index: 2;
+        }
+
+        IconTab {
+            icon: @image-url("icons/gear.svg");
+            label: Tr.t("tab-settings");
+            on: Shell.screen == Screen.settings;
+            index: 3;
+        }
+
+        if Shell.fullscreen: VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: @image-url("icons/close.svg");
+                label: Tr.t("window-quit");
+                nav: "exit";
+            }
+        }
+    }
+}
+
+export component Footer inherits Rectangle {
+    height: 44px;
+    background: Theme.bar;
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.line;
+    }
+
+    HorizontalLayout {
+        padding-left: 32px;
+        padding-right: 32px;
+        spacing: 24px;
+        for hint in Shell.hints: HorizontalLayout {
+            spacing: 6px;
+            for key in hint.keys: VerticalLayout {
+                alignment: center;
+                KeyCap {
+                    text: key;
+                }
+            }
+            Text {
+                text: hint.text;
+                color: Theme.soft;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+
+        Text {
+            text: Shell.note;
+            color: Theme.soft;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// The list: a click beside it closes it.
+export component PickLayer inherits Rectangle {
+    TouchArea {
+        clicked => {
+            Nav.activate("pick.close", 0);
+        }
+    }
+
+    Rectangle {
+        x: Shell.pick-x;
+        y: Shell.pick-y;
+        width: Shell.pick-w;
+        height: Shell.pick-h;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #000000b0;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.control;
+        // (Nothing under it hears a click on its edge.)
+        TouchArea { }
+
+        rows := ListView {
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            height: parent.height - 12px;
+            nav: "pick.rows";
+            count: Shell.pick-rows.length;
+            row-height: 38px;
+            gap: 2px;
+            for row[i] in Shell.pick-rows: Row {
+                y: i * rows.pitch;
+                width: rows.row-width;
+                height: rows.row-height;
+                text: row.text;
+                side: row.side;
+                lead: row.lead;
+                sign: row.sign;
+                on: row.on;
+                enabled: row.enabled;
+                font-size: 14px;
+                nav: "pick.rows";
+                nav-index: i;
+            }
+        }
+    }
+}
+
+export component AskLayer inherits Rectangle {
+    background: Theme.shade;
+    TouchArea { }
+
+    Cut {
+        x: box.x;
+        y: box.y;
+        width: box.width;
+        height: box.height;
+        cut: 18px;
+        line: Shell.ask-danger ? Theme.bad-line : Theme.line;
+    }
+
+    box := VerticalLayout {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 520px;
+        height: self.preferred-height;
+        padding: 28px;
+        spacing: 18px;
+        Title {
+            text: Shell.ask-title;
+            color: !Shell.ask-results ? Theme.text : Shell.results-tone == 1 ? Theme.action : Shell.results-tone == 2 ? Theme.bad : Theme.soft;
+            wrap: word-wrap;
+            overflow: clip;
+        }
+
+        if Shell.ask-body != "": Text {
+            text: Shell.ask-body;
+            color: Theme.soft;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        if Shell.ask-results: VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 28px;
+                VerticalLayout {
+                    Text {
+                        text: Shell.results-wins;
+                        color: Theme.text;
+                        font-family: Theme.display;
+                        font-size: 44px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                    }
+
+                    Text {
+                        text: Tr.t("session-results-you");
+                        color: Theme.muted;
+                        font-size: 12px;
+                        horizontal-alignment: center;
+                    }
+                }
+
+                // (Level with the numbers, not with them and their names.)
+                Text {
+                    y: 0;
+                    height: 60px;
+                    text: "–";
+                    color: Theme.muted;
+                    font-size: 26px;
+                    vertical-alignment: center;
+                }
+
+                VerticalLayout {
+                    Text {
+                        text: Shell.results-losses;
+                        color: Theme.text;
+                        font-family: Theme.display;
+                        font-size: 44px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                    }
+
+                    Text {
+                        max-width: 180px;
+                        text: Shell.results-them;
+                        color: Theme.muted;
+                        font-size: 12px;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            if Shell.results-draws != "": Text {
+                text: Shell.results-draws;
+                color: Theme.muted;
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+            if Shell.results-chart.length > 0: MatchChart {
+                height: 128px;
+                small: true;
+                rounds: Shell.results-chart;
+                max-hp: Shell.results-max-hp;
+            }
+        }
+        if Shell.ask-field: VerticalLayout {
+            spacing: 6px;
+            Field {
+                height: 48px;
+                nav: "dialog.field";
+                text: Shell.ask-text;
+                placeholder: Tr.t("save-name-placeholder");
+                error: Shell.ask-error != "";
+            }
+
+            // (Its room is kept, so nothing moves as it comes and goes.)
+            Text {
+                height: 20px;
+                text: Shell.ask-error;
+                color: Theme.bad;
+                font-size: 13px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+        // (In the buttons' place, so nothing moves when they come.)
+        if Shell.ask-progress >= 0: Rectangle {
+            height: 48px;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                height: 3px;
+                background: Theme.raised;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(Shell.ask-progress, 0, 1);
+                    background: Theme.action;
+                }
+            }
+        }
+        if Shell.ask-progress < 0: HorizontalLayout {
+            spacing: 12px;
+            Button {
+                height: 48px;
+                least: 150px;
+                kind: Shell.ask-danger ? ButtonKind.danger : ButtonKind.main;
+                text: Shell.ask-confirm.to-uppercase();
+                enabled: Shell.ask-ready;
+                nav: "dialog.confirm";
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            // (What only says something has nothing to cancel.)
+            if Shell.ask-cancel != "": Button {
+                height: 48px;
+                least: 110px;
+                text: Shell.ask-cancel.to-uppercase();
+                nav: "dialog.cancel";
+            }
+        }
+    }
+}
+
+component Corner inherits Rectangle {
+    in property <bool> right;
+    in property <bool> bottom;
+    width: 11px;
+    height: 11px;
+    Rectangle {
+        x: 0;
+        y: root.bottom ? 9px : 0px;
+        height: 2px;
+        background: Theme.gold;
+        drop-shadow-blur: 5px;
+        drop-shadow-color: Theme.gold-glow;
+    }
+
+    Rectangle {
+        x: root.right ? 9px : 0px;
+        y: 0;
+        width: 2px;
+        background: Theme.gold;
+        drop-shadow-blur: 5px;
+        drop-shadow-color: Theme.gold-glow;
+    }
+}
+
+// The cursor: four corner brackets around the focused control, drawn over
+// the layout, so nothing under it changes size. It shows only while a
+// keyboard or a pad is the last thing used, and snaps in as Enter is
+// pressed.
+export component Cursor inherits Rectangle {
+    property <int> seq: Nav.press-seq;
+    property <length> inset;
+    changed seq => {
+        root.inset = 4px;
+        back.running = true;
+    }
+    back := Timer {
+        interval: 80ms;
+        running: false;
+        triggered => {
+            root.inset = 0px;
+            self.running = false;
+        }
+    }
+
+    Corner {
+        x: root.inset;
+        y: root.inset;
+    }
+
+    Corner {
+        x: parent.width - self.width - root.inset;
+        y: root.inset;
+        right: true;
+    }
+
+    Corner {
+        x: root.inset;
+        y: parent.height - self.height - root.inset;
+        bottom: true;
+    }
+
+    Corner {
+        x: parent.width - self.width - root.inset;
+        y: parent.height - self.height - root.inset;
+        right: true;
+        bottom: true;
+    }
+}

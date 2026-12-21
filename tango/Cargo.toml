@@ -6,119 +6,160 @@ license = "GPL-3.0-or-later"
 publish = false
 build = "build.rs"
 
+# Tango's app: the library, saves, patches, netplay and replays, behind a
+# UI a keyboard or a pad can drive whole. The UI itself is `tango-ui`.
+
 [[bin]]
 name = "tango"
 path = "src/main.rs"
 
-[build-dependencies]
-# Windows-only: compiles resource.rc (taskbar icon + VERSIONINFO)
-# into the exe. No-op on other targets via the cfg check in
-# build.rs.
-embed-resource = "1"
-
 [dependencies]
-iced.workspace = true
-# Drop-in replacement widgets that extend iced 0.14's stock ones.
-# We use sweeten's `pick_list` for its `.disabled()` closure so the
-# ROM dropdown can grey out games we don't have a ROM for instead
-# of jamming a "file-x" glyph into the label string.
-sweeten.workspace = true
-# Used only for a tiny pre-iced adapter probe in `run_app`: we
-# enumerate Backends::PRIMARY and auto-fall-back to ANGLE on
-# Windows if no DX12/Vulkan adapter is present. Version pinned
-# to match iced_wgpu 0.14's transitive `wgpu = "27.0"` so cargo
-# can unify the crate. `default-features = false` because
-# iced_wgpu already pulls in the default feature set
-# (dx12/vulkan/metal/gles/wgsl); cargo unifies, so we don't need
-# to re-list them here.
-wgpu = { version = "27", default-features = false }
-image = { workspace = true, default-features = true }
-# Graphics primitives used by the desktop video renderer.
-iced_graphics.workspace = true
-serde.workspace = true
-serde_json.workspace = true
-semver.workspace = true
-open = "5"
-discord-ipc = { git = "https://github.com/tangobattle/discord-ipc" }
-tango-net-protocol = { path = "../tango-net-protocol" }
-tango-lobby = { path = "../tango-lobby" }
-# Reads packages and the index; the app never writes a package.
-tango-patch = { workspace = true, features = ["package", "index"] }
-tango-library = { path = "../tango-library", features = ["ui"] }
+tango-ui = { path = "../tango-ui" }
+tango-gamesupport = { path = "../tango-gamesupport" }
+tango-gamesupport-common-dataview = { path = "../tango-gamesupport-common-dataview" }
+# The games whose saves have something no other's do, read as their own.
+tango-gamesupport-bcc-dataview = { path = "../tango-gamesupport-bcc-dataview" }
+tango-gamesupport-bn4-dataview = { path = "../tango-gamesupport-bn4-dataview" }
+tango-gamesupport-bn5ds-dataview = { path = "../tango-gamesupport-bn5ds-dataview" }
+# `native` (files on disk, HTTP over reqwest, Steam's BNLC) on the desktop;
+# in a browser, `web::storage` and `web::http` stand in for it.
+tango-library = { path = "../tango-library", default-features = false }
 tango-match = { path = "../tango-match" }
 tango-replay = { path = "../tango-replay" }
-tango-replay-renderer = { path = "../tango-replay-renderer" }
 tango-session = { path = "../tango-session" }
-# Gamepad input, in Rust on every system: the crate reads the
-# controllers itself (HID, USB) and knows them as SDL does.
-anypad.workspace = true
-# Native audio output. The session side always mixes at 48 kHz; this
-# boundary negotiates the current default device's format and converts
-# to it, so a device swap can change sample rate without rebuilding the
-# running emulator session.
-cpal = "0.18"
-rfd = "0.14"
-arboard = { version = "3", default-features = false, features = ["image-data"] }
-# Auto-generated Rust bindings for the Lucide icon font. Gives us
-# `Icon::Foo`, `char::from(Icon::Foo)`, and (with the iced feature)
-# `LUCIDE_FONT_BYTES` so we don't have to maintain a hand-rolled
-# codepoint table or vendor the ttf ourselves.
-lucide-icons.workspace = true
-# Unique replay file names.
-rand.workspace = true
-bytemuck.workspace = true
-thiserror.workspace = true
-chrono = { workspace = true, default-features = true }
-itertools.workspace = true
-# The app's own updates (src/updater.rs). Pinned to exactly the `vpk` the
-# release workflow packs with (VPK_VERSION).
-velopack = "=1.3.39-g8d2844f"
-reqwest = { workspace = true, features = ["json", "native-tls"] }
-tokio = { workspace = true, features = ["fs", "io-util", "time", "rt", "net", "sync", "macros"] }
-tokio-util = { workspace = true, features = ["io", "rt"] }
-futures.workspace = true
-fluent-templates.workspace = true
-unic-langid.workspace = true
-# `ui` for the save-editor embedding API: the app's view plumbing
-# speaks it (LoadedSave, the opaque message/state envelopes) whether or
-# not a game is compiled in to implement it. The implementation — the
-# private gamesupport UI layer — arrives with the game crates below,
-# and the app never names it.
-tango-gamesupport = { path = "../tango-gamesupport", features = ["ui"] }
-tango-ui = { path = "../tango-ui" }
-# Named directly only for `Container` and `Settings`, which the export
-# dialog builds; the rendering itself is tango-replay-renderer's.
-encoder-facade.workspace = true
-directories-next = "2"
-log.workspace = true
-env_logger = "0.9"
-anyhow.workspace = true
-# Cross-platform native crash catcher: POSIX signal handlers on
-# Linux, a Mach exception server on macOS (needed for
-# EXC_BAD_ACCESS), SetUnhandledExceptionFilter + a vectored handler
-# on Windows. Installed in the child UI process so segfaults from
-# mgba / datachannel / wgpu C code are caught.
-crash-handler = "0.6"
-# Out-of-process minidump writing + IPC. The child's crash handler
-# only ships the crash context over this channel; the supervisor
-# writes the `.dmp` by reading the suspended child. Unifies on
-# crash-context 0.6.3 with crash-handler, and self-links dbghelp on
-# Windows (no extra link config).
-minidumper = "0.8"
-# For an async-signal-safe raw write(2) from the crash handler's
-# no-server fallback path — `std::io::stderr().lock()` (a lock) and
-# `format!` (an allocation) are both unusable in a signal/exception
-# handler. `libc::write` maps to the CRT `_write` on Windows too.
-libc = "0.2"
-# Stack-allocated string for formatting the crash summary in the handler
-# without heap allocation (see platform/crash/client.rs).
-arrayvec = "0.7"
-clap.workspace = true
+tango-replay-renderer = { path = "../tango-replay-renderer" }
+tango-lobby = { path = "../tango-lobby" }
+tango-net-protocol = { path = "../tango-net-protocol" }
+# Spawning and timers, on a runtime's threads or in a page.
+tango-platform = { path = "../tango-platform" }
 
-[dev-dependencies]
-# The app never writes a package, but its patch-scanner tests build one
-# to scan.
-tango-patch = { workspace = true, features = ["package", "index", "bundle"] }
+anyhow.workspace = true
+anypad.workspace = true
+chrono = { workspace = true, features = ["clock"] }
+futures.workspace = true
+tokio-util.workspace = true
+base64.workspace = true
+fluent-templates.workspace = true
+image = { workspace = true, features = ["png", "tga"] }
+# The picture's filters, on the CPU.
+hqx = "0.1"
+mmpx = "0.2"
+indexmap.workspace = true
+log.workspace = true
+rand.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# (The software renderer is for machines whose GPU can't draw the window.)
+slint = { workspace = true, features = ["unstable-winit-030", "unstable-fontique-010", "renderer-software"] }
+tango-patch.workspace = true
+thiserror.workspace = true
+tiny-skia.workspace = true
+# Channels only, everywhere; the runtime is the desktop's (below).
+tokio = { workspace = true, features = ["sync"] }
+ttf-parser = "0.25"
+unic-langid.workspace = true
+# `Instant` and `SystemTime`, which a browser has only through its own
+# clocks.
+web-time.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tango-library = { path = "../tango-library" }
+arboard = { workspace = true, features = ["image-data"] }
+cpal.workspace = true
+directories-next.workspace = true
+env_logger.workspace = true
+opener = { workspace = true, features = ["reveal"] }
+rfd.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "fs", "io-util", "time"] }
+# The app's own updates (src/updater.rs); on rustls with both root sets
+# (see `updater::client`).
+velopack.workspace = true
+reqwest = { workspace = true, features = ["json", "rustls-tls-native-roots", "rustls-tls-webpki-roots"] }
+# `tango join <link code>`, as Discord and links start it.
+clap.workspace = true
+discord-ipc = { git = "https://github.com/tangobattle/discord-ipc" }
+# Native crash capture (src/platform/crash): the child's handler hands
+# the crash to the supervisor, which writes the minidump; `libc` is the
+# handler's raw write and `arrayvec` its allocation-free text.
+crash-handler = "0.6"
+minidumper = "0.8"
+libc = "0.2"
+arrayvec = "0.7"
+
+# The browser build (`web/build.sh`): the page's own APIs for what the
+# desktop has crates for.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bytemuck.workspace = true
+# Slint's winit backend, named for the one thing a page needs of it that
+# `slint` doesn't say: an event loop that is spawned, so the page's start
+# returns (`main.rs`). The version `slint` itself takes.
+i-slint-backend-winit = { version = "=1.17.1", default-features = false }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures.workspace = true
+js-sys = "0.3"
+console_log = "1"
+console_error_panic_hook = "0.1"
+# rand's randomness, from the browser (a compile error otherwise, by
+# design).
+getrandom = { version = "0.2", features = ["js"] }
+chrono = { workspace = true, features = ["clock", "wasmbind"] }
+web-sys = { version = "0.3", features = [
+    "AddEventListenerOptions",
+    "AudioContext",
+    "AudioContextOptions",
+    "AudioContextState",
+    "AudioDestinationNode",
+    "AudioNode",
+    "AudioWorklet",
+    "AudioWorkletNode",
+    "AudioWorkletNodeOptions",
+    "BaseAudioContext",
+    "Blob",
+    "BlobPropertyBag",
+    "Document",
+    "DomException",
+    "DomRect",
+    "DomTokenList",
+    "Element",
+    "Event",
+    "EventTarget",
+    "File",
+    "FileList",
+    "FocusEvent",
+    "Headers",
+    "HtmlAnchorElement",
+    "HtmlAudioElement",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "HtmlInputElement",
+    "IdbDatabase",
+    "IdbFactory",
+    "IdbObjectStore",
+    "IdbOpenDbRequest",
+    "IdbRequest",
+    "IdbTransaction",
+    "IdbTransactionMode",
+    "Location",
+    "MediaQueryList",
+    "MessageChannel",
+    "MessageEvent",
+    "MessagePort",
+    "Navigator",
+    "Performance",
+    "PointerEvent",
+    "ReadableStream",
+    "ReadableStreamDefaultReader",
+    "Request",
+    "RequestInit",
+    "Response",
+    "Url",
+    "VisibilityState",
+    "Storage",
+    "Window",
+    "Worker",
+    "Worklet",
+] }
 
 [features]
 default = ["gamesupport-all"]
@@ -148,25 +189,21 @@ gamesupport-all = [
 [lints]
 workspace = true
 
-# Reveal-in-file-manager for the RevealPath effects (see `app::reveal_path`).
-[dependencies.opener]
-version = "0.8"
-features = ["reveal"]
+# Windows: the exe's icon and version (`build.rs`).
+[build-dependencies]
+embed-resource = "1"
 
-# Never used from our code: this exists only to constrain the resolver.
-# cpal 0.18 takes `windows` and `windows-core` as two independent
-# `>=0.61, <=0.62` dependencies, so cargo may land on a different
-# generation for each — and does, since iced (via mundy) holds `windows`
-# at 0.61 while `windows-core` floats up to 0.62. cpal's
-# `#[windows::core::implement]` sites then expand against the 0.62
-# `windows_core` while the interfaces they implement come from the 0.61
-# one re-exported through `windows`, and the Windows build dies with
-# "multiple different versions of crate `windows_core`". Pinning the
-# range here keeps both halves on 0.61.
-# macOS: route the app menu's Quit (⌘Q) through `App::quit` (see
+# cpal takes `windows` and `windows-core` as two
+# dependencies, which cargo can land on two generations of; this keeps
+# them on one.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-core.workspace = true
+
+# macOS: the app menu's Quit (⌘Q) goes through the window's close (see
 # `platform::mac_quit`); the objc2 generation winit uses.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.5"
 
-[target.'cfg(target_os = "windows")'.dependencies]
-windows-core = "0.61"
+# Enables the browser's randomness for the crates that use it.
+[package.metadata.cargo-machete]
+ignored = ["getrandom"]

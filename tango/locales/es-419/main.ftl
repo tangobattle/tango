@@ -1,6 +1,11 @@
+# Everything Tango says, in this language.
+
 # Endonym for this locale; shown in the language picker.
 LANGUAGE = Español (Latinoamérica)
-
+window-title = Tango
+    .running = Tango (en ejecución)
+# Tooltip on the top bar's close button (fullscreen only).
+window-quit = Salir de Tango
 crash =
     ¡Oops, Tango ha encontrado un error y se ha estrellado!
 
@@ -11,126 +16,16 @@ crash-no-log =
     ¡Oops, Tango ha encontrado un error y se ha estrellado!
 
     { $error }
-window-title = Tango
-    .running = Tango (en ejecución)
-# Tooltip on the top bar's close button (fullscreen only).
-window-quit = Salir de Tango
-play-training = Entrenamiento
-training-pip = Pantalla del rival
-training-opponent-view = Vista del oponente
-opponent-view-off = Desactivado
-opponent-view-picture-in-picture = Imagen en imagen
-opponent-view-stack-horizontally = Apilar horizontalmente
-opponent-view-stack-vertically = Apilar verticalmente
-training-swap = Cambiar de lado
-play-fight = ¡Netbattle!
-play-link-code = Código de conexión (déjalo vacío para generar uno aleatorio)
-play-no-game = Ningún juego seleccionado
-play-no-patch = Sin parche
-play-patch-toggle = Usar un parche…
-play-play = Jugar
-play-you = Tú
-patches-refresh = Actualizar
-patches-refreshing = Actualizando…
-patches-refresh-failed = Falló la actualización: { $error }
-patches-install = Instalar
-patches-uninstall = Quitar
-patches-installed = Instalado
-patches-cancel = Cancelar descarga
-replays-patch-downloading = Descargando el parche de esta repetición…
-replays-patch-downloading-progress = Descargando el parche de esta repetición… { $percent }%
-replays-patch-download-failed = No se pudo descargar el parche de esta repetición
-patches-downloading = Descargando…
-patches-downloading-progress = Descargando… { $percent }%
-patches-download-failed = Falló la descarga
-patches-retry = Reintentar
-patches-reveal-package = Mostrar paquete
-play-cancel = Cancelar
-replays-export = Exportar
-replays-export-twosided = Dos lados
-replays-export-success = Renderización completada.
-replays-export-error = Renderizado fallido: { $error }
-replays-export-open = Abrir video
-patches-open-folder = Abrir carpeta
-patches-favorite = Favorito
-patches-unfavorite = Quitar favorito
-patches-search-placeholder = Buscar parches…
-patches-filter-all = Todos
-patches-filter-installed = Instalados
-patches-filter-available = Disponibles
-patches-update = Actualizar
-patches-details-authors = Autores:
-patches-details-license = Licencia:
-    .all-rights-reserved = Todos los derechos reservados
-patches-details-source = Sitio web:
-patches-details-games = Juegos compatibles:
-settings-theme = Tema
-settings-theme-dark = Oscuro
-settings-theme-light = Claro
-settings-accent = Color de acento
-settings-accent-tango-green = Verde Tango
-settings-accent-megaman-blue = Azul MegaMan
-settings-accent-protoman-red = Rojo ProtoMan
-settings-accent-roll-pink = Rosa Roll
-settings-accent-gutsman-yellow = Amarillo GutsMan
-settings-accent-bass-purple = Morado Bass
-settings-group-profile = Perfil
-settings-group-interface = Interfaz
-settings-group-storage = Almacenamiento
-settings-group-patches = Parches
-settings-group-updates = Actualizaciones
-settings-group-window = Ventana
-settings-group-emulator = Emulador
-    .light = Claro
-    .dark = Oscuro
-    .system = Seguir la configuración del sistema
-settings-video-filter = Filtro de vídeo
-    .null = Ninguno
-    .hq2x = hq2x
-    .hq3x = hq3x
-    .hq4x = hq4x
-    .mmpx = MMPX
-settings-language = Lenguaje
-settings-nickname = Apodo
-settings-streamer-mode = Modo streamer
-settings-section-experimental = Experimental
-settings-enable-save-editor = Habilitar editor de guardados
-settings-experimental-warning = Las funciones experimentales pueden dañar o corromper tus guardados, pueden cambiar o eliminarse en cualquier momento y pueden carecer de comprobaciones que mantengan tus guardados válidos para el juego en línea. Úsalas bajo tu propio riesgo.
-    .tooltip = Si activas este modo, se añadirá una pestaña adicional de "Cubierta" al visor de guardado que oculta toda la información sobre tu archivo de guardado actual.
-settings-matchmaking-endpoint = Salida de emparejamiento
-settings-patch-repo = Repositorio de parches
-settings-enable-patch-autoupdate = Auto actualización
-settings-data-path = Ruta de datos
-    .open = Abrir
-    .change = Cambiar
-settings-window-size = Tamaño de ventana
-settings-fullscreen = Pantalla completa
-settings-ui-scale = Escala de interfaz
-settings-fractional-scaling = Escalado fraccional
-settings-group-ds = Nintendo DS
-settings-ds-screen-stacking = Disposición
-settings-ds-screen-stacking-horizontal = Horizontal
-settings-ds-screen-stacking-vertical = Vertical
-settings-ds-screen-stacking-primary-only = Solo pantalla principal
-settings-ds-primary-screen = Pantalla principal
-settings-ds-primary-screen-upper = Pantalla superior
-settings-ds-primary-screen-touch = Pantalla táctil
-settings-hide-emulator-border = Ocultar borde del emulador
-
-# Auto Battle Data editor
-welcome-open-folder = Abrir carpeta
-welcome-continue = ¡Estoy listo/a!
 discord-presence-looking = Buscando pelea
 discord-presence-in-single-player = En partida de un jugador
 discord-presence-in-lobby = En sala
 discord-presence-in-progress = Partida en progreso
-
 # === translations ===
 tab-play = Jugar
 tab-replays = Repeticiones
 tab-patches = Parches
 tab-settings = Ajustes
-play-no-save = Elegir guardado
+play-no-game = Ningún juego seleccionado
 save-actions = Acciones de guardado
 save-open-folder = Abrir carpeta
 save-duplicate = Duplicar
@@ -144,19 +39,28 @@ save-name-placeholder = Nombre nuevo
 save-new = Guardado nuevo
 save-new-confirm = Crear
 save-template-default = (predeterminado)
-save-template-pick = Elegir una plantilla…
 empty-scanning-title = Analizando tu biblioteca…
 empty-scanning-body = Leyendo ROMs, partidas guardadas y parches.
 empty-no-roms-title = No se encontraron ROMs
 empty-no-roms-body = Coloca tus archivos .gba de Battle Network / Rockman EXE en:
 empty-no-saves-title = Sin guardados para este juego
 empty-no-saves-body = Coloca un .sav para este juego en:
-play-patch-downloading = ↓ …
-play-patch-downloading-progress = ↓ { $percent }%
-play-patch-download-failed = ↓ falló
+empty-no-saves-body-web = Agrega un .sav para este juego.
+play-patch-downloading = …
+play-patch-downloading-progress = { $percent }%
+play-patch-download-failed = falló
+play-no-patch = Sin parche
 play-version-placeholder = —
-play-link-code-random = Código aleatorio
-play-status-idle = Ingresa un código para iniciar netplay, o deja en blanco para un jugador.
+play-link-code = Código de conexión (déjalo vacío para generar uno aleatorio)
+play-training = Entrenamiento
+training-opponent-view = Vista del oponente
+opponent-view-off = Desactivado
+opponent-view-picture-in-picture = Imagen en imagen
+opponent-view-stack-horizontally = Apilar horizontalmente
+opponent-view-stack-vertically = Apilar verticalmente
+training-swap = Cambiar de lado
+play-fight = ¡Netbattle!
+play-cancel = Cancelar
 play-status-connecting = Conectando al servidor de emparejamiento…
 play-status-direct-connecting = Conectando al rival…
 play-status-waiting-opponent = Esperando al rival…
@@ -178,17 +82,10 @@ lobby-no-game = (sin juego seleccionado)
 lobby-latency = Ping: { $ms } ms
 lobby-latency-direct = Ping (directo): { $ms } ms
 lobby-latency-relayed = Ping (retransmitido): { $ms } ms
-lobby-link-code = Código de conexión: { $code }
 lobby-direct-host = Alojando en el puerto UDP: { $port }
 lobby-direct-connect = Conectando vía UDP: { $target }
 lobby-handshake = Intercambiando ajustes…
 lobby-match-type = Tipo de partida
-settings-netplay-frame-delay = Retardo de fotogramas
-settings-use-relay = Usar servidor relay
-settings-use-relay-auto = Automático
-settings-use-relay-always = Siempre
-settings-use-relay-never = Nunca
-settings-show-opponent-setup = Mostrar la configuración del rival al iniciar la partida
 lobby-frame-delay-suggest = Sugerir según el ping
 lobby-no-match-types = (no hay tipos de partida para este juego)
 lobby-pick-game-first = Primero elige un juego
@@ -210,16 +107,12 @@ lobby-blind-peer-on = El rival está ocultando su configuración.
 lobby-blind-self-on = Estás ocultando tu configuración.
 session-opponent = Configuración del rival
 session-self = Mi configuración
-session-back-to-session = Volver a la sesión
 session-build-warning-title = El rival tiene una configuración no válida
-session-build-warning-dismiss = Cerrar advertencia de configuración
 session-build-warning-show-violations = Ver infracciones
 session-build-warning-hide-violations = Ocultar infracciones
-# PvP telemetry deck cell tooltips
-session-stat-tps = Tick/s (actual/máx.)
 session-stat-skew = Desfase
-session-stat-depth = Profundidad de predicción errónea
-session-stat-ping = Latencia de red
+# Reconnect / data folder / save-view tabs
+session-stat-lead = Ventaja
 session-results-victory = ¡Victoria!
 session-results-defeat = Derrota
 session-results-draw = Empate
@@ -235,24 +128,11 @@ session-results-draws = { $count ->
 }
 session-results-watch-replay = Ver repetición
 session-results-done = Listo
-navi-style = Estilo
 save-copy = Copiar
 copied = ¡Copiado!
-navi-id = ID de Navi
-navi-link-navi = Link Navi
-navi-buster = Buster
-navi-power-attack = Ataque de poder
-navi-style-unset = (sin estilo)
 navicust-parts = Piezas instaladas
-navicust-empty = (ninguna instalada)
-
-# Folder editor
-
-# Navicust editor
-
 # Patch card editor
 save-empty = Este guardado no tiene datos para esta vista.
-play-no-selection = Elige un juego y un guardado para inspeccionar.
 replays-filter-all-games = Todos los juegos
 replays-filter-any-time = Cualquier fecha
 replays-filter-past-day = Últimas 24 horas
@@ -264,35 +144,44 @@ replays-analyzing = Analizando repetición…
 replays-show-incomplete = Mostrar incompletas
 replays-direct-marker = (directo)
 replays-watch = Ver
-replays-watch-missing-rom = Ver (el ROM de este juego no está escaneado)
+replays-export = Exportar
 replays-export-progress = Renderizando…
 replays-export-cancel = Cancelar
 replays-export-cancelling = Cancelando…
-replays-export-reset = Restablecer
+replays-export-success = Renderización completada.
+replays-export-error = Renderizado fallido: { $error }
+replays-export-no-rounds = no hay rondas seleccionadas para exportar
+replays-export-open = Abrir video
 replays-export-scale = Escala
 replays-export-scale-raw = sin procesar
+replays-export-twosided = Dos lados
 replays-export-rounds = Rondas:
 replays-export-setup = Preparación
 replays-export-rounds-analyzing = Rondas: analizando la partida…
 replays-export-save-as = Guardar como…
 playback-close = Cerrar
-playback-options = Opciones
+playback-play = Reproducir
+playback-pause = Pausar
 playback-speed = Velocidad
+playback-speed-custom-screen = 2× durante cualquier pantalla Custom
 playback-input-display = Mostrar entradas (I)
-playback-pip = Pantalla del oponente
-playback-opponent-view = Vista del oponente
-playback-swap-perspective = Perspectiva del oponente (Tab)
-playback-clip-tools = Clip
 playback-clip-start = Marcar inicio del clip
 playback-clip-end = Marcar fin del clip
 playback-clip-clear = Borrar marcas del clip
 playback-clip-export = Exportar clip
-playback-play = Reproducir
-playback-pause = Pausar
 playback-disconnect = Desconectar
 playback-disconnect-prompt = ¿Desconectarse de esta partida?
 playback-disconnect-detail = Terminarás la partida con tu rival.
 playback-cancel = Cancelar
+playback-reconnecting = Conexión perdida
+playback-reconnecting-detail = Reconectando…
+playback-priming-match = Iniciando la partida…
+playback-priming-match-detail = Ambos juegos están arrancando hasta su combate.
+playback-priming-peer = Esperando a tu rival…
+playback-priming-peer-detail = Su juego todavía está arrancando.
+playback-priming-replay = Iniciando la repetición…
+playback-priming-replay-detail = Los juegos están arrancando hasta su combate.
+playback-priming-elapsed = { $secs } s
 replays-select-prompt = Selecciona una repetición.
 replays-streamer-hidden = Historial de HP y chips oculto en modo streamer.
 replays-streamer-show = Mostrar
@@ -300,24 +189,47 @@ replays-queue-add = Agregar a la cola
 replays-queue-count = { $n } en cola
 replays-queue-play = Reproducir cola
 replays-queue-clear = Vaciar cola
-replays-queue-remove = Quitar de la cola
 replays-queue-missing = Falta el archivo de repetición
 replays-queue-up-next = { $n } a continuación
 playback-queue-autoplay = Reproducir automáticamente la siguiente de la cola
 replays-scanning = Analizando repeticiones…
 play-opponent = Rival
-replays-match-type = Tipo de partida:
-replays-duration = Duración:
 replays-round-count = { $count ->
     [one] 1 ronda
    *[other] { $count } rondas
 }
 replays-incomplete = incompleto
-patches-updating = Actualizando…
-patches-update-failed = Falló la actualización: { $error }
+play-you = Tú
+patches-refresh = Actualizar
+patches-refreshing = Actualizando…
+patches-refresh-failed = Falló la actualización: { $error }
+patches-install = Instalar
+patches-uninstall = Quitar
+patches-installed = Instalado
+patches-cancel = Cancelar descarga
+replays-patch-downloading = Descargando el parche de esta repetición…
+replays-patch-downloading-progress = Descargando el parche de esta repetición… { $percent }%
+replays-patch-download-failed = No se pudo descargar el parche de esta repetición
+patches-downloading = Descargando…
+patches-downloading-progress = Descargando… { $percent }%
+patches-download-failed = Falló la descarga
+patches-retry = Reintentar
+patches-reveal-package = Mostrar paquete
+patches-open-folder = Abrir carpeta
+patches-favorite = Favorito
+patches-unfavorite = Quitar favorito
+patches-search-placeholder = Buscar parches…
+patches-filter-all = Todos
+patches-filter-installed = Instalados
+patches-filter-available = Disponibles
 patches-select-prompt = Selecciona un parche.
 patches-scanning = Analizando parches…
 patches-readme-placeholder = Este parche no tiene README.
+patches-details-authors = Autores:
+patches-details-license = Licencia:
+    .all-rights-reserved = Todos los derechos reservados
+patches-details-source = Sitio web:
+patches-details-games = Juegos compatibles:
 patches-netplay-compatibility = Compatibilidad de netplay:
 patches-netplay-isolated = Solo esta versión
 patches-netplay-vanilla = Compatible con el juego sin parche
@@ -327,12 +239,14 @@ settings-section-graphics = Gráficos
 settings-section-netplay = Netplay
 settings-section-audio = Audio
 settings-volume = Volumen
+settings-nickname = Apodo
+settings-language = Lenguaje
+settings-streamer-mode = Modo streamer
 settings-section-about = Acerca de
 settings-section-input = Entrada
 settings-input-press-key = Presiona una tecla o botón…
 settings-input-add = Agregar asignación
 settings-input-reset = Restablecer predeterminados
-settings-input-select-hint = Haz clic en un botón para editar sus asignaciones
 input-key-up = Arriba
 input-key-down = Abajo
 input-key-left = Izquierda
@@ -379,7 +293,52 @@ input-gamepad-axis-right-stick-x = Stick derecho X
 input-gamepad-axis-right-stick-y = Stick derecho Y
 input-gamepad-axis-trigger-left = Gatillo izquierdo
 input-gamepad-axis-trigger-right = Gatillo derecho
+settings-theme = Tema
+settings-theme-dark = Oscuro
+settings-theme-light = Claro
+settings-accent = Color de acento
+settings-accent-tango-green = Verde Tango
+settings-accent-megaman-blue = Azul MegaMan
+settings-accent-protoman-red = Rojo ProtoMan
+settings-accent-roll-pink = Rosa Roll
+settings-accent-gutsman-yellow = Amarillo GutsMan
+settings-accent-bass-purple = Morado Bass
+settings-group-patches = Parches
+settings-matchmaking-endpoint = Salida de emparejamiento
+settings-data-folder = Carpeta de datos
+settings-data-folder-change = Cambiar…
+settings-files = Archivos
+files-add = Agregar archivos…
+files-download = Descargar
+files-added = Agregados. ROMs: { $roms } · Partidas guardadas: { $saves } · Repeticiones: { $replays }
+files-unknown = No es una ROM, una partida guardada ni una repetición: { $count }
+welcome-step-roms-description-web = Elige tus ROMs de Battle Network / Rockman EXE (.gba, .nds). Este navegador las guarda.
+settings-patch-repo = Repositorio de parches
+settings-enable-patch-autoupdate = Auto actualización
 settings-allow-prerelease-upgrades = Incluir versiones preliminares al buscar actualizaciones
+settings-netplay-frame-delay = Retardo de fotogramas
+settings-use-relay = Usar servidor relay
+settings-use-relay-auto = Automático
+settings-use-relay-always = Siempre
+settings-use-relay-never = Nunca
+settings-show-opponent-setup = Mostrar la configuración del rival al iniciar la partida
+settings-window-size = Tamaño de ventana
+settings-fullscreen = Pantalla completa
+settings-video-filter = Filtro de vídeo
+    .null = Ninguno
+    .hq2x = hq2x
+    .hq3x = hq3x
+    .hq4x = hq4x
+    .mmpx = MMPX
+settings-fractional-scaling = Escalado fraccional
+settings-ds-screen-stacking = Disposición
+settings-ds-screen-stacking-horizontal = Horizontal
+settings-ds-screen-stacking-vertical = Vertical
+settings-ds-screen-stacking-primary-only = Solo pantalla principal
+settings-ds-primary-screen = Pantalla principal
+settings-ds-primary-screen-upper = Pantalla superior
+settings-ds-primary-screen-touch = Pantalla táctil
+settings-hide-emulator-border = Ocultar borde del emulador
 updater-current-version = Versión actual: { $version }
 updater-latest-version = Última versión: { $version }
 updater-checking = Buscando actualizaciones…
@@ -391,27 +350,236 @@ updater-updating = Actualizando a Tango v{ $version }…
 updater-failed = No se pudo actualizar a Tango v{ $version }.
 welcome-title = ¡Bienvenido a Tango!
 welcome-subtitle = Solo faltan unos pasos para que puedas empezar a jugar.
+welcome-continue = ¡Estoy listo/a!
 welcome-step-roms = Agrega tus ROMs
 welcome-step-roms-description = Coloca tus archivos .gba de Battle Network / Rockman EXE en:
 welcome-step-roms-detected = { $count } ROMs detectados.
 welcome-step-nickname = Pon tu apodo
 welcome-step-nickname-description = Puedes cambiarlo en cualquier momento en Ajustes.
+# Auto Battle Data editor
+welcome-open-folder = Abrir carpeta
 welcome-roms-needed = Agrega al menos un ROM para continuar.
 rescan = Reanalizar
-
-# Reconnect / data folder / save-view tabs
-session-stat-lead = Ventaja
-playback-reconnecting = Conexión perdida
-playback-reconnecting-detail = Reconectando…
-playback-exit-hold = Saliendo…
-playback-exit-hold-detail = Mantén presionada Esc para salir; suéltala para cancelar.
-playback-priming-match = Iniciando la partida…
-playback-priming-match-detail = Ambos juegos están arrancando hasta su combate.
-playback-priming-peer = Esperando a tu rival…
-playback-priming-peer-detail = Su juego todavía está arrancando.
-playback-priming-replay = Iniciando la repetición…
-playback-priming-replay-detail = Los juegos están arrancando hasta su combate.
-playback-priming-elapsed = { $secs } s
-playback-priming-failed = Los juegos no llegaron a su combate.
-settings-data-folder = Carpeta de datos
-settings-data-folder-change = Cambiar…
+save-review = Revisar
+save-tab-navicust = NaviCust
+save-tab-folder = Folder
+save-tab-patch-cards = Patch Cards
+save-tab-auto-battle-data = Auto Battle Data
+save-file = Archivo { $num }
+folder-group = Agrupar por chip
+save-copy-image = Copiar como imagen
+save-edit = Editar
+save-edit-save = Guardar
+save-edit-cancel = Cancelar
+folder-edit-folder = Folder
+folder-edit-count = { $count } / { $limit }
+folder-edit-navi = Navi { $used } / { $limit }
+folder-edit-mega = Mega { $used } / { $limit }
+folder-edit-giga = Giga { $used } / { $limit }
+folder-edit-dark = Dark { $used } / { $limit }
+folder-edit-reg-memory = Reg { $mb }MB
+folder-edit-tag-memory = Tag { $mb }MB
+build-chip-unknown = Chip n.º { $id }
+build-patch-card-unknown = Tarjeta de parche n.º { $id }
+build-navicust-part-unknown = Pieza de NaviCust n.º { $id }
+build-violation-navicust-materialization = La cuadrícula materializada de NaviCust no coincide con las piezas instaladas.
+build-violation-chip-illegal-for-program-deck = No es un chip de programa válido para esta ranura.
+build-violation-program-deck-exceeds-memory = El deck conectado usa { $used }MB; su capacidad es de { $limit }MB.
+build-violation-slot-in-chip-exceeds-memory = Este chip SLOT IN usa { $used }MB; el límite es de { $limit }MB.
+build-violation-program-deck-missing-navi = El deck de programa no tiene un chip Navi válido.
+build-violation = { $subject }: { $reason }
+build-violation-patch-cards-exceed-memory = Memoria total de Patch Cards: { $used }MB; el límite es { $limit }MB.
+build-violation-patch-card4-wrong-slot-reason = Instalada en la ranura Mod Card { $actual_slot }; pertenece a { $expected_slot }.
+build-violation-patch-card4-not-in-catalog-reason = La ranura Mod Card { $actual_slot } no está en el catálogo de este juego.
+build-violation-folder-not-full = { $required ->
+    [one] El Folder contiene { $used } del único chip requerido.
+   *[other] El Folder contiene { $used } de los { $required } chips requeridos.
+}
+build-violation-chip-illegal-for-game = No es válido en este juego o versión.
+build-violation-chip-code-unavailable = Este código no está disponible para este chip.
+build-violation-too-many-copies-of-chip = { $used ->
+    [one] Hay 1 copia instalada; el límite es { $limit }.
+   *[other] Hay { $used } copias instaladas; el límite es { $limit }.
+}
+build-violation-too-many-navi-chips = { $used ->
+    [one] El Folder contiene 1 chip Navi; el límite es { $limit }.
+   *[other] El Folder contiene { $used } chips Navi; el límite es { $limit }.
+}
+build-violation-too-many-mega-chips = { $used ->
+    [one] El Folder contiene 1 chip Mega; el límite es { $limit }.
+   *[other] El Folder contiene { $used } chips Mega; el límite es { $limit }.
+}
+build-violation-too-many-giga-chips = { $used ->
+    [one] El Folder contiene 1 chip Giga; el límite es { $limit }.
+   *[other] El Folder contiene { $used } chips Giga; el límite es { $limit }.
+}
+build-violation-too-many-dark-chips = { $used ->
+    [one] El Folder contiene 1 chip Dark; el límite es { $limit }.
+   *[other] El Folder contiene { $used } chips Dark; el límite es { $limit }.
+}
+build-violation-regular-chip-exceeds-memory = El chip Reg usa { $used }MB; el límite es { $limit }MB.
+build-violation-tag-chips-exceed-memory = Los chips Tag usan { $used }MB; el límite es { $limit }MB.
+build-violation-navicust-invalid-shape-reason = Colocada en la cuadrícula con una forma no válida.
+save-edit-sort = Ordenar
+save-edit-clear = Borrar todo
+folder-sort-id = ID
+folder-sort-name = Nombre
+folder-sort-code = Código
+folder-sort-attack = Ataque
+folder-sort-ap = AP
+folder-sort-element = Elemento
+folder-sort-mb = MB
+folder-sort-hp = HP
+folder-sort-sp = SP
+navi-base-hp = HP
+navi-buster-attack = Ataque
+navi-buster-rapid = Rapidez
+navi-buster-charge = Carga
+navicust-edit-grid = NaviCust
+navicust-edit-count = { $count ->
+    [one] { $count } pieza
+   *[other] { $count } piezas
+}
+navicust-edit-rotate = Rotar
+navicust-edit-compress = Comprimir
+navicust-sort-id = ID
+navicust-sort-name = Nombre
+navicust-sort-color = Color
+patch-card-edit-count = { $count ->
+    [one] { $count } tarjeta
+   *[other] { $count } tarjetas
+}
+patch-card-edit-mb = { $mb }MB / { $limit }MB
+patch-card-sort-id = ID
+patch-card-sort-name = Nombre
+patch-card-sort-mb = MB
+patch-card4-none = Ninguna
+auto-battle-data-secondary-standard-chips = Standard chips (secundarios)
+auto-battle-data-standard-chips = Standard chips
+auto-battle-data-mega-chips = Mega chips
+auto-battle-data-giga-chip = Giga chip
+auto-battle-data-combos = Combos
+auto-battle-data-program-advance = Program advance
+auto-battle-data-edit-used = Usos
+auto-battle-data-edit-secondary = Sec.
+auto-battle-data-edit-count = { $count ->
+    [one] { $count } chip
+   *[other] { $count } chips
+}
+save-tab-program-deck = Program Deck
+save-tab-party = Equipo
+deck-mb = { $used }/{ $capacity }MB
+deck-mb-uncapped = { $used }MB
+deck-slot-in = Slot-in { $max }MB
+bn5ds-leader = Líder
+bn5ds-team-none = (ninguno)
+bn5ds-chip-attack = Chip
+bn5ds-partycust-add = Añadir programa
+bn5ds-partycust-empty = Sin programas
+build-violation-partycust-gauge = { $used ->
+    [one] El medidor del personalizador usa 1 bloque; el límite es { $limit }.
+   *[other] El medidor del personalizador usa { $used } bloques; el límite es { $limit }.
+}
+build-violation-partycust-gauge-with-program = { $cost ->
+    [one] Este programa usa 1 bloque; el total es { $used }; el límite es { $limit }.
+   *[other] Este programa usa { $cost } bloques; el total es { $used }; el límite es { $limit }.
+}
+build-violation-partycust-copies = { $used ->
+    [one] 1 copia equipada; el límite es { $limit }.
+   *[other] { $used } copias equipadas; el límite es { $limit }.
+}
+# What the Slint app says that Tango's own files (tango/locales,
+# tango-gamesupport-common-ui/locales) have no word for.
+play-choose-game = Elegir un juego
+play-saves-count = { $count ->
+    [one] 1 guardado
+   *[other] { $count } guardados
+}
+play-no-rom = No se encontró la ROM
+play-patch = Parche
+play-version = Versión
+play-solo = Jugar solo
+save-error-empty = Escribe un nombre.
+save-error-invalid = No se puede usar ese nombre.
+save-error-exists = Ya hay un guardado con ese nombre.
+save-error-failed = No funcionó: { $error }
+hint-move = Mover
+hint-choose = Elegir
+hint-back = Volver
+hint-close = Cerrar
+hint-cancel = Cancelar
+hint-game = Elegir un juego
+hint-tab = Cambiar de pestaña
+hint-copy = Copiar
+session-resume = Continuar
+session-quit = Salir del juego
+session-failed = No se pudo iniciar el juego
+session-failed-close = Aceptar
+hint-menu = Menú
+replay-seek = Saltar
+replay-controls = Controles
+replay-key-space = Espacio
+replay-stop = Dejar de ver
+replay-missing-rom = Falta en tu biblioteca un juego que necesita.
+hint-setting = Cambiar un ajuste
+lobby-is-ready = Listo
+lobby-not-ready = No listo
+lobby-code-label = Código de enlace
+lobby-send-code = Envíaselo a tu oponente.
+lobby-copy = Copiar
+lobby-copied = Copiado
+lobby-match = Partida
+lobby-link = Conexión
+lobby-not-connected = Sin conexión
+lobby-on = Sí
+lobby-off = No
+hint-drop = Soltar
+hint-place = Colocar
+hint-replace = Reemplazar
+hint-regular = Regular
+hint-tag = Tag
+hint-reorder = Mover
+hint-remove = Quitar
+hint-pick-up = Levantar
+hint-put-in = Poner
+hint-take = Tomar
+hint-add = Agregar
+edit-navi = Navi
+edit-search = Buscar…
+edit-command-line = Las piezas entre las líneas blancas están en la línea de comandos.
+edit-installed = Instaladas
+edit-library = Biblioteca
+edit-parts = Piezas
+edit-cards = Tarjetas
+edit-copies = Copias
+edit-not-legal = Esta configuración rompe las reglas del juego.
+edit-folder-full = La carpeta está llena.
+edit-no-regular = Este juego no tiene chip Regular.
+edit-no-tag = Este juego no tiene chips Tag.
+edit-tag-not-regular = Un chip Tag no puede ser el chip Regular.
+edit-regular-not-tag = El chip Regular no puede ser un chip Tag.
+edit-two-tags = Ya hay dos chips Tag.
+edit-navicust-full = El NaviCust está lleno.
+edit-part-doesnt-fit = No cabe ahí.
+edit-not-saved = No se guardó la partida: { $error }
+edit-discard-title = ¿Descartar los cambios?
+edit-discard = Descartar
+edit-keep-editing = Seguir editando
+hint-switch = Activar/desactivar
+hint-count = Contar
+hint-type-count = Escribir cantidad
+hint-zero = Cero
+edit-off = NO
+edit-slot = Ranura
+edit-cost = Costo
+edit-chips = Chips
+edit-navis = Navis
+edit-programs = Programas
+edit-file = Archivo
+replays-chart-none = No hay gráfica de PS para esta repetición.
+link-connection = Conexión
+link-jitter = Fluctuación
+link-seat = Puesto
+link-round-trip = Ida y vuelta
+link-rollback = Retroceso
+link-speed = Velocidad

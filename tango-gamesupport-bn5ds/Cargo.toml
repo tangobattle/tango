@@ -14,11 +14,6 @@ license = "GPL-3.0-or-later"
 # is why the engine belongs to the game crate rather than to a single
 # shared type.
 
-[features]
-# Pairs with the app's UI build, switching the save editor on: the
-# read-only folder viewer from `tango-gamesupport-bn5ds-ui`.
-ui = ["tango-gamesupport/ui", "dep:tango-gamesupport-bn5ds-ui"]
-
 [dependencies]
 tango-gamesupport = { path = "../tango-gamesupport" }
 tango-gamesupport-bn5ds-dataview = { path = "../tango-gamesupport-bn5ds-dataview" }
@@ -28,8 +23,6 @@ tango-match = { path = "../tango-match" }
 tango-backend-melonds = { path = "../tango-backend-melonds" }
 log.workspace = true
 image = { workspace = true, features = ["png"] }
-
-tango-gamesupport-bn5ds-ui = { path = "../tango-gamesupport-bn5ds-ui", optional = true }
 
 [lints]
 workspace = true

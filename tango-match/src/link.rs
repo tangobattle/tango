@@ -65,6 +65,10 @@ pub trait Link: Send + 'static {
     /// link produced earlier.
     fn snapshot(&mut self, recycled: Option<Snapshot>) -> Result<Snapshot, crate::Error>;
 
+    /// The memory a capture of this link's holds, near enough for a host
+    /// to keep a store of them within bounds.
+    fn snapshot_bytes(&self, snapshot: &Snapshot) -> usize;
+
     /// Resume from a capture. Simulation continues from the frame
     /// *after* the one that had completed when it was taken.
     fn restore(&mut self, snapshot: &Snapshot) -> Result<(), crate::Error>;

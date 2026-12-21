@@ -1,8 +1,9 @@
 # Architecture
 
-Tango has two hosts over the same library, lobby, session drivers, and
-match engine. The desktop owns threads and native devices. The browser
-pumps drivers from its event loop and supplies browser storage and audio.
+Tango is one app over the library, lobby, session drivers, and match
+engine, built for two hosts. On a desktop it owns threads and native
+devices. In a browser (the same crate for `wasm32`) it pumps drivers from
+the page's event loop and supplies browser storage and audio.
 
 ## Dependencies
 
@@ -10,22 +11,19 @@ Arrows point from a consumer to the layer it uses. The frontends also use
 the replay renderer, which takes an engine replay configuration and emits
 video through `encoder-facade`. The library depends on
 `tango-net-protocol` only for the wire game info and settings it reads and
-builds, and the `compat::Facts` it returns to hosts. Both hosts build the
-lobby's `Settings` from `tango-net-protocol` directly, and the browser uses
-`tango-platform` for its timers. Neither host touches `tango-net`: the
-lobby and the session drive the transport.
+builds, and the `compat::Facts` it returns to the app. The app builds the
+lobby's `Settings` from `tango-net-protocol` directly and uses
+`tango-platform` to start tasks on either host. It never touches
+`tango-net`: the lobby and the session drive the transport.
 
 ```mermaid
 flowchart TD
-    Desktop[tango: desktop host] --> Library[tango-library]
-    Browser[tango-lite-web: browser host] --> Library
-    Desktop --> Lobby[tango-lobby]
-    Browser --> Lobby
-    Desktop --> Session[tango-session]
-    Browser --> Session
-    Browser --> Platform[tango-platform]
-    Desktop --> Protocol[tango-net-protocol]
-    Browser --> Protocol
+    App[tango: desktop and browser] --> Library[tango-library]
+    App --> UI[tango-ui: Slint screens]
+    App --> Lobby[tango-lobby]
+    App --> Session[tango-session]
+    App --> Platform[tango-platform]
+    App --> Protocol[tango-net-protocol]
     Lobby --> Net[tango-net]
     Session --> Net
     Net --> Protocol
@@ -45,7 +43,7 @@ flowchart TD
 
 | Layer | Owns | Does not own |
 | --- | --- | --- |
-| Frontends | Screens, input mapping, host preferences (appearance, window, audio, netplay knobs), devices, scheduling, application effects | Rollback or game-specific binary layouts |
+| App | Screens, input mapping, host preferences (appearance, window, audio, netplay knobs), devices, scheduling, application effects | Rollback or game-specific binary layouts |
 | Library | Game registry, catalogs, shared settings (paths, endpoints, selection memory), selection policy, save-file operations, loadout preparation, stats cache | Emulation and session lifetime |
 | Lobby | Connection negotiation, readiness, committed settings/save exchange | Game registry, catalogs, emulation |
 | Net / platform | Transport, reconnect, portable spawning and timers | Library, game backends, UI |
@@ -57,57 +55,58 @@ flowchart TD
 `tango-gamesupport-common-dataview::model` owns save preparation, staged edits,
 ROM overrides, and checksum-correct session snapshots. Per-game `-dataview`
 crates own layouts, assets, custom edits, and structured validation findings.
-`-ui` crates render these models and format findings as warnings. These remain separate because the browser
-and headless consumers need parsing and emulation without the desktop UI.
+The app renders these models (`build_view.rs`, `navicust.rs`, the editor in
+`app/edit.rs`) and words the findings (`violations.rs`). They stay below the
+UI so headless consumers have parsing and emulation without it.
 
 ## Game registration and features
 
 `tango-library/src/game.rs` contains the one registration list. Each entry
-names its core families and editor. `FAMILIES`, `GAMES`, lookup, localization,
-and optional editor lookup derive from that list.
+names its core families. `FAMILIES`, `GAMES`, lookup, and localization derive
+from that list. The app's `gamesupport-*` flags forward to the library's; the
+desktop and browser builds take the same flags.
 
-`Game` and `Family` are independent of UI features. The library's `ui`
-feature enables each selected game's editor through Cargo's weak dependency
-forwarding (`dependency?/ui`). Enabling UI alone adds no games. Desktop and
-browser `gamesupport-*` flags both forward to the library; the desktop also
-enables its `ui` feature.
+## The app
 
-## Desktop message flow
+`main.rs` opens the window (`open`): the Slint `AppWindow` from `tango-ui`,
+the theme, `app::App`, the winit event hook that hands keys to the app
+before Slint sees them, and the pads' poll timer. On a desktop it first
+decides whether this process is the crash supervisor:
+`platform/crash/supervisor.rs` owns log rotation and the out-of-process
+minidump server, and `platform/crash/client.rs` installs the child's panic
+hook and native crash handler, which does no allocation or stderr I/O. In a
+browser, `main` reads the page's files in and starts the same window in the
+page's canvas.
 
-`main.rs` connects iced to `app::App`. `app/message.rs` defines the messages,
-and `app/dispatch.rs` routes them and updates screen transitions. A tab
-updates its local UI state and returns an effect when an action needs
-application resources. The corresponding app feature module performs it.
-Tabs do no I/O: a replay's save previews, for instance, load off the UI
-thread from the replays tab's `LoadPreview` effect. The session screen
-follows the same rule (see [Session ownership](#session-ownership)).
-`window.rs` holds the offered resolutions and the minimum size; `main.rs`
-restores the saved geometry within the largest surface the GPU device
-accepts, and `app/dispatch.rs` caps and persists it as the window changes.
-`app/view.rs` renders the shell.
-`main.rs` only boots iced (fonts, window geometry) after deciding whether
-this process is the crash supervisor: `platform/crash/supervisor.rs` owns
-log rotation and the out-of-process minidump server, and
-`platform/crash/client.rs` installs the child's panic hook and native crash
-handler, which does no allocation or stderr I/O.
+`App` (`app/mod.rs`) is what is on the screen and what a key, a click or a
+finished piece of work changes. The UI never decides anything: its globals
+(`PlayView`, `ReplaysView`, `Nav` and the rest in `tango-ui/ui`) are set from
+Rust, and its callbacks come back as `activate`, `edited` and the like.
+`nav.rs` is the focus engine that makes every screen drivable by a keyboard
+or a pad. Work that would hold the window up goes through `App::after`
+(tokio on a desktop, the page's loop in a browser) and lands back on the
+window's thread; `host.rs` says once for both hosts how to run blocking
+work (and long work in turns, which a page fits between its own), open a
+link, reveal a file, and reach the clipboard.
 
 | Task | Implementation |
 | --- | --- |
-| Selection changes, save-operation effects, single-player/training launch | `app/play.rs` |
-| Playback, queue, statistics, replay save previews, export requests | `app/replay.rs` |
-| Export thread and progress stream | `replay_render.rs` |
-| Download lifetime, cancellation, stale-result rejection | `app/downloads.rs` |
-| Patch tab effects | `app/patches.rs` |
-| Deferred playback, queue transitions, analysis job ownership | `app/replay_controller.rs` |
-| Scan completion and selected-save reconstruction | `app/library.rs` |
-| Lobby settings, compatibility, PvP handoff | `app/lobby.rs` |
-| Session effects: preference writes, clip export, watching replays | `app/sessions.rs` |
-| Settings effects (data folder) and welcome screen effects | `app/settings.rs` |
-| Startup update check, download, and install | `updater.rs` |
+| Play screen, selection, saves, single-player/training launch | `app/mod.rs` |
+| Save editing (folder, NaviCust, patch cards, navis) | `app/edit.rs` |
+| A running game or replay: frames, keys, the pause menu | `app/running.rs`, `app/scrub.rs` |
+| Fighting: link codes, the lobby, the link panel | `app/fight.rs`, `app/link.rs` |
+| Replays screen, queue, video export | `app/replays.rs` |
+| The analysis behind a replay's HP chart | `app/analysis.rs` |
+| Patches screen, index and downloads | `app/patches.rs` |
+| Settings and the first run | `app/settings.rs`, `app/welcome.rs` |
+| Startup update check, download, and install (desktop) | `updater.rs`, `app/update.rs` |
 | Replacing an install from before Velopack | `updater/migrate.rs` |
-| Clipboard, file manager, external links, window events, Discord | `app/desktop.rs` |
+| Discord presence (desktop) | `discord.rs`, `app/presence.rs` |
+| Files brought into a page (browser) | `app/files.rs` |
+| Sessions and their threads or the page's pump | `session.rs`, `web/pump.rs` |
+| The on-screen pad on a phone or a tablet | `web/pad.rs` |
 
-`tango_library::config::Config` holds only what both hosts read: the data
+`tango_library::config::Config` holds only what the library reads: the data
 and cache paths, the matchmaking and patch endpoints, and the selection
 memory (last game and family, save per family, patch per save, match type per
 family, favorite patches). `tango/src/config.rs` owns every other setting,
@@ -115,51 +114,42 @@ including nickname, language, and frame delay (clamped on load), and
 `flatten`s the library struct into it. `config.json` stays one flat object with the
 keys the single-struct config wrote; tests there pin its key set and round trip.
 
-The loadout strip (`tabs/play/loadout_strip.rs`) and `tabs/play/save_manage.rs`
-hold only pickers, form state, and views. What a pick does, and every
-save-file rule, is library code (see [Loadout preparation](#loadout-preparation)).
-
-The app coordinates these features because they share the selected save,
-library, configuration, and one active session. Download and replay controllers
-own their workflow state. Feature handlers coordinate their results with
-screens and the active session, using the existing iced message flow.
+What a pick does, and every save-file rule, is library code (see
+[Loadout preparation](#loadout-preparation)); the app holds only what is
+chosen and shown.
 
 ## Session ownership
 
-1. A launcher resolves ROMs, saves, and patches, constructs a portable
-   session, and starts its desktop workers.
-2. It returns a `Launch` containing the runtime and its presentation data.
-   While an asynchronous PvP launch is pending, the lobby stays visible.
-3. `State::install` closes the old runtime, resets transient UI state,
-   connects audio, and gives the new frame subscription a fresh identity.
-4. `RunningSession` owns the session, audio, save backup, and worker handles.
-   On drop it requests close, flushes the save, releases audio, drops the
-   session to cancel drivers, and joins the workers.
+1. `session.rs` resolves ROMs, saves, and patches, constructs a portable
+   session, and starts it: on a desktop on threads of its own, paced by
+   deadlines; in a browser on the page's pump (`web/pump.rs`), advanced by
+   animation frames, a worker's heartbeat and the audio worklet's reports.
+2. A fight is made off the window's thread as the lobby hands it over
+   (`make_fight`) and begun only if the lobby still wants it; the lobby
+   stays visible meanwhile.
+3. `App::begin` (`app/running.rs`) ends the old game, binds the sound,
+   and shows the game screen.
+4. `Running` owns the session, the sound's binding, the save backup, and
+   the threads. On drop it requests close, flushes the save, releases the
+   sound, drops the session to cancel drivers, and joins the threads (in a
+   browser it stops the pump and winds the driver down).
 
-`session::State::update` applies a session message and returns an optional
-`session::update::Effect`, like a tab. `session/update/{pvp,replay,training}`
-hold the controls: what each message does to the live session and the
-presentation state it acts on (the PvP setup drawers and telemetry history,
-the replay scrub bar). `session/results.rs` cooks a finished match into the
-results card, `stylus.rs` folds pointer events into a DS touch, and the
-launch loads the game's backdrop art (`backdrop.rs`) so drawing never reads
-a file. `session/view` only renders: `frame.rs` presents the frames,
-`hud.rs` the floating chrome every kind shares, `priming.rs` the priming
-notice, and one module per session kind composes them. The App performs the
-effects: it persists preferences the session changed (frame delay, pane
-widths, opponent view, replay input display, custom-screen speedup), starts
-or cancels clip exports, watches replays, and skips to the next queued one.
-Closing a session resets its presentation to the defaults in one step; only
-the install counter, the frame revisions, and the results card survive.
+`app/running.rs` holds the controls: what a key, a pad or the pause menu
+does to the live session, the PvP setup drawers, and placing the pictures.
+`app/scrub.rs` is the replay bar by the pointer, `app/link.rs` the link
+panel, and `session.rs`'s `Presentation` lays a frame out (two screens as
+the settings arrange them, through the chosen filter). The app persists
+what the session changed (frame delay, drawer widths, opponent view,
+custom-screen speedup) as it changes.
 
 `tango-match::screens::Arrangement` is the one geometry for presenting a
-multi-screen composition: the desktop maps its DS stacking and primary
-screen settings onto it, the browser always stacks vertically, and both
-re-pack frames and place the stylus area through it. The video exporter
+multi-screen composition: the app maps its DS stacking and primary
+screen settings onto it, re-packs frames and places the stylus area
+through it. The video exporter
 stacks each seat through the same `Arrangement::STACKED`, in place.
 
 A playback session that should double as its replay's analysis is built with
-`want_stats`; the desktop's prefetch thread reports the fold through its own
+`want_stats`; the prefetch worker reports the fold through its own
 `PrefetchStatsFeed` channel. Single-player, training, and replay share the
 session crate's `local::Pacing` speed dial (replay layers its transport
 preset and custom-screen speedup on top), and training and replay share its
@@ -177,16 +167,13 @@ state destruction. A pending launch never binds the output device.
 Post-match results survive session close so watching their replay can return
 to the results screen.
 
-The browser's `host.rs` composes explicit library, engine, and link handles
-and supplies them to Dioxus through context. Each operation receives its
-handle; the core state has no thread-local singleton. The library handle
-holds the same `tango-library::Catalog` and library config as the desktop,
-without the desktop's preferences, and the shell records every selection
-change in that config. The engine owns its
-audio sink and scheduling callbacks. Weak callback captures and listener,
-worker, and audio guards release resources when the host goes away. Pending
-match builds carry the lobby's handoff ticket, so a disconnect cannot
-install an abandoned match. The browser uses the same portable session drivers.
+In a browser, `web/storage.rs` keeps the files in IndexedDB with a copy in
+memory (so `Storage` stays synchronous), `web/audio.rs` is the audio
+worklet, and `web/pump.rs` holds the one running driver. The settings,
+saves and replays go through the same `Storage` as on a desktop; a fight's
+replay is kept in memory and written whole as the match lets it go.
+Pending match builds carry the lobby's handoff ticket, so a disconnect
+cannot install an abandoned match, on either host.
 
 ## Netplay
 
@@ -197,8 +184,8 @@ library catalogs and emulator backends. Hosts resolve compatibility facts
 `tango-net-protocol::compat::Facts`, sits below both crates, so the library
 returns it and the lobby consumes it unchanged.
 
-After every lobby report and every local change, both hosts call
-`State::reconcile`, passing their Settings builder and fact resolver. It
+After every lobby report and every local change, the app calls
+`State::reconcile`, passing its Settings builder and fact resolver. It
 resends Settings with deduplication, withdraws readiness when the verdict is
 not Compatible, and returns any patch the host should fetch.
 `State::apply_default_match_type` and `State::pick_match_type` hold the
@@ -237,7 +224,7 @@ Disable the session crate's default `netplay` feature for offline drivers.
 - `pvp/mod.rs` exposes controls, status, and shared state.
 
 `tango-session::Priming` (from `dyn Session::priming`) reports where a
-session stands on its priming walk, for both hosts' notices.
+session stands on its priming walk, for the app's notice.
 `pvp::clamp_frame_delay` and `pvp::initial_frame_delay` are the frame-delay rules.
 
 The host must call `Drive::finish` when a driver ends, so recordings receive
@@ -253,7 +240,7 @@ Simulation details and invariants are in
 ## Loadout preparation
 
 `tango-library::Catalog` bundles the ROM, save, patch, and replay scanners.
-Both hosts rescan through it (`Catalog::list`, then `rescan`, `rescan_library`,
+The app rescans through it (`Catalog::list`, then `rescan`, `rescan_library`,
 or `rescan_replays`), and build preparation inputs with `Catalog::resolver`,
 `Catalog::open_replay`, and `Catalog::compatibility_facts` rather than
 assembling them by hand.
@@ -268,9 +255,9 @@ both drive it; the browser additionally calls `reconcile` after rescans.
 `tango-library::save` owns save-file operations over `Storage`: template
 lookup (patch templates override bundled ones), creation, duplication,
 renaming, deletion, name sanitizing and disambiguation, and game detection.
-Hosts only format labels.
+The app only formats labels.
 
-Both hosts use `tango-library::loadout::Resolver` for single-player, training,
+The app uses `tango-library::loadout::Resolver` for single-player, training,
 and live matches, and for save-editor previews. It resolves the exact game and patch, parses either the
 saved file or an explicitly supplied snapshot, derives patched assets, and
 returns structured validation findings without creating an editor or emulator.

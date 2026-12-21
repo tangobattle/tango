@@ -1,381 +1,2021 @@
-//! Desktop application state, initialization, and subscriptions.
-//!
-//! [`message`] defines the event vocabulary and navigation destinations.
-//! [`dispatch`] routes events and coordinates screen transitions;
-//! feature modules own their actions and effects; [`view`] renders the shell.
-//! The host wires these methods into `iced::application` in `main.rs`.
+//! The app: what is on the screen, and what a key, a click or a finished
+//! piece of work does to it.
 
-use crate::library::{autoupdate, Catalog};
-use crate::platform::audio;
-use crate::ui::anim;
-use crate::{config, discord, i18n, netplay, selection, session, tabs, updater, INIT_LINK_CODE};
-use i18n::t;
-use tabs::patches::PatchesState;
-use tabs::replays::ReplaysState;
-
-mod desktop;
-mod dispatch;
-mod downloads;
-mod library;
-mod lobby;
-mod message;
+mod analysis;
+mod edit;
+mod fight;
+#[cfg(target_arch = "wasm32")]
+mod files;
+mod link;
 mod patches;
-mod play;
-mod replay;
-mod replay_controller;
-mod sessions;
+#[cfg(not(target_arch = "wasm32"))]
+mod presence;
+mod replays;
+mod running;
+mod scrub;
 mod settings;
-mod view;
+#[cfg(not(target_arch = "wasm32"))]
+mod update;
+#[cfg(target_arch = "wasm32")]
+mod update {
+    //! A page is always its newest version: it has nothing to update.
 
-pub use message::{Message, RescanFollowup, Tab};
+    impl super::App {
+        pub(super) fn check_for_update(&mut self) {}
+
+        pub(super) fn update_asked(&self) -> bool {
+            false
+        }
+
+        pub(super) fn install_update(&mut self) {}
+
+        pub(super) fn skip_update(&mut self) {}
+
+        pub(super) fn version_text(&self) -> String {
+            let version = format!("v{}", env!("CARGO_PKG_VERSION"));
+            crate::t!(&self.config.language, "updater-current-version", version = version)
+        }
+    }
+}
+mod welcome;
+
+use crate::config::Config;
+use crate::i18n::{self, Script};
+use crate::input::{self, Action, Pads};
+use crate::library::{self, Library, STORAGE};
+use crate::nav::{Did, Direction, Key, Nav, Rect, Registry};
+use crate::session::Kind;
+use crate::{build_view, fonts, t};
+use slint::winit_030::winit;
+use slint::{ComponentHandle, Image};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::rc::{Rc, Weak};
+use std::time::Duration;
+use tango_library::patch::{Download, Downloads};
+use tango_library::rom::GameRef;
+use tango_library::{game, save};
+use tango_ui::{
+    AppWindow, Build, Copied, GameTile, Hint, LobbyView, PickRow, PlayState, PlayView, SaveRow, Screen, Shell, Sign,
+    Stat, Theme, Tr,
+};
+use web_time::Instant;
+
+/// How often the repository is asked for new patches.
+const PATCH_CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// What is open over the screen.
+enum Over {
+    Nothing,
+    Games,
+    Pick(Pick),
+    Ask(Ask),
+}
+
+/// A list being picked from, with what its rows stand for.
+#[derive(Clone)]
+enum Pick {
+    Patch(Vec<Option<String>>),
+    Version(Vec<semver::Version>),
+    SaveMenu,
+    Template(Vec<(GameRef, String)>),
+    /// In training, how the opponent's screen shows.
+    OpponentView,
+    // The settings' lists.
+    Language,
+    DataFolder,
+    DsStacking,
+    DsPrimary,
+    Relay,
+    Theme,
+    Accent,
+    WindowSize,
+    VideoFilter,
+    /// What to do with a console button's bindings, by its row.
+    Binding(usize),
+    /// On the Patches screen, the patch's versions.
+    PatchVersion(Vec<semver::Version>),
+    /// On the Replays screen, the games to show (or all) and when from.
+    ReplayGame(Vec<Option<String>>),
+    ReplayWhen,
+    /// A render's scale: 0 as it is, else 1 to 10.
+    RenderScale,
+    Navi(Vec<usize>),
+    /// One of the editor's own.
+    Edit(edit::EditPick),
+}
+
+/// A question.
+enum Ask {
+    New {
+        game: GameRef,
+        template: String,
+    },
+    Duplicate,
+    Rename,
+    Delete,
+    /// Not a question: what went wrong, said.
+    Told,
+    /// How a match came out; and its replay, to watch.
+    Results(Option<PathBuf>),
+    /// Whether to forget a save's edits.
+    Discard,
+    /// Whether to update the app; and, as that happens, how far it got.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    Update,
+    /// Whether to leave the match being fought.
+    Disconnect,
+}
+
+/// What can be done to a save, in the menu's order.
+const SAVE_MENU: usize = 4;
 
 pub struct App {
-    config: config::Config,
-    /// Background thread that owns the actual config-file writes; see
-    /// [`config::Writer`]. `persist_config` queues snapshots on it.
-    config_writer: config::Writer,
-    tab: Tab,
-    scanners: Catalog,
-    /// Used to bind each installed session's audio stream
-    /// without owning the audio backend. The CPAL Backend lives in
-    /// `_audio_backend` so the underlying stream keeps playing.
-    audio_binder: audio::LateBinder,
-    /// Owns the CPAL stream and its recovery supervisor. The backend
-    /// internally follows default-device/config changes, reconnects
-    /// after stream failures, and retries while no device is present.
-    _audio_backend: Option<audio::cpal::Backend>,
-
-    /// Owned game+save+assets for the current selection. Rebuilt only
-    /// when game or save changes; per-frame view() borrows it. This is
-    /// also what booting and readying up run on — a netplay-only game
-    /// loads through the shared empty editor like everyone else.
-    loaded: Option<selection::LoadedSave>,
-
-    /// The local loadout (family / game / save + patch overlay) —
-    /// App-level so the lobby settings-resend sees every change the
-    /// Play tab's selector makes.
-    loadout: tango_library::loadout::Selection,
-    play: tabs::play::State,
-    replays: ReplaysState,
-    replay_controller: replay_controller::Controller,
-    patches: PatchesState,
-    settings: tabs::settings::State,
-    welcome: tabs::welcome::State,
-    netplay: netplay::State,
-
-    /// Owns the active runtime and its presentation, including post-match results.
-    session: session::State,
-
-    /// The attached controllers, read by the [`InputCapture`] on screen.
-    ///
-    /// [`InputCapture`]: crate::platform::input_capture::InputCapture
-    gamepads: crate::platform::input_capture::Gamepads,
-
-    /// Discord rich-presence client (background tokio task auto-
-    /// reconnects). Activity is pushed once per second via the
-    /// `DiscordTick` subscription, plus on session start/end.
-    discord: discord::Client,
-    /// Wall-clock when the current session was first observed
-    /// active — used as the `start_time` for the
-    /// `make_single_player_activity` / `make_in_progress_activity`
-    /// timestamps. Reset to `None` when the session ends.
-    session_started_at: Option<std::time::SystemTime>,
-    /// Background loop that re-fetches the patch index every 15 min
-    /// (a conditional GET of metadata, not the packages) and refreshes
-    /// the patches scanner in place.
-    patch_autoupdater: autoupdate::Autoupdater,
-    downloads: downloads::Coordinator,
-    /// How the startup update is going. Until it's settled, the
-    /// app shows only that ([`ScreenKey::Updating`]).
-    update_status: updater::Status,
-    /// Number of in-flight `rescan_off_thread` tasks. Gates the
-    /// automatic rescan trigger (tab entry) so it doesn't stack
-    /// workers, and the welcome screen's rescan button. A counter
-    /// (not a bool) because rescans can overlap
-    /// (e.g. the patch autoupdater fires its own rescan separately
-    /// from an automatic one).
-    rescans_in_flight: u32,
-    /// False until the startup scan's first stage lands (roms, saves,
-    /// patches — everything the play tab is built from). Deliberately
-    /// not `rescans_in_flight > 0`: this one means "the library has
-    /// never been read", which is what tells an empty scanner apart
-    /// from an empty library. A later background rescan must not flip
-    /// a settled empty state back to "scanning…".
-    library_scanned: bool,
-    /// Same, for the startup scan's second stage — the replay index,
-    /// which only the replays tab waits on.
-    replays_scanned: bool,
-    /// Entrance glide played on freshly-swapped content whenever
-    /// the [`screen_key`] changes (tab switch, welcome → main,
-    /// session start/end). Restarted at 0 → 1 on each trigger;
-    /// `view` draws the new screen a few px off its rest position
-    /// and slides it in, so the swap reads as the new screen
-    /// arriving rather than a hard cut. (A fade was tried first,
-    /// but without subtree opacity it has to blank to the
-    /// background color for a frame — worse than the cut.)
-    ///
-    /// [`screen_key`]: App::screen_key
-    screen_enter: anim::Enter,
-    /// What the current `screen_enter` moves and which way — see
-    /// [`EnterScope`].
-    screen_enter_scope: EnterScope,
-    /// Two-phase swap between the Play tab's bottom bands (link-code
-    /// strip ↔ lobby) — mirrors [`App::lobby_on_screen`], synced after
-    /// every update. Runs two transition lengths with a linear ramp:
-    /// the view spends the first half sinking + dissolving the
-    /// outgoing band into the page surface and the second half
-    /// rising + condensing the incoming one out of it, so the swap
-    /// reads as the code strip turning into the lobby and back.
-    lobby_swap: anim::Transition,
-    /// The lobby's last live (phase, lobby) pair, frozen on the
-    /// frame the lobby leaves the screen. The exiting half of the
-    /// band swap renders from this so the verdict (e.g. the failure
-    /// banner being dismissed) holds steady through the dissolve
-    /// instead of flashing to the idle handshake line.
-    lobby_exit_snapshot: Option<(netplay::Phase, netplay::LobbyState, netplay::ReadyView)>,
-    /// Set while an application quit waits for PvP's bounded `Goodbye` send.
-    /// Repeated close requests during that short window are ignored.
-    exit_pending: bool,
-}
-
-/// See [`App::screen_enter_scope`].
-#[derive(Clone, Copy, PartialEq)]
-enum EnterScope {
-    /// Top-level tab switch: the whole tab body slides in
-    /// horizontally while the top bar stays planted. `dx` is the
-    /// starting offset — positive enters from the right (moving
-    /// forward in nav order), negative from the left (moving
-    /// back).
-    Body { dx: f32 },
-    /// Welcome/session swaps: the whole window glides into place
-    /// vertically. `dy` is the starting offset — positive rises in
-    /// from below (the default), negative descends from above
-    /// (closing a session, so the return to the menu reads as
-    /// stepping back down rather than climbing further).
-    Root { dy: f32 },
-}
-
-/// How far a pane starts off-position when sliding in.
-const PANE_SLIDE: f32 = 28.0;
-
-/// How far the whole window starts off-position on a Root enter.
-const ROOT_SLIDE: f32 = 10.0;
-
-/// Identity of what `view` is fundamentally showing. Computed
-/// before and after every `update` dispatch; a change means the
-/// screen got swapped wholesale and triggers [`App::screen_enter`].
-/// (Settings sections and save-view sub-tabs animate themselves —
-/// their entrances live in their own state.)
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ScreenKey {
-    /// The startup update check, and the update it found.
-    Updating,
-    Welcome,
-    Session,
-    /// The post-match results card (no session active, but
-    /// `session.results` is set).
-    Results,
-    Tabs(Tab),
+    me: Weak<RefCell<App>>,
+    ui: AppWindow,
+    nav: Nav,
+    pads: Pads,
+    modifiers: winit::keyboard::ModifiersState,
+    /// An input method is putting a word together: the keys are its.
+    composing: bool,
+    in_front: bool,
+    config: Config,
+    faces: fonts::Faces,
+    library: Library,
+    screen: Screen,
+    over: Over,
+    /// The first scan is in.
+    scanned: bool,
+    scanning: bool,
+    /// Asked for while one ran: files came in that it may have missed.
+    scan_again: bool,
+    /// A save that came in, to choose once the scan has it.
+    #[cfg(target_arch = "wasm32")]
+    choose_when_scanned: Option<(GameRef, PathBuf)>,
+    families: Vec<library::FamilyEntry>,
+    /// Each family's logos, by the version they are of, in its order.
+    logos: HashMap<&'static str, Vec<(u8, Image)>>,
+    saves: Vec<library::SaveEntry>,
+    /// The build's tab, by what it is: it stays as another save is chosen.
+    tab: Option<build_view::Tab>,
+    grouped: bool,
+    downloads: Downloads,
+    fight: fight::Fight,
+    editing: Option<edit::Editing>,
+    patches: patches::Patches,
+    replays: replays::Replays,
+    clipboard: crate::host::Clipboard,
+    copied: slint::Timer,
+    /// The name being typed in a question.
+    name: String,
+    /// Where the games' sound goes, and what plays it.
+    audio: crate::audio::LateBinder,
+    #[cfg(not(target_arch = "wasm32"))]
+    _audio_out: Option<crate::audio::cpal::Backend>,
+    playing: Option<running::Playing>,
+    games_begun: u64,
+    /// The console button a key or a pad's button is being asked for.
+    capturing: Option<crate::bindings::Button>,
+    /// Streamer mode: the build shown because it was asked for.
+    reviewed: Option<String>,
+    /// Whether there is a newer version of the app, and what of it.
+    #[cfg(not(target_arch = "wasm32"))]
+    update: crate::updater::Status,
+    /// Where the focus was when it was last settled.
+    settled: Option<Key>,
+    /// Discord, what it shows of the player, and when what they play began.
+    #[cfg(not(target_arch = "wasm32"))]
+    discord: crate::discord::Client,
+    #[cfg(not(target_arch = "wasm32"))]
+    presence: slint::Timer,
+    #[cfg(not(target_arch = "wasm32"))]
+    began_at: Option<std::time::SystemTime>,
+    /// What asks the repository for new patches, now and then.
+    patch_clock: slint::Timer,
+    /// The nickname being typed on the first run.
+    welcome_name: String,
+    /// Whether a match's link panel is open.
+    link_open: bool,
+    /// What is held on the settings, for the bindings to show.
+    settings_held: crate::bindings::Held,
 }
 
 impl App {
-    pub fn new() -> (Self, iced::Task<Message>) {
-        let config = config::Config::load_or_create();
+    pub fn new(ui: AppWindow, config: Config) -> Rc<RefCell<App>> {
+        let audio = crate::audio::LateBinder::new();
+        audio.set_volume(config.host.volume);
+        #[cfg(not(target_arch = "wasm32"))]
+        let audio_out = crate::audio::cpal::Backend::new(audio.clone())
+            .inspect_err(|e| log::error!("no sound: {e:#}"))
+            .ok();
+        // (In a page, the game's pump feeds the sound from the binder.)
+        #[cfg(target_arch = "wasm32")]
+        crate::web::pump::sound_from(audio.clone());
+        let app = Rc::new_cyclic(|me: &Weak<RefCell<App>>| {
+            // (A control came, went or moved: the focus is settled once,
+            // when the UI is done with what it is doing.)
+            let due = Rc::new(Cell::new(false));
+            let wake = {
+                let me = me.clone();
+                move || {
+                    if due.replace(true) {
+                        return;
+                    }
+                    let (me, due) = (me.clone(), due.clone());
+                    slint::Timer::single_shot(Duration::ZERO, move || {
+                        due.set(false);
+                        with(&me, |app| app.settle());
+                    });
+                }
+            };
+            RefCell::new(App {
+                me: me.clone(),
+                ui,
+                nav: Nav::new(wake),
+                pads: Pads::new(),
+                modifiers: Default::default(),
+                composing: false,
+                in_front: true,
+                config,
+                faces: fonts::Faces::register(),
+                library: Library::new(),
+                screen: Screen::Play,
+                over: Over::Nothing,
+                scanned: false,
+                scanning: false,
+                scan_again: false,
+                #[cfg(target_arch = "wasm32")]
+                choose_when_scanned: None,
+                families: vec![],
+                logos: HashMap::new(),
+                saves: vec![],
+                tab: None,
+                grouped: false,
+                downloads: Downloads::new(),
+                fight: fight::Fight::default(),
+                editing: None,
+                patches: Default::default(),
+                replays: Default::default(),
+                clipboard: Default::default(),
+                copied: slint::Timer::default(),
+                name: String::new(),
+                audio,
+                #[cfg(not(target_arch = "wasm32"))]
+                _audio_out: audio_out,
+                playing: None,
+                games_begun: 0,
+                capturing: None,
+                reviewed: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                update: crate::updater::Status::Unknown,
+                settled: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                discord: crate::discord::Client::new(),
+                #[cfg(not(target_arch = "wasm32"))]
+                presence: slint::Timer::default(),
+                patch_clock: slint::Timer::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                began_at: None,
+                welcome_name: String::new(),
+                link_open: false,
+                settings_held: Default::default(),
+            })
+        });
+        wire(&app);
+        #[cfg(target_arch = "wasm32")]
+        {
+            let (held, menu) = (Rc::downgrade(&app), Rc::downgrade(&app));
+            crate::web::pad::install(
+                move || with(&held, |app| app.push_input()),
+                move || with(&menu, |app| app.open_menu()),
+            );
+        }
+        {
+            let mut app = app.borrow_mut();
+            app.speak();
+            app.nav.enter("play", "saves");
+            if app.config.host.nickname.is_none() {
+                app.welcome();
+            }
+            app.show();
+            app.rescan();
+            app.fetch_index();
+            // (And every quarter hour, while the setting says to.)
+            let me = app.me.clone();
+            app.patch_clock
+                .start(slint::TimerMode::Repeated, PATCH_CHECK_EVERY, move || {
+                    with(&me, |app| app.fetch_index())
+                });
+            app.decode_logos();
+            app.check_for_update();
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                crate::updater::migrate::remove_old_downloads(&app.config.library.data_path);
+                let me = app.me.clone();
+                app.presence
+                    .start(slint::TimerMode::Repeated, Duration::from_secs(1), move || {
+                        with(&me, |app| app.presence())
+                    });
+            }
+        }
+        app
+    }
 
-        let scanners = Catalog::new();
-        // The scan itself runs off-thread from the task below: reading
-        // and parsing the library is unbounded work (a big replay or ROM
-        // collection, a slow disk), and running it here would hold the
-        // window closed for its whole duration — iced doesn't open one
-        // until this returns. The selection restore that needs the
-        // results moves with it, into `RescanFollowup::Boot`.
-        // Only the family half is restorable before the scan (the
-        // catalog is still empty); `RescanFollowup::Boot` restores the
-        // rest once it lands.
-        let mut restored = tango_library::loadout::Selection::default();
-        restored.restore(&config, &scanners);
-        let welcome = tabs::welcome::State::from_nickname(config.nickname.as_deref());
+    /// Set the UI in the language chosen: its strings, and the faces they
+    /// are written in.
+    fn speak(&mut self) {
+        let script = i18n::script(&self.config.language);
+        self.faces.prefer(script);
+        let theme = self.ui.global::<Theme>();
+        theme.set_body(fonts::family(script).into());
+        theme.set_display(fonts::display(script).into());
+        theme.set_tracked(matches!(script, Script::Latin | Script::Cyrillic));
+        let lang = self.config.language.clone();
+        let tr = self.ui.global::<Tr>();
+        tr.on_lookup(move |key, _| i18n::t(&lang, &key, &[]).into());
+        tr.set_rev(tr.get_rev() + 1);
+    }
 
-        // Spin up the CPAL audio backend once at startup with the
-        // LateBinder as the source. Sessions later bind their
-        // MGBAStream into the binder and the CPAL stream keeps going
-        // across selections.
-        let audio_binder = audio::LateBinder::new();
-        audio_binder.set_volume(config.volume);
-        let audio_backend = match audio::cpal::Backend::new(audio_binder.clone()) {
-            Ok(b) => Some(b),
-            Err(e) => {
-                log::warn!("audio: cpal supervisor failed to start, running silent: {e:?}");
-                None
+    /// Run `work` off the window's thread, then `then` with what it came
+    /// to.
+    fn after<T: tango_platform::WasmNotSend + 'static>(
+        &self,
+        work: impl std::future::Future<Output = T> + tango_platform::WasmNotSend + 'static,
+        then: impl FnOnce(&mut App, T) + 'static,
+    ) {
+        // (A page has no other threads: the work goes on in the page's
+        // own loop.)
+        #[cfg(target_arch = "wasm32")]
+        self.after_here(work, then);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let (me, work) = (self.me.clone(), tokio::spawn(work));
+            let wait = async move {
+                match work.await {
+                    Ok(done) => with(&me, |app| then(app, done)),
+                    Err(e) => log::error!("a piece of work failed: {e}"),
+                }
+            };
+            if let Err(e) = slint::spawn_local(wait) {
+                log::error!("nothing waits for a piece of work: {e}");
+            }
+        }
+    }
+
+    /// A wait on the window's own thread (a file dialog, which some
+    /// systems want there), and what to do once it's over.
+    fn after_here<T: 'static>(
+        &self,
+        work: impl std::future::Future<Output = T> + 'static,
+        then: impl FnOnce(&mut App, T) + 'static,
+    ) {
+        let me = self.me.clone();
+        let wait = async move {
+            let done = work.await;
+            with(&me, |app| then(app, done));
+        };
+        if let Err(e) = slint::spawn_local(wait) {
+            log::error!("nothing waits for a dialog: {e}");
+        }
+    }
+
+    // ---- The library ----
+
+    fn rescan(&mut self) {
+        if std::mem::replace(&mut self.scanning, true) {
+            self.scan_again = true;
+            return;
+        }
+        let work = library::scan(self.library.catalog.clone(), self.config.library.clone());
+        self.after(work, |app, ()| {
+            app.scanning = false;
+            if std::mem::take(&mut app.scan_again) {
+                app.rescan();
+                return;
+            }
+            let first = !std::mem::replace(&mut app.scanned, true);
+            if first {
+                app.library.scanned_first(&app.config, &app.config.language);
+            } else {
+                app.library.load(&app.config);
+            }
+            #[cfg(target_arch = "wasm32")]
+            if let Some((game, path)) = app.choose_when_scanned.take() {
+                app.library
+                    .selection
+                    .pick_save(game, path, &app.library.catalog, &app.config.library);
+                app.chosen();
+            }
+            app.fetch_missing_patch();
+            app.show();
+            app.resume_watch();
+            if first && app.screen == Screen::Play && matches!(app.over, Over::Nothing) {
+                app.focus_save();
+            }
+        });
+    }
+
+    /// Ask the repository what patches there are (not while a match is
+    /// fought: a new list rescans the library).
+    fn fetch_index(&mut self) {
+        if !self.config.patch_updates || self.playing.is_some() {
+            return;
+        }
+        let (url, folder) = (self.config.library.patch_repo_url(), self.config.library.patches_path());
+        let work = async move {
+            let http = crate::host::http();
+            tango_library::patch::fetch_index(&http, &STORAGE, &url, &folder).await
+        };
+        self.after(work, |app, news| match news {
+            Ok(true) => app.rescan(),
+            Ok(false) => {}
+            Err(e) => log::warn!("the list of patches wasn't fetched: {e}"),
+        });
+    }
+
+    /// The games' logos, read off the window's thread and no larger than
+    /// they are shown.
+    fn decode_logos(&mut self) {
+        let work = crate::host::blocking(|| {
+            let mut out: Vec<(&'static str, u8, image::RgbaImage)> = vec![];
+            for game in game::GAMES.iter() {
+                let (family, variant) = game.family_and_variant();
+                let seen = out.iter().any(|(f, v, _)| (*f, *v) == (family, variant));
+                let Some(logo) = game.logo_image.filter(|_| !seen) else {
+                    continue;
+                };
+                out.push((family, variant, logo.thumbnail(320, 320).to_rgba8()));
+            }
+            out
+        });
+        self.after(work, |app, logos| {
+            app.logos.clear();
+            for (family, variant, logo) in logos.unwrap_or_default() {
+                let of = app.logos.entry(family).or_default();
+                of.push((variant, build_view::picture(&logo)));
+                of.sort_by_key(|(v, _)| *v);
+            }
+            app.show_games();
+            app.show();
+        });
+    }
+
+    /// A family's logos, at most the first two.
+    fn logo_pair(&self, family: &str) -> (Image, Image) {
+        let logos = self.logos.get(family).map(Vec::as_slice).unwrap_or_default();
+        let logo = |at: usize| logos.get(at).map(|(_, l)| l.clone()).unwrap_or_default();
+        (logo(0), logo(1))
+    }
+
+    /// Fetch the patch chosen, if it isn't here: choosing one is how it is
+    /// got.
+    /// The chosen patch's download: called off while it runs, tried again
+    /// once it failed.
+    fn patch_fetch(&mut self) {
+        let Some(key) = self
+            .library
+            .selection
+            .patch()
+            .map(|(name, v)| (name.to_owned(), v.clone()))
+        else {
+            return;
+        };
+        match self.downloads.get(&key) {
+            Some(download) if download.is_running() => {
+                if let Some(stop) = self.patches.stops.get(&key) {
+                    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+            Some(Download::Failed) => self.fetch_patch(key),
+            _ => {}
+        }
+    }
+
+    fn fetch_missing_patch(&mut self) {
+        if let Some((key, _)) = self.library.missing_patch() {
+            self.fetch_patch(key);
+        }
+    }
+
+    /// The selection changed: it is remembered, read and shown.
+    fn chosen(&mut self) {
+        self.library.selection.persist(&mut self.config.library);
+        self.config.save(&STORAGE);
+        self.fetch_missing_patch();
+        self.library.load(&self.config);
+        self.show();
+    }
+
+    // ---- What is shown ----
+
+    fn show(&mut self) {
+        self.ui.global::<Shell>().set_screen(self.screen);
+        self.show_settings();
+        self.show_patches();
+        self.show_replays();
+        self.show_saves();
+        self.show_games();
+        self.show_patch();
+        self.show_save();
+        self.show_lobby();
+        self.show_edit();
+        self.show_welcome();
+        self.show_hints();
+    }
+
+    fn show_saves(&mut self) {
+        let lang = &self.config.language;
+        let view = self.ui.global::<PlayView>();
+        self.saves = self.library.saves(&self.config);
+        self.families = self.library.families(lang);
+        let family = self.library.selection.family();
+        let rows = self.saves.iter().map(|entry| SaveRow {
+            name: library::save_name(&self.config, &entry.path).into(),
+            version: self.version_name(entry.game).into(),
+            owned: entry.owned,
+            runs: self.library.selection.patch_supports(&self.library.catalog, entry.game),
+        });
+        view.set_saves(build_view::list(rows.collect()));
+        let at = self
+            .saves
+            .iter()
+            .position(|s| Some(s.path.as_path()) == self.library.selection.save());
+        view.set_save(at.map_or(-1, |at| at as i32));
+        let (short, full) = match family {
+            Some(family) => names(lang, family),
+            None => (t!(lang, "play-no-game"), String::new()),
+        };
+        view.set_game(short.into());
+        view.set_game_full(full.into());
+        let (logo, second_logo) = family.map(|f| self.logo_pair(f)).unwrap_or_default();
+        view.set_game_logo(logo);
+        view.set_game_second_logo(second_logo);
+        let no_roms = self.scanned && self.library.catalog.roms.read().is_empty();
+        view.set_state(if !self.scanned {
+            PlayState::Scanning
+        } else if no_roms {
+            PlayState::NoRoms
+        } else if self.library.model.is_none() {
+            PlayState::NoSaves
+        } else {
+            PlayState::Ready
+        });
+        view.set_folder(self.missing_folder().display().to_string().into());
+        view.set_can_create(!self.library.templates().is_empty());
+    }
+
+    /// Which of its family's games one is. Nothing, for the only one.
+    fn version_name(&self, game: GameRef) -> String {
+        if game::games_in_family(game.family_and_variant().0).count() > 1 {
+            game::variant_short_name(&self.config.language, game)
+        } else {
+            String::new()
+        }
+    }
+
+    /// Where what is missing is looked for.
+    fn missing_folder(&self) -> PathBuf {
+        if self.library.catalog.roms.read().is_empty() {
+            self.config.library.roms_path()
+        } else {
+            self.config.library.saves_path()
+        }
+    }
+
+    fn show_games(&self) {
+        let lang = &self.config.language;
+        let chosen = self.library.selection.family();
+        let tiles = self.families.iter().map(|entry| {
+            let (logo, second_logo) = self.logo_pair(entry.family);
+            GameTile {
+                name: names(lang, entry.family).0.into(),
+                note: saves_note(lang, entry).into(),
+                logo,
+                second_logo,
+                owned: entry.owned,
+                on: Some(entry.family) == chosen,
+            }
+        });
+        let view = self.ui.global::<PlayView>();
+        view.set_games(build_view::list(tiles.collect()));
+        view.set_choosing(matches!(self.over, Over::Games));
+    }
+
+    /// Whether the save chosen can be played: its game is here, and its
+    /// patch, if it has one.
+    fn can_play(&self) -> bool {
+        let Some(model) = &self.library.model else { return false };
+        if !self.library.catalog.roms.read().contains_key(&model.game) {
+            return false;
+        }
+        match self.library.selection.patch() {
+            None => true,
+            Some((name, version)) => self.library.catalog.patches.read().is_installed(name, version),
+        }
+    }
+
+    fn show_patch(&self) {
+        let lang = &self.config.language;
+        let view = self.ui.global::<PlayView>();
+        let selection = &self.library.selection;
+        let none = || t!(lang, "play-no-patch");
+        view.set_patch(selection.patch_name().map_or_else(none, str::to_string).into());
+        view.set_can_patch(!self.library.patches(&self.config).is_empty());
+        let version = selection.patch_version();
+        let none = || t!(lang, "play-version-placeholder");
+        view.set_patch_version(version.map_or_else(none, |v| v.to_string()).into());
+        view.set_can_pick_version(!self.library.versions().is_empty());
+        view.set_can_play(self.can_play());
+        view.set_can_edit(self.can_edit());
+        let key = selection.patch().map(|(name, v)| (name.to_owned(), v.clone()));
+        let (note, fetch) = match key.and_then(|key| self.downloads.get(&key)) {
+            Some(Download::Failed) => (t!(lang, "play-patch-download-failed"), 2),
+            Some(running) if running.is_running() => match running.percent() {
+                Some(percent) => (t!(lang, "play-patch-downloading-progress", percent = percent as i64), 1),
+                None => (t!(lang, "play-patch-downloading"), 1),
+            },
+            _ => (String::new(), 0),
+        };
+        view.set_patch_note(note.into());
+        view.set_patch_fetch(fetch);
+    }
+
+    /// The save chosen: who it is and what is in it.
+    fn show_save(&mut self) {
+        let lang = &self.config.language;
+        let Some(model) = &self.library.model else {
+            let build = self.ui.global::<Build>();
+            build.set_data(build_view::nothing(lang));
+            return;
+        };
+        let view = self.ui.global::<PlayView>();
+        view.set_name(library::save_name(&self.config, &model.save_path).into());
+        // (The family is named beside it.)
+        view.set_version(self.version_name(model.game).into());
+        let who = build_view::identity(lang, model);
+        view.set_navi(who.name.into());
+        view.set_emblem(who.emblem);
+        let stats = who.stats.into_iter().map(|(label, value)| Stat {
+            label: label.into(),
+            value: value.into(),
+        });
+        view.set_stats(build_view::list(stats.collect()));
+        self.show_build();
+    }
+
+    /// The save whose build shows: on the Replays screen, the player's
+    /// chosen there; else the save chosen on Play.
+    fn viewed(&self) -> Option<&tango_gamesupport_common_dataview::model::SaveModel> {
+        match self.screen {
+            Screen::Replays => self.replay_model(),
+            Screen::Game => self.fight.setups.get(self.setup_open()?)?.as_ref(),
+            _ => self.library.model.as_ref(),
+        }
+    }
+
+    fn show_build(&self) {
+        // (A match's builds are in its drawers.)
+        if self.screen == Screen::Game {
+            self.show_setup();
+            return;
+        }
+        let lang = &self.config.language;
+        let build = self.ui.global::<tango_ui::Build>();
+        let mut data = match self.viewed() {
+            Some(model) => {
+                let mut data = build_view::data(lang, model, self.tab_at(), self.grouped);
+                // (Streamer mode: hidden until asked for, each build anew.)
+                data.covered = self.config.host.streamer_mode && self.reviewed != self.build_key();
+                // (The logo of the save's own version.)
+                let (family, variant) = model.game.family_and_variant();
+                let logos = self.logos.get(family).map(Vec::as_slice).unwrap_or_default();
+                let cover = logos.iter().find(|(v, _)| *v == variant).or(logos.first());
+                data.cover = cover.map(|(_, l)| l.clone()).unwrap_or_default();
+                data
+            }
+            None => build_view::nothing(lang),
+        };
+        data.copied = build.get_data().copied;
+        build.set_data(data);
+    }
+
+    /// What build shows, as streamer mode tells one from another: the
+    /// save, or the replay and whose side of it.
+    fn build_key(&self) -> Option<String> {
+        match self.screen {
+            Screen::Replays => {
+                let path = self.replays_chosen()?;
+                Some(format!("replay {} {}", path.display(), self.replays_side()))
+            }
+            _ => Some(format!("save {}", self.library.model.as_ref()?.save_path.display())),
+        }
+    }
+
+    /// The build's tab shown, as a place among those this save has.
+    fn tab_at(&self) -> usize {
+        let Some(model) = self.viewed() else { return 0 };
+        let tabs = build_view::tabs(model);
+        tabs.iter().position(|t| Some(*t) == self.tab).unwrap_or(0)
+    }
+
+    fn show_tab(&mut self, at: usize) {
+        let Some(model) = self.viewed() else { return };
+        let tab = build_view::tabs(model).get(at).copied();
+        self.tab = tab;
+        self.show_build();
+        self.show_hints();
+    }
+
+    fn show_hints(&self) {
+        let lang = &self.config.language;
+        let pad = self.nav.pad();
+        let hint = |keys: &[&str], text: String| Hint {
+            keys: build_view::list(keys.iter().map(|k| (*k).into()).collect()),
+            text: text.into(),
+        };
+        let arrows: &[&str] = if pad { &["✚"] } else { &["↑", "↓", "←", "→"] };
+        let enter: &[&str] = if pad { &["A"] } else { &["Enter"] };
+        let escape: &[&str] = if pad { &["B"] } else { &["Esc"] };
+        let mut hints = vec![
+            hint(arrows, t!(lang, "hint-move")),
+            hint(enter, t!(lang, "hint-choose")),
+        ];
+        if self.capturing.is_some() {
+            let escape: &[&str] = &["Esc"];
+            hints = vec![hint(escape, t!(lang, "hint-cancel"))];
+        }
+        match self.over {
+            _ if self.capturing.is_some() => {}
+            Over::Games | Over::Pick(_) => hints.push(hint(escape, t!(lang, "hint-close"))),
+            // (Nothing stops an update that is going in.)
+            Over::Ask(Ask::Update) if !self.update_asked() => hints.clear(),
+            Over::Ask(_) => hints.push(hint(escape, t!(lang, "hint-cancel"))),
+            Over::Nothing if self.replays.render.open => hints.push(hint(escape, t!(lang, "hint-close"))),
+            Over::Nothing if self.screen == Screen::Play => {
+                if self.in_lobby() {
+                    let sides: &[&str] = if pad { &["◀", "▶"] } else { &["←", "→"] };
+                    hints.push(hint(sides, t!(lang, "hint-setting")));
+                } else {
+                    let game: &[&str] = if pad { &["Y"] } else { &["G"] };
+                    hints.push(hint(game, t!(lang, "hint-game")));
+                }
+                if let Some(model) = &self.library.model {
+                    if build_view::tabs(model).len() > 1 {
+                        let keys: &[&str] = if pad { &["L", "R"] } else { &["Q", "W"] };
+                        hints.push(hint(keys, t!(lang, "hint-tab")));
+                    }
+                    let keys: &[&str] = match pad {
+                        true => &["X"],
+                        false if cfg!(target_os = "macos") => &["⌘", "C"],
+                        false => &["Ctrl", "C"],
+                    };
+                    hints.push(hint(keys, t!(lang, "hint-copy")));
+                }
+                if self.in_lobby() {
+                    hints.push(hint(escape, t!(lang, "play-cancel")));
+                }
+            }
+            Over::Nothing if self.setup_open().is_some() => {
+                if self.viewed().is_some_and(|m| build_view::tabs(m).len() > 1) {
+                    let keys: &[&str] = if pad { &["L", "R"] } else { &["Q", "W"] };
+                    hints.push(hint(keys, t!(lang, "hint-tab")));
+                }
+                hints.push(hint(escape, t!(lang, "hint-close")));
+            }
+            Over::Nothing if self.screen == Screen::Game => hints.push(hint(escape, t!(lang, "session-resume"))),
+            Over::Nothing if self.screen == Screen::Edit => {
+                hints = self
+                    .edit_hints(pad)
+                    .into_iter()
+                    .map(|(keys, text)| hint(&keys, text))
+                    .collect();
+            }
+            Over::Nothing if self.screen == Screen::Welcome => {}
+            Over::Nothing => hints.push(hint(escape, t!(lang, "hint-back"))),
+        }
+        let shell = self.ui.global::<Shell>();
+        shell.set_hints(build_view::list(hints));
+        let note = match (&self.over, self.screen, self.scanned) {
+            (Over::Nothing, Screen::Play, true) if !self.in_lobby() => {
+                t!(lang, "play-saves-count", count = self.saves.len() as i64)
+            }
+            _ => String::new(),
+        };
+        shell.set_note(note.into());
+    }
+
+    /// Put the focus where it belongs now, and what goes with it.
+    fn settle(&mut self) {
+        self.nav.settle(&self.ui);
+        // (Since the last time: a key can have moved it before this.)
+        let now = self.nav.focused().cloned();
+        let moved = now != self.settled;
+        self.settled = now;
+        if self.screen == Screen::Edit {
+            self.edit_focus_moved();
+            self.show_detail();
+            self.show_hints();
+        }
+        if !moved {
+            return;
+        }
+        if self.screen == Screen::Settings {
+            self.show_section();
+        }
+        if matches!(self.over, Over::Games) {
+            self.show_seen();
+        }
+    }
+
+    /// The game the chooser's focus is on, in full.
+    fn show_seen(&self) {
+        let focused = self.nav.focused().filter(|key| key.id == "games.tile");
+        let chosen = || {
+            let family = self.library.selection.family();
+            self.families.iter().find(|f| Some(f.family) == family)
+        };
+        let entry = match focused {
+            Some(key) => self.families.get(key.index as usize),
+            None => chosen(),
+        };
+        let lang = &self.config.language;
+        let view = self.ui.global::<PlayView>();
+        view.set_seen(entry.map(|e| names(lang, e.family).1).unwrap_or_default().into());
+        view.set_seen_note(entry.map(|e| saves_note(lang, e)).unwrap_or_default().into());
+    }
+
+    // ---- Keys and clicks ----
+
+    /// A key, before the UI sees it. True if it was the app's.
+    pub fn key(&mut self, event: &winit::event::KeyEvent) -> bool {
+        use winit::keyboard::{Key as Pressed, NamedKey};
+        if self.capture_key(event) || self.game_key(event) {
+            return true;
+        }
+        self.settings_key(event);
+        if event.state != winit::event::ElementState::Pressed || self.composing {
+            return false;
+        }
+        if self.nav.editing() {
+            // (The field has the letters, Left and Right among them.)
+            let Pressed::Named(named) = &event.logical_key else {
+                return false;
+            };
+            match named {
+                NamedKey::Escape => self.act(Action::Back),
+                NamedKey::Enter => self.confirm_edit(),
+                NamedKey::Tab | NamedKey::ArrowUp | NamedKey::ArrowDown => {
+                    let did = self.nav.end_edit(true);
+                    self.did(did);
+                    if let Some(action) = input::key(event, self.modifiers, false) {
+                        self.act(action);
+                    }
+                }
+                _ => return false,
+            }
+            return true;
+        }
+        let Some(action) = input::key(event, self.modifiers, self.nav.on_field()) else {
+            return false;
+        };
+        self.used_keys(false);
+        self.act(action);
+        true
+    }
+
+    pub fn modifiers(&mut self, held: winit::keyboard::ModifiersState) {
+        self.modifiers = held;
+    }
+
+    pub fn composing(&mut self, composing: bool) {
+        self.composing = composing;
+    }
+
+    pub fn front(&mut self, in_front: bool) {
+        self.in_front = in_front;
+        self.game_front();
+        // (Keys let go of in another app aren't seen let go.)
+        self.settings_held.clear();
+        if in_front && self.scanned && matches!(self.screen, Screen::Play | Screen::Welcome) {
+            // (What changed in the folders while another app was used.)
+            self.rescan();
+        }
+    }
+
+    /// The window's size changed (and the scale with it).
+    pub fn resized(&mut self) {
+        self.place_pictures();
+        self.remember_window_size();
+    }
+
+    /// The window's size, kept for the next start unless it fills the
+    /// screen (or is made to); and whether it is maximized.
+    fn remember_window_size(&mut self) {
+        use slint::winit_030::WinitWindowAccessor;
+        let seen = self.ui.window().with_winit_window(|window| {
+            if window.fullscreen().is_some() {
+                return None;
+            }
+            let size = window.inner_size().to_logical::<f32>(window.scale_factor());
+            Some((window.is_maximized(), (size.width.round(), size.height.round())))
+        });
+        let Some(Some((maximized, size))) = seen else { return };
+        let host = &mut self.config.host;
+        if host.last_window_maximized != maximized {
+            host.last_window_maximized = maximized;
+            self.config.changed("last_window_maximized");
+        }
+        if !maximized && self.config.host.last_window_size != Some(size) {
+            self.config.host.last_window_size = Some(size);
+            self.config.changed("last_window_size");
+        }
+    }
+
+    /// The window moved: while fullscreen, where (its screen's place), for
+    /// the next start.
+    pub fn moved(&mut self) {
+        use slint::winit_030::WinitWindowAccessor;
+        let place = self.ui.window().with_winit_window(|window| {
+            if window.fullscreen().is_none() {
+                return None;
+            }
+            let at = window.outer_position().ok()?.to_logical::<f32>(window.scale_factor());
+            Some((at.x, at.y))
+        });
+        let Some(Some(place)) = place else { return };
+        if self.config.host.last_window_position != Some(place) {
+            self.config.host.last_window_position = Some(place);
+            self.config.changed("last_window_position");
+        }
+    }
+
+    /// The window is up, with the size it was given: that's safe to give
+    /// it again.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn window_opened(&mut self) {
+        self.config.host.window_geometry_unverified = false;
+        self.config.changed("window_geometry_unverified");
+        self.config.save(&crate::library::STORAGE);
+    }
+
+    pub fn pointer(&mut self) {
+        self.nav.used_pointer();
+        self.ui.global::<tango_ui::Nav>().set_shown(false);
+        self.replay_pointer();
+    }
+
+    pub fn poll_pads(&mut self) {
+        let (events, actions) = self.pads.poll(Instant::now(), self.in_front);
+        if self.capture_pads(&events) || self.game_pads(&events) {
+            return;
+        }
+        self.settings_pads(&events);
+        for action in actions {
+            self.used_keys(true);
+            self.act(action);
+        }
+    }
+
+    fn used_keys(&mut self, pad: bool) {
+        let other = self.nav.pad() != pad;
+        self.nav.used_keys(pad);
+        self.edit_keys_used();
+        if other {
+            self.show_hints();
+        }
+    }
+
+    /// A click on an arrow of a control that steps a value: as left or
+    /// right on it.
+    fn step(&mut self, id: &str, by: i32) {
+        match id {
+            "menu.delay" => self.step_menu_delay(by),
+            "bar.speed" => self.step_speed(by),
+            _ if id.starts_with("lobby.") => {
+                self.step_lobby(id, by);
+            }
+            _ => {}
+        }
+    }
+
+    fn act(&mut self, action: Action) {
+        if self.screen == Screen::Edit && matches!(self.over, Over::Nothing) && self.edit_act(&action) {
+            self.settle();
+            return;
+        }
+        let free = matches!(self.over, Over::Nothing) && self.screen == Screen::Play;
+        // (The build's view shows on the Replays screen too.)
+        let built = matches!(self.over, Over::Nothing)
+            && (matches!(self.screen, Screen::Play | Screen::Replays) || self.setup_open().is_some());
+        let free_bar = self.on_bar() && matches!(self.over, Over::Nothing);
+        match action {
+            Action::Go(dir @ (Direction::Left | Direction::Right))
+                if self.nav.focused().is_some_and(|k| k.id == "settings.volume") =>
+            {
+                self.step_volume(if dir == Direction::Left { -1.0 } else { 1.0 })
+            }
+            Action::Go(dir @ (Direction::Left | Direction::Right))
+                if free && self.nav.focused().is_some_and(|k| k.id.starts_with("lobby.")) =>
+            {
+                let id = self.nav.focused().map(|k| k.id.clone()).unwrap_or_default();
+                if !self.step_lobby(&id, if dir == Direction::Left { -1 } else { 1 }) {
+                    self.nav.go(&self.ui, dir);
+                }
+            }
+            Action::Go(dir @ (Direction::Left | Direction::Right))
+                if self.nav.focused().is_some_and(|k| k.id == "menu.delay") =>
+            {
+                self.step_menu_delay(if dir == Direction::Left { -1 } else { 1 })
+            }
+            // (On a replay's bar, as over it.)
+            Action::Go(dir @ (Direction::Up | Direction::Down)) if free_bar => {
+                self.step_speed(if dir == Direction::Up { 1 } else { -1 })
+            }
+            Action::Go(dir) => self.nav.go(&self.ui, dir),
+            Action::Tab { back } => self.nav.tab(&self.ui, back),
+            Action::Rows { by, page } => self.nav.rows(&self.ui, by, page),
+            Action::Confirm => {
+                self.nav.pressed(&self.ui);
+                let did = self.nav.confirm(&self.ui);
+                self.did(did);
+            }
+            Action::Back => self.back(),
+            Action::Type(text) => self.nav.begin_edit(&self.ui, &text),
+            Action::ChooseGame if free => self.choose_game(),
+            Action::BuildTab(by) if self.screen == Screen::Game => {
+                if let Some(side) = self.setup_open() {
+                    self.step_setup_tab(side, by);
+                }
+            }
+            Action::BuildTab(by) if built => self.step_tab(by),
+            Action::Copy { image } if self.screen == Screen::Game => {
+                if let Some(side) = self.setup_open() {
+                    self.copy_setup(side, image);
+                }
+            }
+            Action::Copy { image } if built => self.copy(image),
+            Action::Menu if free && self.library.model.is_some() => self.save_menu(),
+            Action::Menu if self.menu_open() && matches!(self.over, Over::Nothing) => self.close_menu(),
+            Action::Menu if self.setup_open().is_some() && matches!(self.over, Over::Nothing) => self.close_setup(),
+            Action::ChooseGame | Action::BuildTab(_) | Action::Copy { .. } | Action::Menu | Action::Edit(_) => {}
+        }
+        self.settle();
+    }
+
+    /// An action, as the save editor takes it. Whether it was the editor's.
+    fn edit_act(&mut self, action: &Action) -> bool {
+        use input::EditKey;
+        match *action {
+            Action::Go(dir) => self.edit_go(dir),
+            Action::Back => self.edit_back(),
+            Action::BuildTab(by) => {
+                self.step_edit_page(by);
+                true
+            }
+            Action::Edit(key) => {
+                self.edit_key(key);
+                true
+            }
+            // (A pad has no letters: its free buttons stand in.)
+            Action::ChooseGame => {
+                self.edit_key(EditKey::Regular);
+                true
+            }
+            Action::Copy { .. } => {
+                self.edit_key(EditKey::Remove);
+                true
+            }
+            Action::Menu => {
+                let held = self.nav.focused().is_some_and(|k| k.id == "edit.grid");
+                self.edit_key(if held { EditKey::Compress } else { EditKey::Move });
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn step_tab(&mut self, by: i32) {
+        let Some(model) = self.viewed() else { return };
+        let count = build_view::tabs(model).len() as i32;
+        if count > 1 {
+            self.show_tab((self.tab_at() as i32 + by).rem_euclid(count) as usize);
+        }
+    }
+
+    fn did(&mut self, did: Did) {
+        match did {
+            Did::Nothing => {}
+            Did::Activate(key) => self.activate(&key),
+            Did::Edit { key, text, done } => {
+                if key.id == "dialog.field" {
+                    self.name = text;
+                    self.show_question();
+                } else if key.id.starts_with("settings.") {
+                    self.edited_setting(&key.id, text, done);
+                } else if key.id == "welcome.nickname" {
+                    self.edited_welcome(text, done);
+                } else if key.id == "patches.search" {
+                    self.search_patches(text);
+                } else if key.id == "replays.search" {
+                    self.search_replays(text);
+                } else if key.id == "edit.search" {
+                    self.search_edit(text);
+                } else if key.id == "edit.used" || key.id == "edit.second" {
+                    // (What is typed counts once it is done.)
+                    if done {
+                        self.typed_count(&key.id, &text);
+                    }
+                } else if key.id == "link" {
+                    self.fight.code = link_code(&text);
+                    self.show_lobby();
+                }
+            }
+        }
+    }
+
+    /// Esc, or a pad's B: what is open closes, or the screen goes back to
+    /// Play.
+    fn back(&mut self) {
+        // (The settings from a game go back to it, its menu as it was.)
+        if self.screen == Screen::Settings && self.playing.is_some() && matches!(self.over, Over::Nothing) {
+            self.back_to_game();
+            return;
+        }
+        if self.setup_open().is_some() && matches!(self.over, Over::Nothing) {
+            self.close_setup();
+            return;
+        }
+        if self.menu_open() && matches!(self.over, Over::Nothing) {
+            self.close_menu();
+            return;
+        }
+        if self.on_bar() && matches!(self.over, Over::Nothing) {
+            self.leave_bar();
+            return;
+        }
+        if self.replays.render.open && matches!(self.over, Over::Nothing) {
+            self.close_render();
+            return;
+        }
+        match self.over {
+            Over::Nothing if matches!(self.screen, Screen::Game | Screen::Welcome) => {}
+            Over::Nothing if self.screen == Screen::Play && self.in_lobby() => self.leave(),
+            Over::Nothing if self.screen != Screen::Play => {
+                self.go_to(Screen::Play);
+                self.focus_save();
+            }
+            Over::Nothing => {}
+            Over::Ask(Ask::Update) => self.skip_update(),
+            _ => self.close(),
+        }
+    }
+
+    fn close(&mut self) {
+        let prefix = match std::mem::replace(&mut self.over, Over::Nothing) {
+            Over::Nothing => return,
+            Over::Games => "games.",
+            Over::Pick(_) => "pick.",
+            Over::Ask(_) => "dialog.",
+        };
+        self.nav.close(prefix);
+        self.ui.global::<PlayView>().set_choosing(false);
+        let shell = self.ui.global::<Shell>();
+        shell.set_picking(false);
+        shell.set_asking(false);
+        shell.set_ask_results(false);
+        shell.set_ask_progress(-1.0);
+        self.show_hints();
+    }
+
+    fn go_to(&mut self, screen: Screen) {
+        // (Not away from a game: its menu ends it.)
+        if self.playing.is_some() && screen != Screen::Game {
+            return;
+        }
+        self.close();
+        if self.replays.render.open {
+            self.close_render();
+        }
+        if self.screen == screen {
+            // (Its tab chosen again: what it shows is read again.)
+            match screen {
+                Screen::Play | Screen::Patches => self.rescan(),
+                Screen::Replays => self.rescan_replays(),
+                _ => {}
+            }
+            return;
+        }
+        self.screen = screen;
+        self.ui.global::<Shell>().set_screen(screen);
+        // (The focus stays on the tab that was chosen. `back` moves it.)
+        let (name, main, tab) = match screen {
+            Screen::Play => ("play", "saves", 0),
+            Screen::Replays => ("replays", "replays.list", 1),
+            Screen::Patches => ("patches", "patches.list", 2),
+            Screen::Settings => ("settings", "tab", 3),
+            Screen::Game => ("game", "menu.resume", 0),
+            Screen::Edit => ("edit", "edit.left", 0),
+            Screen::Welcome => ("welcome", "welcome.nickname", 0),
+        };
+        self.nav.enter(name, main);
+        self.nav.focus("tab", tab);
+        if screen == Screen::Play {
+            self.rescan();
+        }
+        if screen == Screen::Patches {
+            self.rescan();
+            self.show_patches();
+        }
+        if screen == Screen::Replays {
+            self.rescan_replays();
+            self.show_replays();
+        }
+        // (The build's view is the Replays screen's and Play's both.)
+        self.show_build();
+        self.show_hints();
+    }
+
+    fn activate(&mut self, key: &Key) {
+        let at = key.index as usize;
+        match key.id.as_str() {
+            "tab" if self.editing.is_some() => {}
+            "tab" => self.go_to([Screen::Play, Screen::Replays, Screen::Patches, Screen::Settings][at.min(3)]),
+            "game" => self.choose_game(),
+            "games.tile" => self.pick_game(at),
+            "dialog.cancel" if matches!(self.over, Over::Ask(Ask::Update)) => self.skip_update(),
+            "games.close" | "pick.close" | "dialog.cancel" => self.close(),
+            "saves" => self.pick_save(at),
+            "save.new" => self.new_save(),
+            "save.menu" => self.save_menu(),
+            "patch" => self.pick_patch(),
+            "patch.version" => self.pick_version(),
+            "patch.fetch" => self.patch_fetch(),
+            "pick.rows" => self.picked(at),
+            "dialog.confirm" => self.confirm(),
+            "build.tab" => self.show_tab(at),
+            "build.group" => {
+                self.grouped = !self.grouped;
+                self.show_tab(self.tab_at());
+            }
+            "build.copy" => self.copy(false),
+            "build.copy-image" => self.copy(true),
+            id if id.starts_with("setup.mine.") => self.activate_drawer(0, &id["setup.mine.".len()..], at),
+            id if id.starts_with("setup.theirs.") => self.activate_drawer(1, &id["setup.theirs.".len()..], at),
+            "build.review" => {
+                self.reviewed = self.build_key();
+                self.show_build();
+            }
+            "fight" => self.start_fight(),
+            "save.edit" => self.edit_save(),
+            id if id.starts_with("edit.") => self.activate_edit(id, at),
+            id if id.starts_with("lobby.") => self.activate_lobby(id),
+            "solo" => self.play(Kind::Solo),
+            "training" => self.play(Kind::Training),
+            "link.suggest" => self.suggest_delay(),
+            "settings.resume" => self.back_to_game(),
+            "exit" => {
+                let _ = slint::quit_event_loop();
+            }
+            id if id.starts_with("menu.") => self.activate_menu(id, at),
+            id if id.starts_with("bar.") => self.activate_bar(id),
+            id if id.starts_with("patches.") => self.activate_patches(id, at),
+            id if id.starts_with("replays.") => self.activate_replays(id, at),
+            id if id.starts_with("render.") => self.activate_render(id, at),
+            id if id.starts_with("settings.") || id == "sections" => self.activate_setting(key),
+            id if id.starts_with("welcome.") => self.activate_welcome(id),
+            #[cfg(not(target_arch = "wasm32"))]
+            "missing.open" => report("open the folder", crate::host::open_folder(&self.missing_folder())),
+            // (A page has no folders: what is missing is picked from the
+            // player's own.)
+            #[cfg(target_arch = "wasm32")]
+            "missing.open" => self.add_files(),
+            other => log::debug!("{other} does nothing yet"),
+        }
+    }
+
+    /// Put the focus on the save chosen, in its list.
+    fn focus_save(&mut self) {
+        let at = self.ui.global::<PlayView>().get_save().max(0);
+        self.nav.focus("saves", at);
+    }
+
+    /// Put the focus on the replay chosen, in its list.
+    fn focus_replay(&mut self) {
+        let at = self.ui.global::<tango_ui::ReplaysView>().get_selected().max(0);
+        self.nav.focus("replays.list", at);
+    }
+
+    // ---- Choosing ----
+
+    fn choose_game(&mut self) {
+        let chosen = self.library.selection.family();
+        let at = self.families.iter().position(|f| Some(f.family) == chosen).unwrap_or(0);
+        self.over = Over::Games;
+        self.nav.open("games.", Key::new("games.tile", at as i32));
+        self.show_games();
+        self.show_seen();
+        self.show_hints();
+    }
+
+    fn pick_game(&mut self, at: usize) {
+        let Some(entry) = self.families.get(at).filter(|f| f.owned) else {
+            return;
+        };
+        let family = entry.family;
+        self.close();
+        self.library
+            .selection
+            .pick_family(family, &self.library.catalog, &self.config.library);
+        self.chosen();
+        self.focus_save();
+    }
+
+    fn pick_save(&mut self, at: usize) {
+        let Some(entry) = self.saves.get(at).filter(|s| s.owned) else {
+            return;
+        };
+        let (game, path) = (entry.game, entry.path.clone());
+        self.library
+            .selection
+            .pick_save(game, path, &self.library.catalog, &self.config.library);
+        self.chosen();
+    }
+
+    /// Open a list beside the control the focus is on, on row `on`.
+    fn open_pick(&mut self, pick: Pick, rows: Vec<PickRow>, on: usize) {
+        let anchor = self.nav.focused_rect().unwrap_or_default();
+        self.open_pick_at(pick, rows, on, anchor);
+    }
+
+    /// A list to pick from, under (or over) `anchor`.
+    fn open_pick_at(&mut self, pick: Pick, rows: Vec<PickRow>, on: usize, anchor: Rect) {
+        /// What is around the list in the window: the bar's height, the
+        /// hints', and the room left to the window's edge.
+        const TOP: f32 = 64.0;
+        const BOTTOM: f32 = 44.0;
+        const ROOM: f32 = 8.0;
+        let window = self.ui.window();
+        let size = window.size().to_logical(window.scale_factor());
+        let width = anchor.w.max(340.0);
+        let height = (rows.len() as f32 * 40.0 - 2.0 + 12.0).min(412.0);
+        let below = anchor.bottom() + 6.0;
+        let y = if below + height <= size.height - BOTTOM - ROOM {
+            below
+        } else {
+            (anchor.y - 6.0 - height).max(TOP + ROOM)
+        };
+        let shell = self.ui.global::<Shell>();
+        // (From the control's left edge, or at the window's right side from
+        // its right one.)
+        let x = if anchor.x + width <= size.width - ROOM {
+            anchor.x
+        } else {
+            anchor.x + anchor.w - width
+        };
+        shell.set_pick_x(x.max(ROOM));
+        shell.set_pick_y(y);
+        shell.set_pick_w(width);
+        shell.set_pick_h(height);
+        shell.set_pick_rows(build_view::list(rows));
+        shell.set_picking(true);
+        self.over = Over::Pick(pick);
+        self.nav.open("pick.", Key::new("pick.rows", on as i32));
+        self.show_hints();
+    }
+
+    fn pick_patch(&mut self) {
+        let chosen = self.library.selection.patch_name().map(str::to_string);
+        let patches = self.library.patches(&self.config);
+        let mut rows = vec![PickRow {
+            text: t!(&self.config.language, "play-no-patch").into(),
+            on: chosen.is_none(),
+            enabled: true,
+            ..Default::default()
+        }];
+        rows.extend(patches.iter().map(|(name, here)| PickRow {
+            text: name.into(),
+            lead: match self.config.library.favorite_patches.contains(name) {
+                true => Sign::Favorite,
+                false => Sign::None,
+            },
+            sign: fetched(*here),
+            on: chosen.as_ref() == Some(name),
+            enabled: true,
+            ..Default::default()
+        }));
+        let on = rows.iter().position(|r| r.on).unwrap_or(0);
+        let values = std::iter::once(None)
+            .chain(patches.into_iter().map(|(name, _)| Some(name)))
+            .collect();
+        self.open_pick(Pick::Patch(values), rows, on);
+    }
+
+    fn pick_version(&mut self) {
+        let chosen = self.library.selection.patch_version().cloned();
+        let versions = self.library.versions();
+        let rows: Vec<PickRow> = versions
+            .iter()
+            .map(|(version, here)| PickRow {
+                text: version.to_string().into(),
+                sign: fetched(*here),
+                on: chosen.as_ref() == Some(version),
+                enabled: true,
+                ..Default::default()
+            })
+            .collect();
+        let on = rows.iter().position(|r| r.on).unwrap_or(0);
+        self.open_pick(Pick::Version(versions.into_iter().map(|(v, _)| v).collect()), rows, on);
+    }
+
+    fn save_menu(&mut self) {
+        let lang = &self.config.language;
+        let rows: [String; SAVE_MENU] = [
+            t!(lang, "save-open-folder"),
+            t!(lang, "save-duplicate"),
+            t!(lang, "save-rename"),
+            t!(lang, "save-delete"),
+        ];
+        let rows = rows.into_iter().map(|text| PickRow {
+            text: text.into(),
+            enabled: true,
+            ..Default::default()
+        });
+        self.nav.focus_now(&self.ui, "save.menu");
+        self.open_pick(Pick::SaveMenu, rows.collect(), 0);
+    }
+
+    fn new_save(&mut self) {
+        let lang = &self.config.language;
+        let templates = self.library.templates();
+        let label = |(game, name): &(GameRef, String)| PickRow {
+            text: template_name(lang, game, name).into(),
+            side: game::variant_short_name(lang, game).into(),
+            enabled: true,
+            ..Default::default()
+        };
+        match templates.as_slice() {
+            [] => {}
+            [(game, template)] => {
+                let (game, template) = (*game, template.clone());
+                self.ask(Ask::New { game, template });
+            }
+            many => {
+                let rows = many.iter().map(label).collect();
+                self.open_pick(Pick::Template(templates), rows, 0);
+            }
+        }
+    }
+
+    fn picked(&mut self, at: usize) {
+        let Over::Pick(pick) = &self.over else { return };
+        if matches!(
+            pick,
+            Pick::Language
+                | Pick::DataFolder
+                | Pick::DsStacking
+                | Pick::DsPrimary
+                | Pick::Relay
+                | Pick::Theme
+                | Pick::Accent
+                | Pick::WindowSize
+                | Pick::VideoFilter
+                | Pick::Binding(_)
+        ) {
+            let pick = pick.clone();
+            self.close();
+            self.picked_setting(&pick, at);
+            return;
+        }
+        if let Pick::Edit(pick) = pick {
+            let pick = pick.clone();
+            self.close();
+            self.picked_edit(pick, at);
+            return;
+        }
+        enum Then {
+            Patch(Option<String>),
+            Version(semver::Version),
+            Menu,
+            New(GameRef, String),
+            OpponentView,
+            PatchVersion(semver::Version),
+            ReplayGame(Option<String>),
+            ReplayWhen,
+            RenderScale,
+            Navi(usize),
+        }
+        let then = match pick {
+            Pick::Patch(names) => names.get(at).cloned().map(Then::Patch),
+            Pick::Version(versions) => versions.get(at).cloned().map(Then::Version),
+            Pick::SaveMenu => Some(Then::Menu),
+            Pick::Template(templates) => templates.get(at).cloned().map(|(g, t)| Then::New(g, t)),
+            Pick::OpponentView => Some(Then::OpponentView),
+            Pick::PatchVersion(versions) => versions.get(at).cloned().map(Then::PatchVersion),
+            Pick::ReplayGame(families) => families.get(at).cloned().map(Then::ReplayGame),
+            Pick::ReplayWhen => Some(Then::ReplayWhen),
+            Pick::RenderScale => Some(Then::RenderScale),
+            Pick::Navi(ids) => ids.get(at).copied().map(Then::Navi),
+            _ => None,
+        };
+        let Some(then) = then else { return };
+        self.close();
+        match then {
+            Then::Patch(name) => {
+                self.library
+                    .selection
+                    .pick_patch(name, &self.library.catalog, &self.config.library);
+                self.chosen();
+            }
+            Then::Version(version) => {
+                self.library.selection.pick_patch_version(version);
+                self.chosen();
+            }
+            Then::New(game, template) => self.ask(Ask::New { game, template }),
+            Then::OpponentView => self.pick_opponent_view(at),
+            Then::PatchVersion(version) => self.pick_patch_version(version),
+            Then::ReplayGame(family) => self.pick_replay_game(family),
+            Then::ReplayWhen => self.pick_replay_when(at),
+            Then::RenderScale => self.pick_render_scale(at),
+            Then::Navi(id) => self.picked_navi(id),
+            Then::Menu => match at {
+                0 => {
+                    if let Some(path) = self.library.selection.save() {
+                        report("show the save's folder", crate::host::reveal(path));
+                    }
+                }
+                1 => self.ask(Ask::Duplicate),
+                2 => self.ask(Ask::Rename),
+                _ => self.ask(Ask::Delete),
+            },
+        }
+    }
+
+    // ---- Questions ----
+
+    fn ask(&mut self, ask: Ask) {
+        let lang = &self.config.language;
+        let path = self.library.selection.save().map(Path::to_path_buf);
+        let stem = path.as_deref().and_then(Path::file_stem);
+        let stem = stem.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        self.name = match (&ask, &path) {
+            (Ask::New { game, template }, _) => {
+                let label = template_name(lang, game, template);
+                let name = save::suggest_name(&game::display_name(lang, game), Some(&label));
+                save::free_name(&STORAGE, &self.config.library.saves_path(), &name)
+            }
+            (Ask::Duplicate, Some(path)) => save::suggest_duplicate_stem(&STORAGE, path),
+            (Ask::Rename | Ask::Delete, Some(_)) => stem,
+            (Ask::Told | Ask::Results(_) | Ask::Discard | Ask::Update | Ask::Disconnect, _) => return,
+            (_, None) => return,
+        };
+        let (title, confirm) = match &ask {
+            Ask::New { .. } => (t!(lang, "save-new"), t!(lang, "save-new-confirm")),
+            Ask::Duplicate => (t!(lang, "save-duplicate"), t!(lang, "save-duplicate")),
+            Ask::Rename => (t!(lang, "save-rename"), t!(lang, "save-rename-confirm")),
+            Ask::Delete => (
+                t!(lang, "save-delete-prompt", name = self.name.clone()),
+                t!(lang, "save-delete-confirm"),
+            ),
+            Ask::Told | Ask::Results(_) | Ask::Discard | Ask::Update | Ask::Disconnect => return,
+        };
+        let body = match &ask {
+            Ask::New { game, template } => format!(
+                "{} · {}",
+                game::display_name(lang, game),
+                template_name(lang, game, template)
+            ),
+            _ => String::new(),
+        };
+        let deletes = matches!(ask, Ask::Delete);
+        let shell = self.ui.global::<Shell>();
+        shell.set_ask_title(title.into());
+        shell.set_ask_body(body.into());
+        shell.set_ask_confirm(confirm.into());
+        shell.set_ask_cancel(t!(lang, "save-action-cancel").into());
+        shell.set_ask_danger(deletes);
+        shell.set_ask_field(!deletes);
+        shell.set_asking(true);
+        self.over = Over::Ask(ask);
+        if deletes {
+            // (Enter pressed once too often cancels.)
+            self.nav.open("dialog.", Key::new("dialog.cancel", 0));
+        } else {
+            self.nav.open_editing("dialog.", Key::new("dialog.field", 0));
+        }
+        self.show_question();
+        self.show_hints();
+    }
+
+    /// The question's name as it is typed, and what is wrong with it.
+    fn show_question(&self) {
+        let Over::Ask(ask) = &self.over else { return };
+        let problem = match ask {
+            Ask::Delete | Ask::Told | Ask::Results(_) | Ask::Discard | Ask::Update | Ask::Disconnect => None,
+            _ => save::validate_stem(self.name.trim()).err(),
+        };
+        let shell = self.ui.global::<Shell>();
+        shell.set_ask_text(self.name.as_str().into());
+        shell.set_ask_ready(problem.is_none());
+        shell.set_ask_error(problem.map(|e| self.explain(&e)).unwrap_or_default().into());
+    }
+
+    fn explain(&self, error: &save::Error) -> String {
+        let lang = &self.config.language;
+        match error {
+            save::Error::EmptyName => t!(lang, "save-error-empty"),
+            save::Error::InvalidName => t!(lang, "save-error-invalid"),
+            save::Error::Exists => t!(lang, "save-error-exists"),
+            save::Error::NoParent | save::Error::Io(_) => t!(lang, "save-error-failed", error = error.to_string()),
+        }
+    }
+
+    /// Enter in a field: what is typed is kept, and a question is answered
+    /// with it.
+    fn confirm_edit(&mut self) {
+        let link = self.nav.focused().is_some_and(|k| k.id == "link");
+        let did = self.nav.end_edit(true);
+        self.did(did);
+        if link {
+            self.start_fight();
+        }
+        self.confirm();
+        self.settle();
+    }
+
+    fn confirm(&mut self) {
+        let Over::Ask(ask) = &self.over else { return };
+        if matches!(ask, Ask::Told) {
+            self.close();
+            return;
+        }
+        if matches!(ask, Ask::Discard) {
+            self.discard_edit();
+            return;
+        }
+        if matches!(ask, Ask::Disconnect) {
+            self.close();
+            self.end_game();
+            return;
+        }
+        if matches!(ask, Ask::Update) {
+            self.install_update();
+            return;
+        }
+        if let Ask::Results(replay) = ask {
+            let replay = replay.clone();
+            self.close();
+            if let Some(path) = replay {
+                self.go_to(Screen::Replays);
+                self.watch(path);
+            }
+            return;
+        }
+        let path = self.library.selection.save().map(Path::to_path_buf);
+        let name = self.name.trim().to_string();
+        let gone = || save::Error::Io(std::io::ErrorKind::NotFound.into());
+        let done = match ask {
+            Ask::New { game, template } => {
+                let (game, template) = (*game, template.clone());
+                self.library.create(&self.config, game, &template, &name).map(|_| ())
+            }
+            Ask::Duplicate => path
+                .ok_or_else(gone)
+                .and_then(|path| save::duplicate(&STORAGE, &path, &name))
+                .map(|path| self.library.selection.follow_save_file(path)),
+            Ask::Rename => path
+                .ok_or_else(gone)
+                .and_then(|path| save::rename(&STORAGE, &path, &name))
+                .map(|path| self.library.selection.follow_save_file(path)),
+            Ask::Delete => path
+                .ok_or_else(gone)
+                .and_then(|path| save::delete(&STORAGE, &path))
+                .map(|()| self.library.selection.clear_save()),
+            Ask::Told | Ask::Results(_) | Ask::Discard | Ask::Update | Ask::Disconnect => Ok(()),
+        };
+        if let Err(e) = done {
+            let shell = self.ui.global::<Shell>();
+            shell.set_ask_error(self.explain(&e).into());
+            if matches!(self.over, Over::Ask(Ask::Delete)) {
+                // (That question has no field to say it under.)
+                shell.set_ask_body(self.explain(&e).into());
+            }
+            return;
+        }
+        self.close();
+        self.folder_changed();
+    }
+
+    /// The app changed the saves folder: it is read again, and the save
+    /// chosen then shown.
+    fn folder_changed(&mut self) {
+        self.scanning = true;
+        let work = library::scan(self.library.catalog.clone(), self.config.library.clone());
+        self.after(work, |app, ()| {
+            app.scanning = false;
+            app.library
+                .selection
+                .pick_first_family_save(&app.library.catalog, &app.config.library);
+            app.chosen();
+            app.focus_save();
+            app.settle();
+        });
+    }
+
+    // ---- Copying ----
+
+    /// Copy words: the link code, said copied on its button for a moment.
+    fn copy_text(&mut self, text: String) {
+        if let Err(e) = self.clipboard.text(text) {
+            log::error!("nothing was copied: {e}");
+            return;
+        }
+        self.ui.global::<LobbyView>().set_copied(true);
+        let ui = self.ui.as_weak();
+        self.copied
+            .start(slint::TimerMode::SingleShot, Duration::from_millis(1500), move || {
+                if let Some(ui) = ui.upgrade() {
+                    ui.global::<LobbyView>().set_copied(false);
+                }
+            });
+    }
+
+    /// Copy the build's tab shown, as text or as a picture.
+    fn copy(&mut self, image: bool) {
+        let at = self.tab_at();
+        let Some(model) = self.viewed() else { return };
+        if self.put_on_clipboard(model, at, image) {
+            self.show_copied(None, if image { Copied::Image } else { Copied::Text });
+        }
+    }
+
+    /// A match's drawer's build, copied.
+    pub(super) fn copy_setup(&mut self, side: usize, image: bool) {
+        let Some(model) = &self.fight.setups[side] else { return };
+        let tab = self.playing.as_ref().and_then(|p| p.setup_tabs[side]);
+        let at = build_view::tabs(model)
+            .iter()
+            .position(|t| Some(*t) == tab)
+            .unwrap_or(0);
+        if self.put_on_clipboard(model, at, image) {
+            self.show_copied(Some(side), if image { Copied::Image } else { Copied::Text });
+        }
+    }
+
+    /// Tab `at` of `model`'s build, put on the clipboard as a picture or
+    /// as text. Whether it was.
+    fn put_on_clipboard(
+        &self,
+        model: &tango_gamesupport_common_dataview::model::SaveModel,
+        at: usize,
+        image: bool,
+    ) -> bool {
+        // (What is copied, made before the clipboard is reached.)
+        let picture = match image {
+            true => build_view::copied_image(model, at).map(Ok),
+            false => build_view::copied_text(&self.config.language, model, at, self.grouped).map(Err),
+        };
+        let Some(picture) = picture else { return false };
+        let done = match picture {
+            Ok(picture) => self.clipboard.image(picture),
+            Err((text, Some(html))) => self.clipboard.rich_text(text, html),
+            Err((text, None)) => self.clipboard.text(text),
+        };
+        if let Err(e) = done {
+            log::error!("nothing was copied: {e}");
+            return false;
+        }
+        true
+    }
+
+    /// "Copied" on the button pressed, for a moment: the build's, or a
+    /// match's drawer's (`side`).
+    fn show_copied(&mut self, side: Option<usize>, copied: Copied) {
+        let mark = move |ui: &AppWindow, copied: Copied| {
+            let game = ui.global::<tango_ui::Game>();
+            match side {
+                None => {
+                    let build = ui.global::<Build>();
+                    let mut data = build.get_data();
+                    data.copied = copied;
+                    build.set_data(data);
+                }
+                Some(0) => {
+                    let mut data = game.get_mine();
+                    data.copied = copied;
+                    game.set_mine(data);
+                }
+                Some(_) => {
+                    let mut data = game.get_theirs();
+                    data.copied = copied;
+                    game.set_theirs(data);
+                }
             }
         };
-
-        let mut patch_autoupdater = autoupdate::Autoupdater::new(
-            config.patches_path(),
-            config.patch_repo.clone(),
-            scanners.patches.clone(),
-        );
-        if config.enable_patch_autoupdate {
-            patch_autoupdater.start();
-        }
-
-        let update_check = updater::check(config.allow_prerelease_upgrades);
-        updater::migrate::remove_old_downloads(&config.data_path);
-
-        let mut play = tabs::play::State::default();
-        // CLI `Join <code>` (or Discord deep-link routed through
-        // the same channel) lands here — prefill the link code so
-        // the user can hit Fight straight away.
-        let init_link_code = INIT_LINK_CODE.get().and_then(|c| c.clone());
-        if let Some(code) = &init_link_code {
-            play.adopt_link_code(code.clone());
-        }
-
-        let mut app = Self {
-            config,
-            config_writer: config::Writer::new(),
-            tab: Tab::Play,
-            welcome,
-            settings: tabs::settings::State::default(),
-            scanners,
-            audio_binder,
-            _audio_backend: audio_backend,
-            loaded: None,
-            loadout: restored,
-            play,
-            replays: ReplaysState::default(),
-            patches: PatchesState::default(),
-            session: session::State::new(),
-            netplay: netplay::State::new(),
-            gamepads: crate::platform::input_capture::Gamepads::new(),
-            discord: discord::Client::new(),
-            session_started_at: None,
-            patch_autoupdater,
-            downloads: downloads::Coordinator::default(),
-            replay_controller: replay_controller::Controller::default(),
-            update_status: if update_check.is_some() {
-                updater::Status::Checking
-            } else {
-                updater::Status::Unknown
-            },
-            rescans_in_flight: 0,
-            library_scanned: false,
-            replays_scanned: false,
-            // Start at rest (no launch animation) — progress 1.0
-            // and not animating until first triggered.
-            screen_enter: anim::Enter::default(),
-            screen_enter_scope: EnterScope::Root { dy: ROOT_SLIDE },
-            lobby_swap: anim::Transition::swap(false),
-            lobby_exit_snapshot: None,
-            exit_pending: false,
-        };
-        app.refresh_loaded();
-        let mut boot = vec![app.boot_scan()];
-        if let Some(update_check) = update_check {
-            boot.push(iced::Task::perform(update_check, Message::Updater));
-        }
-        (app, iced::Task::batch(boot))
-    }
-
-    /// Queue `self.config` for persistence on the background writer —
-    /// the render thread never blocks on the disk. Write failures are
-    /// logged by the writer thread.
-    fn persist_config(&self) {
-        self.config_writer.write(self.config.clone());
-    }
-}
-
-impl App {
-    pub fn title(&self) -> String {
-        t!(&self.config.language, "window-title")
-    }
-
-    /// What `view` is fundamentally showing right now. A change
-    /// across an `update` dispatch means the screen was swapped
-    /// wholesale — the trigger for [`App::screen_enter`].
-    fn screen_key(&self) -> ScreenKey {
-        if self.update_status.is_pending() {
-            ScreenKey::Updating
-        } else if self.config.nickname.is_none() {
-            ScreenKey::Welcome
-        } else if self.session.is_active() {
-            ScreenKey::Session
-        } else if self.session.results.is_some() {
-            ScreenKey::Results
-        } else {
-            ScreenKey::Tabs(self.tab)
-        }
-    }
-
-    /// Whether the Play tab's bottom band is the lobby (a netplay
-    /// attempt is in flight, failed-but-not-dismissed, or handing
-    /// off) rather than the link-code strip. Drives
-    /// [`App::lobby_swap`] and the nav badge on the Play tab.
-    /// `Failed` counts: the lobby stays up as a sticky failure
-    /// banner until the user cancels it.
-    fn lobby_on_screen(&self) -> bool {
-        matches!(
-            self.netplay.phase,
-            netplay::Phase::Connecting { .. }
-                | netplay::Phase::Negotiating { .. }
-                | netplay::Phase::Lobby { .. }
-                | netplay::Phase::Failed { .. }
-        ) || self.netplay.handoff_pending()
-    }
-
-    pub fn subscription(&self) -> iced::Subscription<Message> {
-        let mut subs = vec![
-            session::subscription(&self.session).map(Message::Session),
-            netplay::subscription(&self.netplay).map(Message::Netplay),
-            // 1 Hz Discord refresh — cheap (compares activity for
-            // equality before re-sending) and gives us the join-
-            // secret pickup loop too.
-            iced::time::every(std::time::Duration::from_secs(1)).map(|_| Message::DiscordTick),
-            // Window events drive the geometry-persistence loop.
-            iced::window::events().map(|(id, ev)| Message::Window(id, ev)),
-        ];
-        // Per-frame redraw driver, alive only while something is
-        // actually moving: any registered animation mid-flight
-        // (screen entrances, overlay transitions, pane enters —
-        // they all `kick` the shared registry when they start) or
-        // the Play tab's pulsing connection-status line. The menu
-        // UI otherwise redraws on events only, so dropping this
-        // when idle is what keeps animations from costing 60 fps
-        // forever.
-        let waiting_pulse_on_screen = !self.session.is_active()
-            && self.tab == Tab::Play
-            && match &self.netplay.phase {
-                netplay::Phase::Connecting { .. } | netplay::Phase::Negotiating { .. } => true,
-                // The lobby's "waiting for opponent data" handshake
-                // line pulses too, until both sides' settings land.
-                netplay::Phase::Lobby { .. } => {
-                    self.netplay.lobby.local.is_none() || self.netplay.lobby.remote.is_none()
+        mark(&self.ui, copied);
+        let ui = self.ui.as_weak();
+        self.copied
+            .start(slint::TimerMode::SingleShot, Duration::from_millis(1500), move || {
+                if let Some(ui) = ui.upgrade() {
+                    mark(&ui, Copied::Nothing);
                 }
-                _ => false,
-            };
-        // The input settings pane needs redraws too: its live binding
-        // highlight polls the gamepads, which only happens
-        // on RedrawRequested — with no session (whose vblank notify
-        // drives redraws) and no animation, a pad press would otherwise
-        // sit unseen until some other event happened to redraw.
-        let input_pane_on_screen = !self.session.is_active()
-            && self.tab == Tab::Settings
-            && self.settings.active_tab == tabs::settings::SettingsTab::Input;
-        if anim::any_active() || waiting_pulse_on_screen || input_pane_on_screen {
-            subs.push(iced::window::frames().map(|_| Message::AnimTick));
-        }
-        iced::Subscription::batch(subs)
+            });
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{RescanFollowup, Tab};
-
-    #[test]
-    fn clicking_play_forces_the_loaded_selection_to_be_rebuilt() {
-        assert_eq!(Tab::Play.rescan_followup(), Some(RescanFollowup::ForceRebuildLoaded));
-        assert_eq!(Tab::Patches.rescan_followup(), Some(RescanFollowup::Refresh));
-        assert_eq!(Tab::Settings.rescan_followup(), None);
+/// A link code as it may be typed: lowercase letters, digits and dashes;
+/// or, after a slash, a command to connect directly, as it is.
+fn link_code(text: &str) -> String {
+    if text.starts_with('/') {
+        return text.chars().take(100).collect();
     }
+    let kept = text.chars().filter(|c| c.is_alphanumeric() || *c == '-');
+    kept.flat_map(char::to_lowercase).take(100).collect()
+}
+
+/// Run `f` on the app, unless it is gone, or in the middle of something:
+/// then as soon as it isn't.
+fn with(me: &Weak<RefCell<App>>, f: impl FnOnce(&mut App) + 'static) {
+    let Some(app) = me.upgrade() else { return };
+    let Ok(mut app) = app.try_borrow_mut() else {
+        let me = me.clone();
+        slint::Timer::single_shot(Duration::ZERO, move || with(&me, f));
+        return;
+    };
+    f(&mut app);
+}
+
+/// A family's name, short (`BN6`) and in full.
+fn names(lang: &unic_langid::LanguageIdentifier, family: &str) -> (String, String) {
+    let full = game::family_display_name(lang, family);
+    let short = game::family_str(family, lang, "short").unwrap_or_else(|| full.clone());
+    (short, full)
+}
+
+fn saves_note(lang: &unic_langid::LanguageIdentifier, entry: &library::FamilyEntry) -> String {
+    if entry.owned {
+        t!(lang, "play-saves-count", count = entry.saves as i64)
+    } else {
+        t!(lang, "play-no-rom")
+    }
+}
+
+/// A template's name: the game's word for it where it has one.
+fn template_name(lang: &unic_langid::LanguageIdentifier, game: GameRef, template: &str) -> String {
+    save::template_label(lang, game.family_and_variant().0, template).unwrap_or_else(|| {
+        if template.is_empty() {
+            t!(lang, "save-template-default")
+        } else {
+            template.to_string()
+        }
+    })
+}
+
+/// What marks a patch in a list to choose one from: that it is fetched
+/// when it is chosen.
+fn fetched(here: bool) -> Sign {
+    match here {
+        true => Sign::None,
+        false => Sign::Download,
+    }
+}
+
+/// An error, as it is logged.
+fn in_words(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+fn report(what: &str, done: Result<(), String>) {
+    if let Err(e) = done {
+        log::error!("couldn't {what}: {e}");
+    }
+}
+
+/// What the UI tells the app.
+fn wire(app: &Rc<RefCell<App>>) {
+    let ui = app.borrow().ui.clone_strong();
+    let nav = ui.global::<tango_ui::Nav>();
+    let registry = app.borrow().nav.registry();
+    let r = registry.clone();
+    nav.on_register(move |id, index, kind| Registry::register(&r, &id, index, kind));
+    let r = registry.clone();
+    nav.on_place(move |id, index, x, y, w, h, enabled| Registry::place(&r, &id, index, Rect { x, y, w, h }, enabled));
+    let r = registry.clone();
+    nav.on_page(move |id, x, y, w, h, content, scroll| Registry::page(&r, &id, Rect { x, y, w, h }, content, scroll));
+    let r = registry;
+    nav.on_list(move |id, rows, pitch, row_height, scroll, row_width| {
+        Registry::list(&r, &id, rows, pitch, row_height, scroll, row_width)
+    });
+
+    let me = Rc::downgrade(app);
+    nav.on_activate(move |id, index| {
+        with(&me, move |app| {
+            let did = app.nav.clicked(&app.ui, &id, index);
+            app.did(did);
+            app.settle();
+        })
+    });
+    let me = Rc::downgrade(app);
+    nav.on_point(move |id, index| {
+        with(&me, move |app| {
+            let did = app.nav.pointed(&id, index);
+            app.did(did);
+            app.settle();
+        })
+    });
+    let me = Rc::downgrade(app);
+    nav.on_step(move |id, by| {
+        with(&me, move |app| {
+            app.step(&id, by);
+            app.settle();
+        })
+    });
+    let me = Rc::downgrade(app);
+    nav.on_edit_began(move |_, _, text| {
+        with(&me, move |app| {
+            let did = app.nav.edit_began(&text);
+            app.did(did);
+        })
+    });
+    let me = Rc::downgrade(app);
+    nav.on_edited(move |_, _, text| {
+        with(&me, move |app| {
+            let did = app.nav.edited(&text);
+            app.did(did);
+        })
+    });
+    let me = Rc::downgrade(app);
+    nav.on_edit_done(move |_, _, _| with(&me, |app| app.confirm_edit()));
+    let me = Rc::downgrade(app);
+    ui.global::<tango_ui::SettingsView>()
+        .on_volume_at(move |at| with(&me, move |app| app.set_volume(at)));
+    let edit = ui.global::<tango_ui::EditView>();
+    let me = Rc::downgrade(app);
+    edit.on_grid_pointer(move |what, column, row| {
+        with(&me, move |app| {
+            app.pointer();
+            app.grid_pointer(what, column, row);
+            if what != 0 {
+                app.settle();
+            }
+        })
+    });
+    let me = Rc::downgrade(app);
+    edit.on_grid_wheel(move |by| with(&me, move |app| app.grid_wheel(by)));
+    let me = Rc::downgrade(app);
+    edit.on_hovered(move |id, index, on| with(&me, move |app| app.edit_hovered(&id, index, on)));
+    let me = Rc::downgrade(app);
+    edit.on_off_press(move |button| {
+        with(&me, move |app| {
+            app.off_press(button);
+            app.settle();
+        })
+    });
+    let me = Rc::downgrade(app);
+    ui.global::<tango_ui::Game>()
+        .on_pointer(move |kind, x, y| with(&me, move |app| app.game_pointer(kind, x, y)));
+    let me = Rc::downgrade(app);
+    ui.global::<tango_ui::Game>()
+        .on_scrub(move |kind, at| with(&me, move |app| app.scrub(kind, at)));
+    let me = Rc::downgrade(app);
+    ui.global::<tango_ui::Game>()
+        .on_delay(move |by| with(&me, move |app| app.step_menu_delay(by)));
+    let me = Rc::downgrade(app);
+    ui.global::<tango_ui::Game>()
+        .on_suggest(move || with(&me, move |app| app.suggest_delay()));
+    let me = Rc::downgrade(app);
+    ui.global::<tango_ui::Game>()
+        .on_warning(move |kind| with(&me, move |app| app.warning(kind)));
+    let me = Rc::downgrade(app);
+    ui.global::<tango_ui::Game>()
+        .on_link_toggle(move || with(&me, move |app| app.toggle_link()));
+    // (A README's links, and the credits', go to the web and nowhere else.)
+    let follow = |url: slint::SharedString| {
+        if url.starts_with("https://") || url.starts_with("http://") {
+            report("open a link", crate::host::open_url(url.as_str()));
+        }
+    };
+    ui.global::<tango_ui::PatchesView>().on_link(follow);
+    ui.global::<tango_ui::SettingsView>().on_link(follow);
+    let me = Rc::downgrade(app);
+    ui.global::<tango_ui::ReplaysView>()
+        .on_chart_hover(move |at, x| with(&me, move |app| app.chart_hover(at, x)));
+    let me = Rc::downgrade(app);
+    ui.global::<tango_ui::Game>().on_open_menu(move || {
+        with(&me, move |app| {
+            if !app.menu_open() {
+                app.open_menu();
+            }
+        })
+    });
+    let me = Rc::downgrade(app);
+    ui.global::<tango_ui::Game>()
+        .on_bar_hover(move |on| with(&me, move |app| app.bar_hovered(on)));
+    let me = Rc::downgrade(app);
+    ui.global::<tango_ui::Game>().on_resized(move |side, width, done| {
+        with(&me, move |app| {
+            app.resize_drawer(side.clamp(0, 1) as usize, width, done)
+        })
+    });
+    nav.set_ready(true);
 }

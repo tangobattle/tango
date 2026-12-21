@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <!-- `user-scalable=no`: a double-tap must not zoom the page out
+             from under the app. -->
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, maximum-scale=1"
+        />
+        <meta name="theme-color" content="#0e1011" />
+        <meta name="color-scheme" content="dark" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="apple-mobile-web-app-title" content="Tango" />
+        <title>Tango</title>
+        <link rel="icon" href="./favicon.png" type="image/png" />
+        <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+        <link rel="manifest" href="./manifest.webmanifest" />
+        <link rel="stylesheet" href="./style.css" />
+    </head>
+
+    <body>
+        <div id="boot" class="boot">Loading Tango…</div>
+        <!-- The app draws here: Slint finds its window by this id. -->
+        <canvas id="canvas" tabindex="0"></canvas>
+        <script type="module">
+            import init from "./tango.js";
+            await init();
+            document.getElementById("boot")?.remove();
+            // (The keys go to the app from the start.)
+            document.getElementById("canvas")?.focus();
+
+            // Registered after boot, so fetching the worker never
+            // competes with fetching the module it exists to make
+            // instant next time. Failure costs offline, not the app.
+            if ("serviceWorker" in navigator) {
+                // The page is served from cache first, so a load after a
+                // deploy shows the previous build. A changed build
+                // changes sw.js (build.sh stamps a digest into it), the
+                // new worker claims this page, and this reload picks up
+                // the shell it just cached. Only when there was already
+                // a controller: on a first visit, claiming is expected.
+                if (navigator.serviceWorker.controller) {
+                    var reloading = false;
+                    navigator.serviceWorker.addEventListener("controllerchange", function () {
+                        if (reloading) return;
+                        reloading = true;
+                        location.reload();
+                    });
+                }
+                // `updateViaCache: none`: the worker script is the one
+                // file whose freshness the whole scheme rests on.
+                navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(function () {});
+            }
+        </script>
+    </body>
+</html>

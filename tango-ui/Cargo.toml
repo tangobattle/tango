@@ -5,16 +5,15 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false
 
-# The app's look-and-feel toolkit: reusable widgets, the style constants
-# and theme decorations they render with, animation timelines, and the
-# "Copied!" flash. Deliberately game-agnostic — the per-game
-# save-editor UI layer builds on this, and so does every screen in the
-# app.
+# Tango's UI, compiled: `ui/app.slint` and everything it imports, and the
+# fonts it draws with. A crate of its own so that editing the app's Rust never
+# recompiles the one large module Slint generates from it.
 
 [dependencies]
-iced.workspace = true
-sweeten.workspace = true
-lucide-icons.workspace = true
+slint.workspace = true
+
+[build-dependencies]
+slint-build = "~1.17.1"
 
 [lints]
 workspace = true

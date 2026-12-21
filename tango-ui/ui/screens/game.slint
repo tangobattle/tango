@@ -1,0 +1,1481 @@
+// A game running: its picture fills the window, with nothing around it.
+// Over it: Tango's menu, which Esc (or a pad's Select and Start together)
+// opens, with the game going on under it; the speed-up's mark while it is
+// held; and, as it starts, a word on how to reach the menu.
+
+import { Theme, Tr } from "../theme.slint";
+import { Nav } from "../nav.slint";
+import { Icon, Sign } from "../sign.slint";
+import { Button, ButtonKind, Cut, IconButton, KeyCap, Label, StepArrow, Tab, Title } from "../widgets.slint";
+import { BuildData, BuildView } from "../build.slint";
+
+// A measure of a match as it goes: its name, its value said, how it is
+// doing (0 nothing to say, 1 well, 2 so-so, 3 badly), and its recent
+// values as a line (SVG path commands on a 180 by 24 box).
+// A match's link, as its corner and its panel show it: how good it is (1
+// to 4 bars, 0 none yet), the round trip and its unsteadiness (-1 none
+// yet), the clocks' skew and this side's lead, the deepest the last
+// rollbacks went, how fast it runs; the round trip's last ten seconds, as
+// SVG in a box 99 wide and 100 tall (its line, the area under it, and the
+// round trip at its top); and which seat is this side's.
+export struct LinkFigures {
+    level: int,
+    ping: int,
+    jitter: int,
+    skew: int,
+    lead: int,
+    depth: int,
+    tps: string,
+    tps-tone: int,
+    graph: string,
+    graph-area: string,
+    graph-top: int,
+    seat: string,
+    seat-red: bool,
+}
+
+export global Game {
+    // The pictures, where the app puts them: whole pixels of the window's
+    // each a pixel of the game's. `other` is the opponent's in training,
+    // beside it or in its corner.
+    in property <image> picture;
+    in property <length> picture-x;
+    in property <length> picture-y;
+    in property <length> picture-width;
+    in property <length> picture-height;
+    in property <bool> other-shown;
+    in property <image> other;
+    in property <length> other-x;
+    in property <length> other-y;
+    in property <length> other-width;
+    in property <length> other-height;
+    // The game's art behind the picture.
+    in property <image> backdrop;
+
+    in property <string> title;
+    in property <bool> menu;
+    in property <bool> training;
+    // A replay: where it is, how much of it is ready to jump to, how
+    // fast it goes, and whether its bar shows.
+    in property <bool> replay;
+    // A match: starting (and waiting on the opponent's side), or
+    // reconnecting; and its frame delay.
+    in property <bool> fight;
+    in property <bool> waiting;
+    in property <bool> reconnecting;
+    in property <int> frame-delay;
+    in property <bool> paused;
+    in property <bool> booting;
+    // (How long it has, while it does.)
+    in property <string> booting-for;
+    in property <float> position;
+    in property <float> ready;
+    in property <[float]> marks;
+    in property <string> time;
+    in property <string> speed;
+    in property <bool> transport;
+    in property <bool> swapped;
+    in property <string> opponent-view;
+    // A match's builds, in a drawer over it: whose shows (0 mine, 1 the
+    // opponent's), the opponent's name, and why theirs can't be seen.
+    // A match's builds beside it: mine on the left, the opponent's on the
+    // right (or a note that they hid it), each shown or not and as wide as
+    // dragged; and which has the keys, if one does (-1 the game has them).
+    in property <bool> mine-shown;
+    in property <bool> theirs-shown;
+    in property <BuildData> mine;
+    in property <BuildData> theirs;
+    in property <string> setup-them;
+    in property <string> theirs-note;
+    in property <int> setup-focus: -1;
+    in-out property <length> mine-width: 420px;
+    in-out property <length> theirs-width: 420px;
+    // `side`'s drawer dragged to `width`; `done` once let go.
+    callback resized(int, length, bool);
+    // A replay's bar: what is queued after it, and whether it follows.
+    in property <string> up-next;
+    in property <bool> autoplay;
+    in property <bool> fast;
+    // How to reach the menu, said as the game starts.
+    in property <bool> tip;
+    in property <[string]> tip-keys;
+
+    // A replay: where the pointer rests on its bar (-1 off it), the
+    // picture nearest there and its time; and the clip marked (-1 for an
+    // end unmarked).
+    in property <float> hover: -1;
+    in property <image> thumb;
+    in property <string> hover-time;
+    in property <float> clip-in: -1;
+    in property <float> clip-out: -1;
+    // The keys walk the controls on its bar.
+    in property <bool> on-bar;
+    // The pointer came onto the bar (true), or left it.
+    callback bar-hover(bool);
+    // Its bar's switches: the buttons each side holds shown over it, and
+    // 2× while either side's custom screen is open.
+    in property <bool> inputs;
+    in property <bool> speedup;
+    // The buttons held, by joyflag bit, at each side of the picture, with
+    // the player's name; and whether they are a DS's.
+    in property <[bool]> keys-left;
+    in property <[bool]> keys-right;
+    in property <string> name-left;
+    in property <string> name-right;
+    in property <bool> inputs-ds;
+
+    // A match's link: in a corner while it runs, and its panel over the
+    // corner while open (a click on the corner opens or closes it); and
+    // whether a delay can be suggested from the ping.
+    in property <bool> link-shown;
+    in property <bool> link-open;
+    in property <LinkFigures> link;
+    in property <bool> can-suggest;
+    callback link-toggle();
+    // The menu opens from a click (on its button, or on the tip).
+    callback open-menu();
+    callback delay(int);
+    callback suggest();
+
+    // The opponent's build breaks its game's rules: a card says so, a
+    // line each, until put away. `warning` is 0 put away, 1 show or hide
+    // the lines.
+    in property <[string]> warnings;
+    in property <bool> warnings-open;
+    callback warning(int);
+
+    // The pointer over the picture, for a DS's touch screen: `kind` is
+    // 0 moved, 1 down, 2 up, at `x`, `y` in the picture.
+    callback pointer(int, length, length);
+    // The pointer on a replay's bar, at `at` along it (0 to 1): `kind`
+    // is 0 resting there, 1 pressed, 2 dragged, 3 let go, 4 gone off it.
+    callback scrub(int, float);
+}
+
+// A button of a console, lit while it is held.
+component PadKey inherits Rectangle {
+    in property <bool> lit;
+    in property <string> text;
+    in property <Sign> sign;
+    border-width: 1px;
+    border-color: root.lit ? Theme.gold : Theme.key-line;
+    background: root.lit ? Theme.gold : Theme.inset;
+    if root.sign != Sign.none: Icon {
+        sign: root.sign;
+        ink: root.lit ? Theme.gold-ink : Theme.muted;
+        size: 10px;
+    }
+    Text {
+        text: root.text;
+        color: root.lit ? Theme.gold-ink : Theme.muted;
+        font-size: 10px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// A thing to click on a match's strip.
+component StripButton inherits Rectangle {
+    in property <Sign> sign;
+    in property <string> text;
+    callback clicked();
+    min-width: 24px;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        Icon {
+            sign: root.sign;
+            ink: hit.has-hover ? Theme.gold : Theme.soft;
+            size: 12px;
+        }
+
+        if root.text != "": Text {
+            text: root.text;
+            color: hit.has-hover ? Theme.gold : Theme.soft;
+            font-size: 12px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+
+    hit := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// A console's buttons, as a replay's side held them.
+component PadView inherits Rectangle {
+    in property <[bool]> keys;
+    in property <bool> ds;
+    in property <string> name;
+    width: 212px;
+    height: 150px;
+    background: Theme.shade;
+    border-width: 1px;
+    border-color: Theme.line;
+    PadKey { x: 10px; y: 10px; width: 56px; height: 16px; border-radius: 8px; text: "L"; lit: root.keys[9]; }
+    PadKey { x: parent.width - 66px; y: 10px; width: 56px; height: 16px; border-radius: 8px; text: "R"; lit: root.keys[8]; }
+    if root.ds: PadKey { x: (parent.width - 48px) / 2; y: 10px; width: 48px; height: 16px; border-radius: 8px; text: "MIC"; lit: root.keys[12]; }
+    PadKey { x: 38px; y: 36px; width: 24px; height: 24px; sign: Sign.pad-up; lit: root.keys[6]; }
+    PadKey { x: 14px; y: 60px; width: 24px; height: 24px; sign: Sign.pad-left; lit: root.keys[5]; }
+    PadKey { x: 38px; y: 60px; width: 24px; height: 24px; }
+    PadKey { x: 62px; y: 60px; width: 24px; height: 24px; sign: Sign.pad-right; lit: root.keys[4]; }
+    PadKey { x: 38px; y: 84px; width: 24px; height: 24px; sign: Sign.pad-down; lit: root.keys[7]; }
+    if !root.ds: PadKey { x: 128px; y: 66px; width: 30px; height: 30px; border-radius: 15px; text: "B"; lit: root.keys[1]; }
+    if !root.ds: PadKey { x: 166px; y: 46px; width: 30px; height: 30px; border-radius: 15px; text: "A"; lit: root.keys[0]; }
+    if root.ds: PadKey { x: 150px; y: 34px; width: 26px; height: 26px; border-radius: 13px; text: "X"; lit: root.keys[10]; }
+    if root.ds: PadKey { x: 124px; y: 58px; width: 26px; height: 26px; border-radius: 13px; text: "Y"; lit: root.keys[11]; }
+    if root.ds: PadKey { x: 176px; y: 58px; width: 26px; height: 26px; border-radius: 13px; text: "A"; lit: root.keys[0]; }
+    if root.ds: PadKey { x: 150px; y: 82px; width: 26px; height: 26px; border-radius: 13px; text: "B"; lit: root.keys[1]; }
+    PadKey { x: 56px; y: 114px; width: 48px; height: 12px; border-radius: 6px; lit: root.keys[2]; }
+    PadKey { x: 112px; y: 114px; width: 48px; height: 12px; border-radius: 6px; lit: root.keys[3]; }
+    Text { x: 56px; y: 126px; width: 48px; text: "SELECT"; color: Theme.dim; font-size: 8px; horizontal-alignment: center; }
+    Text { x: 112px; y: 126px; width: 48px; text: "START"; color: Theme.dim; font-size: 8px; horizontal-alignment: center; }
+    Text {
+        x: 8px;
+        y: parent.height + 4px;
+        width: parent.width - 16px;
+        text: root.name;
+        color: Theme.soft;
+        font-size: 12px;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+}
+
+component MenuItem inherits Button {
+    height: 52px;
+    font-size: 16px;
+    least: 424px;
+}
+
+// One of the controls on a replay's bar, drawn as a sign. What it is (and
+// its key) is said on the bar while the pointer or the focus is on it.
+component BarButton inherits IconButton {
+    in property <string> key;
+    in-out property <string> caption;
+    property <string> said: root.label + (root.key != "" && !Nav.pad ? "  (" + root.key + ")" : "");
+    property <bool> pointed: root.hovered || (Game.on-bar && root.focused);
+    width: 36px;
+    height: 34px;
+    icon-size: 18px;
+    changed pointed => {
+        if root.pointed {
+            root.caption = root.said;
+        } else if root.caption == root.said {
+            root.caption = "";
+        }
+    }
+    changed said => {
+        if root.pointed {
+            root.caption = root.said;
+        }
+    }
+}
+
+// Between the bar's controls that go together and the next.
+component BarGap inherits Rectangle {
+    width: 17px;
+    Rectangle {
+        width: 1px;
+        height: 18px;
+        background: Theme.line;
+    }
+}
+
+// How good a link is: four bars, lit up to `level` (0 none), green, gold
+// or red.
+component Bars inherits Rectangle {
+    in property <int> level;
+    property <color> tone: root.level >= 3 ? Theme.action : root.level == 2 ? Theme.gold : Theme.bad;
+    width: 22px;
+    height: 14px;
+    for bar[i] in 4: Rectangle {
+        x: i * 6px;
+        y: root.height - self.height;
+        width: 4px;
+        height: 5px + i * 3px;
+        background: root.level > i ? root.tone : Theme.dead-line;
+    }
+}
+
+// A match's link in a corner, for the whole match: its bars and the round
+// trip. A click opens the panel over it, and another closes it.
+component Connection inherits Rectangle {
+    width: 132px;
+    height: 30px;
+    background: Theme.shade;
+    border-width: 1px;
+    border-color: Game.link-open || hit.has-hover ? Theme.gold : Theme.line;
+    Bars {
+        x: 12px;
+        y: (parent.height - self.height) / 2;
+        level: Game.link.level;
+    }
+
+    Text {
+        x: 42px;
+        width: parent.width - self.x - 12px;
+        text: Game.link.ping < 0 ? "–" : Game.link.ping + " ms";
+        color: Theme.text;
+        font-family: "Noto Sans Mono";
+        font-size: 13px;
+        font-weight: 700;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+
+    hit := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            Game.link-toggle();
+        }
+    }
+}
+
+// One of the panel's figures: its name at the left and its value at the
+// right, in fixed-width digits, in a tone where it says the link does badly.
+component LinkRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> tone: Theme.text;
+    in property <Sign> sign;
+    height: 20px;
+    if root.sign != Sign.none: Icon {
+        x: figure.x - self.width - 5px;
+        sign: root.sign;
+        ink: root.tone;
+        size: 11px;
+    }
+
+    Label {
+        x: 0;
+        width: max(0px, parent.width - figure.width - (root.sign != Sign.none ? 24px : 8px));
+        height: parent.height;
+        text: root.label;
+        font-size: 10px;
+        overflow: elide;
+    }
+
+    figure := Text {
+        x: parent.width - self.width;
+        width: min(self.preferred-width, parent.width * 0.6);
+        height: parent.height;
+        text: root.value;
+        color: root.tone;
+        font-family: "Noto Sans Mono";
+        font-size: 12px;
+        font-weight: 700;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+// The link's panel, over its corner while open, live: the round trip's last
+// ten seconds as a graph; then the link (the round trip and how unsteady it
+// is, the clocks' skew, this side's lead) beside the match (its frame delay,
+// to change, the deepest the rollbacks went, how fast it runs, whose seat);
+// and a delay suggested from the ping. The match goes on under it: it takes
+// no keys.
+component LinkPanel inherits Rectangle {
+    property <LinkFigures> f: Game.link;
+    property <length> column: (self.width - 24px - 16px) / 2;
+    property <length> top: 98px;
+    // The round trip's tone, as the bars'.
+    property <color> tone: root.f.level >= 3 ? Theme.action : root.f.level == 2 ? Theme.gold : Theme.bad;
+    property <color> good: Theme.text;
+    height: root.top + 4 * 20px + 12px + 36px;
+    Cut {
+        cut: 12px;
+        background: Theme.panel;
+    }
+
+    // (Clicks on it aren't the game's.)
+    TouchArea { }
+
+    Label {
+        x: 12px;
+        y: 10px;
+        width: parent.width - 24px - 34px;
+        height: 20px;
+        text: Tr.up("link-connection");
+        color: Theme.text;
+    }
+
+    Bars {
+        x: parent.width - 12px - self.width;
+        y: 13px;
+        level: root.f.level;
+    }
+
+    // The graph: the round trip at its top, and a line across at half of it.
+    Rectangle {
+        x: 12px;
+        y: 38px;
+        width: parent.width - 24px;
+        height: 52px;
+        background: Theme.inset;
+        Rectangle {
+            x: 0;
+            y: parent.height / 2;
+            height: 1px;
+            background: Theme.line;
+        }
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            commands: root.f.graph-area;
+            fill: root.tone.with-alpha(0.18);
+            viewbox-width: 99;
+            viewbox-height: 100;
+            fit: fill;
+        }
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            commands: root.f.graph;
+            stroke: root.tone;
+            stroke-width: 1.5px;
+            viewbox-width: 99;
+            viewbox-height: 100;
+            fit: fill;
+        }
+
+        Text {
+            x: 4px;
+            y: 2px;
+            text: root.f.graph-top + " ms";
+            color: Theme.muted;
+            font-family: "Noto Sans Mono";
+            font-size: 10px;
+        }
+    }
+
+    // The link.
+    LinkRow {
+        x: 12px;
+        y: root.top;
+        width: root.column;
+        label: Tr.up("link-round-trip");
+        value: root.f.ping < 0 ? "–" : root.f.ping + " ms";
+        tone: root.f.level >= 3 ? root.good : root.tone;
+    }
+
+    LinkRow {
+        x: 12px;
+        y: root.top + 20px;
+        width: root.column;
+        label: Tr.up("link-jitter");
+        value: root.f.jitter < 0 ? "–" : root.f.jitter + " ms";
+    }
+
+    LinkRow {
+        x: 12px;
+        y: root.top + 40px;
+        width: root.column;
+        label: Tr.up("session-stat-skew");
+        value: root.f.skew > 0 ? "+" + root.f.skew : "" + root.f.skew;
+        tone: abs(root.f.skew) <= 3 ? root.good : abs(root.f.skew) <= 7 ? Theme.gold : Theme.bad;
+    }
+
+    LinkRow {
+        x: 12px;
+        y: root.top + 60px;
+        width: root.column;
+        label: Tr.up("session-stat-lead");
+        value: root.f.lead > 0 ? "+" + root.f.lead : "" + root.f.lead;
+        tone: abs(root.f.lead) <= 8 ? root.good : abs(root.f.lead) <= 16 ? Theme.gold : Theme.bad;
+    }
+
+    // The match.
+    Rectangle {
+        x: parent.width - 12px - root.column;
+        y: root.top;
+        width: root.column;
+        height: 20px;
+        Label {
+            x: 0;
+            width: parent.width - 66px;
+            height: parent.height;
+            text: Tr.up("settings-netplay-frame-delay");
+            font-size: 10px;
+            overflow: elide;
+        }
+
+        HorizontalLayout {
+            x: parent.width - 64px;
+            width: 64px;
+            StripButton {
+                sign: Sign.back;
+                clicked => { Game.delay(-1); }
+            }
+
+            Text {
+                min-width: 16px;
+                text: Game.frame-delay;
+                color: Theme.text;
+                font-family: "Noto Sans Mono";
+                font-size: 12px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            StripButton {
+                sign: Sign.forth;
+                clicked => { Game.delay(1); }
+            }
+        }
+    }
+
+    LinkRow {
+        x: parent.width - 12px - root.column;
+        y: root.top + 20px;
+        width: root.column;
+        label: Tr.up("link-rollback");
+        value: root.f.depth;
+        tone: root.f.depth <= 2 ? root.good : root.f.depth <= 5 ? Theme.gold : Theme.bad;
+    }
+
+    LinkRow {
+        x: parent.width - 12px - root.column;
+        y: root.top + 40px;
+        width: root.column;
+        label: Tr.up("link-speed");
+        value: root.f.tps;
+        tone: root.f.tps-tone <= 1 ? root.good : root.f.tps-tone == 2 ? Theme.gold : Theme.bad;
+    }
+
+    LinkRow {
+        x: parent.width - 12px - root.column;
+        y: root.top + 60px;
+        width: root.column;
+        label: Tr.up("link-seat");
+        value: root.f.seat;
+        sign: Sign.on;
+        tone: root.f.seat-red ? Theme.you-line : Theme.them-line;
+    }
+
+    if Game.can-suggest: Button {
+        x: 12px;
+        y: root.top + 4 * 20px + 6px;
+        width: parent.width - 24px;
+        height: 30px;
+        font-size: 11px;
+        text: Tr.up("lobby-frame-delay-suggest");
+        nav: "link.suggest";
+    }
+}
+
+// A build of the match beside it (`side` 0 on the left, 1 on the right),
+// dragged wider or narrower by its inner edge.
+component Drawer inherits Rectangle {
+    in property <int> side;
+    // What its controls are called to the focus.
+    in property <string> name;
+    in property <string> title;
+    // Said instead of the build: that it is hidden.
+    in property <string> note;
+    in property <BuildData> data;
+    // Whether it has the keys.
+    in property <bool> focused;
+    callback resized(length, bool);
+    background: Theme.panel;
+    // (Clicks on it aren't the game's.)
+    TouchArea { }
+
+    Rectangle {
+        x: root.side == 0 ? parent.width - 1px : 0px;
+        width: 1px;
+        background: root.focused ? Theme.gold : Theme.line;
+    }
+
+    HorizontalLayout {
+        x: 24px;
+        y: 20px;
+        width: parent.width - 48px;
+        height: 36px;
+        spacing: 8px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.title;
+            color: root.focused ? Theme.gold : Theme.soft;
+            font-family: Theme.display;
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: Theme.tracked ? 1.5px : 0px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        // (Back to the game, the drawer left open.)
+        if root.focused: Button {
+            font-size: 12px;
+            pad: 12px;
+            text: Tr.up("session-resume");
+            nav: root.name + ".resume";
+        }
+        IconButton {
+            width: 40px;
+            height: 40px;
+            icon-size: 16px;
+            icon: @image-url("../icons/close.svg");
+            label: Tr.t("playback-close");
+            boxed: true;
+            nav: root.name + ".close";
+        }
+    }
+
+    if root.note == "": BuildView {
+        x: 24px;
+        y: 72px;
+        width: parent.width - 48px;
+        height: parent.height - self.y - 20px;
+        data: root.data;
+        nav: root.name;
+    }
+    if root.note != "": Text {
+        x: 24px;
+        y: 72px;
+        width: parent.width - 48px;
+        text: root.note;
+        color: Theme.muted;
+        font-size: 14px;
+        wrap: word-wrap;
+    }
+
+    // (Its inner edge, to drag.)
+    TouchArea {
+        x: root.side == 0 ? parent.width - 6px : 0px;
+        width: 6px;
+        mouse-cursor: ew-resize;
+        moved => {
+            if self.pressed {
+                root.resized(root.width + (root.side == 0 ? 1 : -1) * (self.mouse-x - self.pressed-x), false);
+            }
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up {
+                root.resized(root.width, true);
+            }
+        }
+    }
+}
+
+export component GameScreen inherits Rectangle {
+    // (The drawers' widths: two leave the game more room than one does.)
+    property <length> mine-w: clamp(Game.mine-width, 280px, self.width * (Game.theirs-shown ? 0.35 : 0.45));
+    property <length> theirs-w: clamp(Game.theirs-width, 280px, self.width * (Game.mine-shown ? 0.35 : 0.45));
+    // What the control of a replay's bar pointed at is.
+    property <string> bar-caption;
+    property <bool> bar-up: Game.replay && (Game.transport || Game.paused || Game.hover >= 0) && !Game.menu;
+    background: #000000;
+
+    Image {
+        width: 100%;
+        height: 100%;
+        source: Game.backdrop;
+        image-fit: cover;
+        opacity: 0.35;
+    }
+
+    Image {
+        x: Game.picture-x;
+        y: Game.picture-y;
+        width: Game.picture-width;
+        height: Game.picture-height;
+        source: Game.picture;
+        image-rendering: pixelated;
+    }
+
+    // (A replay is played and paused by a press beside its picture, too.)
+    if Game.replay: TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                Game.pointer(1, 0, 0);
+            }
+        }
+    }
+
+    TouchArea {
+        x: Game.picture-x;
+        y: Game.picture-y;
+        width: Game.picture-width;
+        height: Game.picture-height;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                Game.pointer(1, self.mouse-x, self.mouse-y);
+            } else if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                Game.pointer(2, self.mouse-x, self.mouse-y);
+            }
+        }
+        moved => {
+            Game.pointer(0, self.mouse-x, self.mouse-y);
+        }
+    }
+
+    if Game.other-shown: Rectangle {
+        x: Game.other-x - 2px;
+        y: Game.other-y - 2px;
+        width: Game.other-width + 4px;
+        height: Game.other-height + 4px;
+        background: Theme.line;
+        Image {
+            x: 2px;
+            y: 2px;
+            width: Game.other-width;
+            height: Game.other-height;
+            source: Game.other;
+            image-rendering: pixelated;
+        }
+    }
+
+    if Game.warnings.length > 0 && !Game.menu: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 16px;
+        width: min(600px, parent.width - 32px);
+        height: card.preferred-height;
+        background: #241d0c;
+        border-width: 1.5px;
+        border-color: Theme.gold;
+        // (Clicks on it aren't the game's.)
+        TouchArea { }
+
+        card := VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 8px;
+                Icon {
+                    sign: Sign.warning;
+                    ink: Theme.gold;
+                    size: 17px;
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: Tr.t("session-build-warning-title");
+                    color: Theme.gold;
+                    font-size: 15px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+
+                StripButton {
+                    sign: Sign.remove;
+                    clicked => { Game.warning(0); }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                StripButton {
+                    sign: Game.warnings-open ? Sign.shut : Sign.open;
+                    text: Game.warnings-open ? Tr.t("session-build-warning-hide-violations") : Tr.t("session-build-warning-show-violations");
+                    clicked => { Game.warning(1); }
+                }
+            }
+
+            if Game.warnings-open: VerticalLayout {
+                spacing: 4px;
+                for line in Game.warnings: HorizontalLayout {
+                    spacing: 7px;
+                    Text {
+                        text: "•";
+                        color: Theme.soft;
+                        font-size: 12px;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: line;
+                        color: Theme.soft;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+
+    if Game.fast: Rectangle {
+        x: parent.width - self.width - 16px;
+        y: 16px;
+        width: 64px;
+        height: 30px;
+        background: Theme.shade;
+        border-width: 1px;
+        border-color: Theme.gold;
+        HorizontalLayout {
+            alignment: center;
+            spacing: 5px;
+            Icon {
+                sign: Sign.fast;
+                ink: Theme.gold;
+            }
+
+            Text {
+                text: "4×";
+                color: Theme.gold;
+                font-family: Theme.display;
+                font-size: 14px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // A priming walk holds the game up: what it's doing, and for how long
+    // (a walk ends when the games say so, not at a fraction to show).
+    if (Game.replay || Game.fight) && (Game.booting || Game.waiting) && !Game.menu: VerticalLayout {
+        x: 24px;
+        width: parent.width - 48px;
+        alignment: center;
+        spacing: 6px;
+        Text {
+            text: Game.replay ? Tr.t("playback-priming-replay") : Game.waiting ? Tr.t("playback-priming-peer") : Tr.t("playback-priming-match");
+            color: Theme.text;
+            font-size: 18px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: Game.replay ? Tr.t("playback-priming-replay-detail") : Game.waiting ? Tr.t("playback-priming-peer-detail") : Tr.t("playback-priming-match-detail");
+            color: Theme.soft;
+            font-size: 14px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        Text {
+            text: Game.booting-for;
+            color: Theme.muted;
+            font-family: "Noto Sans Mono";
+            font-size: 13px;
+            horizontal-alignment: center;
+        }
+    }
+
+    if Game.fight && Game.reconnecting && !Game.menu: Rectangle {
+        background: Theme.shade;
+        VerticalLayout {
+            alignment: center;
+            spacing: 8px;
+            Text {
+                text: Tr.t("playback-reconnecting");
+                color: Theme.text;
+                font-size: 22px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: Tr.t("playback-reconnecting-detail");
+                color: Theme.soft;
+                font-size: 15px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    // A match's link, in the corner of the room the game has; its panel
+    // over it. (Above the key hints while they show.)
+    if Game.fight && Game.link-shown: corner := Connection {
+        x: parent.width - self.width - 16px - (Game.theirs-shown ? root.theirs-w : 0px);
+        y: parent.height - self.height - 16px - (Game.menu || Game.setup-focus >= 0 ? 44px : 0px);
+    }
+    if Game.fight && Game.link-shown && Game.link-open: LinkPanel {
+        width: 360px;
+        x: parent.width - self.width - 16px - (Game.theirs-shown ? root.theirs-w : 0px);
+        y: max(8px, parent.height - 30px - 16px - (Game.menu || Game.setup-focus >= 0 ? 44px : 0px) - self.height - 8px);
+    }
+
+    // Each side's buttons, over a replay, above its bar when it shows.
+    if Game.replay && Game.inputs && !Game.menu: PadView {
+        x: 16px;
+        y: parent.height - self.height - 24px - (root.bar-up ? 84px : 0px);
+        keys: Game.keys-left;
+        name: Game.name-left;
+        ds: Game.inputs-ds;
+    }
+    if Game.replay && Game.inputs && !Game.menu: PadView {
+        x: parent.width - self.width - 16px;
+        y: parent.height - self.height - 24px - (root.bar-up ? 84px : 0px);
+        keys: Game.keys-right;
+        name: Game.name-right;
+        ds: Game.inputs-ds;
+    }
+
+    // A replay's bar. Over it, where the replay is (what is ready to jump to
+    // behind it, its rounds and the clip marked): a press goes there, a drag
+    // runs through it, and the pointer resting on it shows the picture
+    // there. Under that its controls: play, the time and the speed at the
+    // left; at the right how it shows, the clip, the queue, and the menu.
+    // Each has a key of its own, and Enter puts the focus on them.
+    if root.bar-up: Rectangle {
+        x: 0;
+        y: parent.height - self.height;
+        width: parent.width;
+        height: 84px;
+        background: Theme.shade;
+        // (A click between the controls isn't the picture's.)
+        plate := TouchArea { }
+
+        property <bool> pointed: plate.has-hover || root.bar-caption != "";
+        changed pointed => {
+            Game.bar-hover(self.pointed);
+        }
+        Rectangle {
+            y: 0;
+            height: 1px;
+            background: Theme.line;
+        }
+
+        Rectangle {
+            x: 24px;
+            y: 8px;
+            width: parent.width - 48px;
+            height: 24px;
+            bar := Rectangle {
+                y: (parent.height - self.height) / 2;
+                height: 6px;
+                background: Theme.inset;
+                border-width: 1px;
+                border-color: Theme.dead-line;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(Game.ready, 0, 1);
+                    background: Theme.raised-hover;
+                }
+
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(Game.position, 0, 1);
+                    background: Theme.gold;
+                }
+
+                for mark in Game.marks: Rectangle {
+                    x: parent.width * mark - 1px;
+                    y: -3px;
+                    width: 2px;
+                    height: 12px;
+                    background: Theme.soft;
+                }
+
+                // (The clip: its span, from one end to the other or the bar's.)
+                if Game.clip-in >= 0 || Game.clip-out >= 0: Rectangle {
+                    x: parent.width * max(Game.clip-in, 0);
+                    y: -6px;
+                    width: parent.width * ((Game.clip-out >= 0 ? Game.clip-out : 1) - max(Game.clip-in, 0));
+                    height: 18px;
+                    background: Theme.gold-tint;
+                    border-width: 1px;
+                    border-color: Theme.gold-glow;
+                }
+                if Game.clip-in >= 0: Rectangle {
+                    x: parent.width * Game.clip-in - 1px;
+                    y: -8px;
+                    width: 3px;
+                    height: 22px;
+                    background: Theme.gold;
+                }
+                if Game.clip-out >= 0: Rectangle {
+                    x: parent.width * Game.clip-out - 1px;
+                    y: -8px;
+                    width: 3px;
+                    height: 22px;
+                    background: Theme.gold;
+                }
+
+                if Game.hover >= 0: Rectangle {
+                    x: parent.width * Game.hover - 1px;
+                    y: -5px;
+                    width: 2px;
+                    height: 16px;
+                    background: Theme.text;
+                }
+
+                TouchArea {
+                    y: -12px;
+                    height: parent.height + 24px;
+                    mouse-cursor: pointer;
+                    pointer-event(e) => {
+                        if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                            Game.scrub(1, clamp(self.mouse-x / self.width, 0, 1));
+                        } else if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
+                            Game.scrub(3, clamp(self.mouse-x / self.width, 0, 1));
+                        }
+                    }
+                    moved => {
+                        Game.scrub(2, clamp(self.mouse-x / self.width, 0, 1));
+                    }
+                    changed mouse-x => {
+                        if self.has-hover && !self.pressed {
+                            Game.scrub(0, clamp(self.mouse-x / self.width, 0, 1));
+                        }
+                    }
+                    changed has-hover => {
+                        if !self.has-hover {
+                            Game.scrub(4, 0);
+                        }
+                    }
+                }
+
+                // The picture where the pointer rests, and its time.
+                if Game.hover >= 0: Rectangle {
+                    property <bool> wide: Game.thumb.width >= Game.thumb.height;
+                    property <length> shot-width: self.wide ? 180px : 120px * Game.thumb.width / max(1, Game.thumb.height);
+                    property <length> shot-height: self.wide ? 180px * Game.thumb.height / max(1, Game.thumb.width) : 120px;
+                    width: self.shot-width + 8px;
+                    height: self.shot-height + 28px;
+                    x: clamp(parent.width * Game.hover - self.width / 2, -40px, parent.width - self.width + 40px);
+                    y: -self.height - 22px;
+                    background: Theme.shade;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    Image {
+                        x: 4px;
+                        y: 4px;
+                        width: parent.shot-width;
+                        height: parent.shot-height;
+                        source: Game.thumb;
+                        image-rendering: pixelated;
+                    }
+
+                    Text {
+                        y: parent.shot-height + 6px;
+                        height: 20px;
+                        width: parent.width;
+                        text: Game.hover-time;
+                        color: Theme.gold;
+                        font-size: 12px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            x: 18px;
+            y: 40px;
+            width: self.preferred-width;
+            height: 34px;
+            BarButton {
+                icon: Game.paused ? @image-url("../icons/play.svg") : @image-url("../icons/pause.svg");
+                label: Game.paused ? Tr.t("playback-play") : Tr.t("playback-pause");
+                key: Tr.t("replay-key-space");
+                on: true;
+                caption <=> root.bar-caption;
+                nav: "bar.play";
+            }
+
+            Rectangle {
+                width: 8px;
+            }
+
+            Text {
+                text: Game.time;
+                color: Theme.text;
+                font-size: 14px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+
+            BarGap { }
+
+            StepArrow {
+                nav: "bar.speed";
+                by: -1;
+            }
+
+            Text {
+                width: 44px;
+                text: Game.speed;
+                color: Theme.soft;
+                font-size: 14px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            StepArrow {
+                nav: "bar.speed";
+                by: 1;
+            }
+        }
+
+        // (What the control pointed at is; else the keys.)
+        Rectangle {
+            x: 330px;
+            y: 40px;
+            width: controls.x - self.x - 12px;
+            height: 34px;
+            clip: true;
+            if root.bar-caption != "": Text {
+                x: 0;
+                width: parent.width;
+                height: parent.height;
+                text: root.bar-caption;
+                color: Theme.text;
+                font-size: 13px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if root.bar-caption == "": HorizontalLayout {
+                x: 0;
+                width: self.preferred-width;
+                height: parent.height;
+                spacing: 6px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                for hint in [
+                    { one: Nav.pad ? "◀" : "←", two: Nav.pad ? "▶" : "→", text: Tr.t("replay-seek") },
+                    { one: Nav.pad ? "▲" : "↑", two: Nav.pad ? "▼" : "↓", text: Tr.t("playback-speed") },
+                    { one: Nav.pad ? "X" : "Enter", two: "", text: Tr.t("replay-controls") },
+                ]: HorizontalLayout {
+                    spacing: 5px;
+                    padding-right: 10px;
+                    KeyCap {
+                        text: hint.one;
+                    }
+
+                    if hint.two != "": KeyCap {
+                        text: hint.two;
+                    }
+                    Text {
+                        text: hint.text;
+                        color: Theme.muted;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        controls := HorizontalLayout {
+            x: parent.width - self.width - 18px;
+            y: 40px;
+            width: self.preferred-width;
+            height: 34px;
+            BarButton {
+                icon: @image-url("../icons/swap.svg");
+                label: Tr.t("training-swap");
+                key: "Tab";
+                on: Game.swapped;
+                caption <=> root.bar-caption;
+                nav: "bar.swap";
+            }
+
+            BarButton {
+                icon: @image-url("../icons/views.svg");
+                label: Tr.t("training-opponent-view") + ": " + Game.opponent-view;
+                key: "V";
+                on: Game.other-shown;
+                caption <=> root.bar-caption;
+                nav: "bar.view";
+            }
+
+            BarButton {
+                icon: @image-url("../icons/pad.svg");
+                label: Tr.t("playback-input-display");
+                on: Game.inputs;
+                caption <=> root.bar-caption;
+                nav: "bar.inputs";
+            }
+
+            BarButton {
+                icon: @image-url("../icons/gauge.svg");
+                label: Tr.t("playback-speed-custom-screen");
+                key: "C";
+                on: Game.speedup;
+                caption <=> root.bar-caption;
+                nav: "bar.speedup";
+            }
+
+            BarGap { }
+
+            VerticalLayout {
+                alignment: center;
+                padding-right: 4px;
+                Image {
+                    width: 16px;
+                    height: 16px;
+                    source: @image-url("../icons/scissors.svg");
+                    colorize: Theme.dim;
+                }
+            }
+
+            BarButton {
+                icon: @image-url("../icons/clip-in.svg");
+                label: Tr.t("playback-clip-start");
+                key: "[";
+                on: Game.clip-in >= 0;
+                caption <=> root.bar-caption;
+                nav: "bar.clip-in";
+            }
+
+            BarButton {
+                icon: @image-url("../icons/clip-out.svg");
+                label: Tr.t("playback-clip-end");
+                key: "]";
+                on: Game.clip-out >= 0;
+                caption <=> root.bar-caption;
+                nav: "bar.clip-out";
+            }
+
+            BarButton {
+                icon: @image-url("../icons/film.svg");
+                label: Tr.t("playback-clip-export");
+                key: "E";
+                enabled: Game.clip-in >= 0 && Game.clip-out >= 0;
+                caption <=> root.bar-caption;
+                nav: "bar.clip-export";
+            }
+
+            BarButton {
+                icon: @image-url("../icons/close.svg");
+                label: Tr.t("playback-clip-clear");
+                key: "X";
+                enabled: Game.clip-in >= 0 || Game.clip-out >= 0;
+                caption <=> root.bar-caption;
+                nav: "bar.clip-clear";
+            }
+
+            BarGap { }
+
+            if Game.up-next != "": BarButton {
+                icon: @image-url("../icons/next.svg");
+                label: Game.up-next;
+                key: "N";
+                caption <=> root.bar-caption;
+                nav: "bar.next";
+            }
+            if Game.up-next != "": BarButton {
+                icon: @image-url("../icons/queue.svg");
+                label: Tr.t("playback-queue-autoplay");
+                on: Game.autoplay;
+                caption <=> root.bar-caption;
+                nav: "bar.autoplay";
+            }
+            if Game.up-next != "": BarGap { }
+            BarButton {
+                icon: @image-url("../icons/menu.svg");
+                label: Tr.t("hint-menu");
+                key: "Esc";
+                caption <=> root.bar-caption;
+                nav: "bar.menu";
+            }
+        }
+    }
+
+    // (For the pointer: the menu's button, in the corner the tip shows
+    // in, while the pointer is near it.)
+    if !Game.menu && Game.setup-focus < 0: corner-hover := TouchArea {
+        x: 0;
+        y: 0;
+        width: 140px;
+        height: 64px;
+        if corner-hover.has-hover && !Game.tip: Rectangle {
+            x: 16px;
+            y: 16px;
+            width: menu-label.preferred-width + 24px;
+            height: 34px;
+            background: corner-click.has-hover ? Theme.raised : Theme.shade;
+            border-width: 1px;
+            border-color: corner-click.has-hover ? Theme.gold : Theme.line;
+            menu-label := Text {
+                x: 12px;
+                text: "≡  " + Tr.t("hint-menu");
+                color: Theme.text;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+
+            corner-click := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    Game.open-menu();
+                }
+            }
+        }
+    }
+
+    if Game.tip && !Game.menu: Rectangle {
+        x: 16px;
+        y: 16px;
+        width: tip.preferred-width + 24px;
+        height: 34px;
+        background: Theme.shade;
+        border-width: 1px;
+        border-color: Theme.line;
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                Game.open-menu();
+            }
+        }
+
+        tip := HorizontalLayout {
+            x: 12px;
+            spacing: 6px;
+            for key in Game.tip-keys: VerticalLayout {
+                alignment: center;
+                KeyCap {
+                    text: key;
+                }
+            }
+            Text {
+                text: Tr.t("hint-menu");
+                color: Theme.soft;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    if Game.menu: Rectangle {
+        background: Theme.shade;
+        TouchArea { }
+
+        Cut {
+            x: panel.x;
+            y: panel.y;
+            width: panel.width;
+            height: panel.height;
+            cut: 18px;
+            line: Theme.line;
+        }
+
+        panel := VerticalLayout {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 480px;
+            height: self.preferred-height;
+            padding: 28px;
+            spacing: 12px;
+            Label {
+                text: Game.replay ? Tr.up("tab-replays") : Game.fight ? Tr.up("play-fight") : Game.training ? Tr.up("play-training") : Tr.up("play-solo");
+            }
+
+            Title {
+                text: Game.title;
+                wrap: word-wrap;
+                overflow: clip;
+            }
+
+            Rectangle {
+                height: 6px;
+            }
+
+            MenuItem {
+                text: Tr.up("session-resume");
+                kind: ButtonKind.main;
+                nav: "menu.resume";
+            }
+
+            if Game.training: MenuItem {
+                text: Tr.up("training-swap");
+                nav: "menu.swap";
+            }
+            if Game.training: MenuItem {
+                text: Tr.t("training-opponent-view").to-uppercase() + ": " + Game.opponent-view.to-uppercase();
+                nav: "menu.view";
+            }
+            if Game.fight: HorizontalLayout {
+                spacing: 8px;
+                MenuItem {
+                    least: 206px;
+                    text: Tr.up("session-self");
+                    sign: Game.mine-shown ? Sign.on : Sign.off;
+                    nav: "menu.setup";
+                    nav-index: 0;
+                }
+
+                MenuItem {
+                    least: 206px;
+                    text: Tr.up("session-opponent");
+                    sign: Game.theirs-shown ? Sign.on : Sign.off;
+                    nav: "menu.setup";
+                    nav-index: 1;
+                }
+            }
+            if Game.fight: MenuItem {
+                text: Tr.up("link-connection");
+                sign: Game.link-open ? Sign.on : Sign.off;
+                nav: "menu.link";
+            }
+            // (Left and right step it, and so do its arrows' clicks.)
+            if Game.fight: Rectangle {
+                height: 52px;
+                MenuItem {
+                    width: parent.width;
+                    text: Tr.t("settings-netplay-frame-delay").to-uppercase() + ":  " + Game.frame-delay;
+                    nav: "menu.delay";
+                }
+
+                StepArrow {
+                    x: 8px;
+                    width: 48px;
+                    height: parent.height;
+                    nav: "menu.delay";
+                    by: -1;
+                    lit: Nav.id == "menu.delay";
+                }
+
+                StepArrow {
+                    x: parent.width - 8px - self.width;
+                    width: 48px;
+                    height: parent.height;
+                    nav: "menu.delay";
+                    by: 1;
+                    lit: Nav.id == "menu.delay";
+                }
+            }
+            MenuItem {
+                text: Tr.up("tab-settings");
+                nav: "menu.settings";
+            }
+            MenuItem {
+                text: Game.replay ? Tr.up("replay-stop") : Game.fight ? Tr.up("playback-disconnect") : Tr.up("session-quit");
+                kind: ButtonKind.danger;
+                nav: "menu.quit";
+            }
+        }
+    }
+
+    if Game.mine-shown: Drawer {
+        x: 0;
+        y: 0;
+        height: parent.height - 48px;
+        width: root.mine-w;
+        side: 0;
+        name: "setup.mine";
+        title: Tr.up("session-self");
+        data: Game.mine;
+        focused: Game.setup-focus == 0;
+        resized(width, done) => { Game.resized(0, width, done); }
+    }
+    if Game.theirs-shown: Drawer {
+        x: parent.width - self.width;
+        y: 0;
+        height: parent.height - 48px;
+        width: root.theirs-w;
+        side: 1;
+        name: "setup.theirs";
+        title: Tr.up("session-opponent") + (Game.setup-them != "" ? "  ·  " + Game.setup-them : "");
+        note: Game.theirs-note;
+        data: Game.theirs;
+        focused: Game.setup-focus == 1;
+        resized(width, done) => { Game.resized(1, width, done); }
+    }
+}

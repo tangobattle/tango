@@ -1,6 +1,6 @@
 //! Match statistics and their cached on-disk form.
 //!
-//! [`ReplaySet::analyze`](crate::ReplaySet::analyze) re-simulates a
+//! [`ReplaySet::analysis`](crate::ReplaySet::analysis) re-simulates a
 //! recorded replay on a headless pair and extracts [`MatchStats`]: both
 //! players' HP, the chips they used, the verdicts their games
 //! announced, and where the rounds fell — all from the same telemetry
