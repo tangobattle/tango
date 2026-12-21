@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::time::Duration;
 use tango_match::screens::{Arrangement, Stacking};
 use tango_session::Priming;
-use tango_ui::{Game, PickRow, Screen, Shell, Theme};
+use tango_ui::{Control, Game, Part, PickRow, Screen, Shell, Theme};
 use web_time::Instant;
 
 /// How long the word on reaching the menu stays as a game starts.
@@ -35,15 +35,24 @@ const BAR_FOR: Duration = Duration::from_secs(3);
 /// above.
 const TRAINING_BAR: f32 = 48.0;
 
-/// Training's keys: each one's name on its cap and the control of the bar
-/// it presses, unless it is one that plays the game.
-const TRAINING_KEYS: [(&str, &str, &str); 6] = [
-    ("KeyP", "P", "bar.play"),
-    ("Period", ".", "bar.step"),
-    ("Minus", "-", "bar.slower"),
-    ("Equal", "=", "bar.faster"),
-    ("Tab", "Tab", "bar.swap"),
-    ("KeyV", "V", "bar.view"),
+/// What a key of training's does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Does {
+    /// What this control of the bar does.
+    Press(Control),
+    /// A step of the speed, down (-1) or up.
+    Speed(i32),
+}
+
+/// Training's keys: each one's name on its cap and what it does, unless it
+/// is one that plays the game.
+const TRAINING_KEYS: [(&str, &str, Does); 6] = [
+    ("KeyP", "P", Does::Press(Control::BarPlay)),
+    ("Period", ".", Does::Press(Control::BarStep)),
+    ("Minus", "-", Does::Speed(-1)),
+    ("Equal", "=", Does::Speed(1)),
+    ("Tab", "Tab", Does::Press(Control::BarSwap)),
+    ("KeyV", "V", Does::Press(Control::BarView)),
 ];
 
 /// A game being played.
@@ -252,7 +261,7 @@ impl App {
         self.close();
         self.screen = Screen::Game;
         self.ui.global::<Shell>().set_screen(Screen::Game);
-        self.nav.enter("game", "menu.resume");
+        self.nav.enter(Screen::Game, Control::MenuResume);
         self.ui.global::<Game>().set_on_bar(false);
         self.show_opponent_view();
         self.show_queue_next();
@@ -304,7 +313,7 @@ impl App {
         if let Some(playing) = &mut self.playing {
             playing.shown = [false; 2];
             playing.setup = None;
-            self.nav.close("setup.");
+            self.nav.close(Part::Setup);
             self.show_setup();
         }
         let Some(playing) = self.playing.take() else { return };
@@ -725,11 +734,7 @@ impl App {
     pub(super) fn setup_open(&self) -> Option<usize> {
         let playing = self.playing.as_ref()?;
         let held = playing.setup?;
-        Some(match self.nav.focused().map(|k| k.id.as_str()) {
-            Some(id) if id.starts_with("setup.mine.") => 0,
-            Some(id) if id.starts_with("setup.theirs.") => 1,
-            _ => held,
-        })
+        Some(self.nav.focused().and_then(|k| k.id.side()).unwrap_or(held))
     }
 
     /// Show `side`'s build beside the match, the keys in its drawer until
@@ -748,14 +753,15 @@ impl App {
         playing.setup = Some(side);
         playing.held.clear();
         if was_menu {
-            self.nav.close("menu.");
+            self.nav.close(Part::Menu);
             self.ui.global::<Game>().set_menu(false);
         }
         self.push_input();
-        let name = if side == 0 { "setup.mine" } else { "setup.theirs" };
-        let main = match &self.fight.setups[side] {
-            Some(_) => format!("{name}.tab"),
-            None => format!("{name}.resume"),
+        let main = match (&self.fight.setups[side], side) {
+            (Some(_), 0) => Control::SetupMineTab,
+            (Some(_), _) => Control::SetupTheirsTab,
+            (None, 0) => Control::SetupMineResume,
+            (None, _) => Control::SetupTheirsResume,
         };
         let at = match (
             &self.fight.setups[side],
@@ -765,9 +771,9 @@ impl App {
             _ => 0,
         };
         if had {
-            self.nav.focus(&main, at as i32);
+            self.nav.focus(main, at as i32);
         } else {
-            self.nav.open("setup.", Key::new(&main, at as i32));
+            self.nav.open(Part::Setup, Key::new(main, at as i32));
         }
         self.place_pictures();
         self.show_setup();
@@ -781,7 +787,7 @@ impl App {
         }
         playing.menu = false;
         playing.held.clear();
-        self.nav.close("setup.");
+        self.nav.close(Part::Setup);
         self.push_input();
         self.show_setup();
     }
@@ -794,7 +800,7 @@ impl App {
         if playing.setup.take().is_some() {
             playing.menu = false;
             playing.held.clear();
-            self.nav.close("setup.");
+            self.nav.close(Part::Setup);
             self.push_input();
         }
         self.place_pictures();
@@ -808,13 +814,17 @@ impl App {
         }
     }
 
-    /// A control of a drawer, by click or by key: `side`'s, called `what`.
-    pub(super) fn activate_drawer(&mut self, side: usize, what: &str, at: usize) {
-        match what {
+    /// A control of a drawer, by click or by key.
+    pub(super) fn activate_drawer(&mut self, id: Control, at: usize) {
+        use Control as C;
+        let Some(side) = id.side() else { return };
+        match id {
             // (On a phone it is over the game.)
-            "resume" if !self.on_phone() => self.resume_beside_setups(),
-            "resume" | "close" => self.close_drawer(side),
-            "tab" => {
+            C::SetupMineResume | C::SetupTheirsResume if !self.on_phone() => self.resume_beside_setups(),
+            C::SetupMineResume | C::SetupTheirsResume | C::SetupMineClose | C::SetupTheirsClose => {
+                self.close_drawer(side)
+            }
+            C::SetupMineTab | C::SetupTheirsTab => {
                 let Some(model) = &self.fight.setups[side] else { return };
                 let tab = build_view::tabs(model).get(at).copied();
                 if let Some(playing) = &mut self.playing {
@@ -822,12 +832,12 @@ impl App {
                 }
                 self.show_setup();
             }
-            "group" => {
+            C::SetupMineGroup | C::SetupTheirsGroup => {
                 self.grouped = !self.grouped;
                 self.show_setup();
             }
-            "copy" => self.copy_setup(side, false),
-            "copy-image" => self.copy_setup(side, true),
+            C::SetupMineCopy | C::SetupTheirsCopy => self.copy_setup(side, false),
+            C::SetupMineCopyImage | C::SetupTheirsCopyImage => self.copy_setup(side, true),
             _ => {}
         }
     }
@@ -845,9 +855,9 @@ impl App {
             let at = (at as i32 + by).rem_euclid(tabs.len() as i32) as usize;
             playing.setup_tabs[side] = Some(tabs[at]);
             let name = if side == 0 {
-                "setup.mine.tab"
+                Control::SetupMineTab
             } else {
-                "setup.theirs.tab"
+                Control::SetupTheirsTab
             };
             if self.nav.focused().is_some_and(|k| k.id == name) {
                 self.nav.focus(name, at as i32);
@@ -915,7 +925,7 @@ impl App {
         let shell = self.ui.global::<Shell>();
         shell.set_screen(Screen::Settings);
         shell.set_in_game(true);
-        self.nav.enter("settings", "sections");
+        self.nav.enter(Screen::Settings, Control::Sections);
         self.show_settings();
         self.show_hints();
     }
@@ -930,8 +940,8 @@ impl App {
         }
         self.screen = Screen::Game;
         shell.set_screen(Screen::Game);
-        self.nav.enter("game", "menu.resume");
-        self.nav.open("menu.", Key::new("menu.settings", 0));
+        self.nav.enter(Screen::Game, Control::MenuResume);
+        self.nav.open(Part::Menu, Key::new(Control::MenuSettings, 0));
         self.place_pictures();
         self.show_setup();
         // (Its keys may be others now.)
@@ -951,7 +961,7 @@ impl App {
         ui.set_tip(false);
         ui.set_menu(true);
         self.show_opponent_view();
-        self.nav.open("menu.", Key::new("menu.resume", 0));
+        self.nav.open(Part::Menu, Key::new(Control::MenuResume, 0));
         self.show_hints();
     }
 
@@ -973,23 +983,25 @@ impl App {
         playing.menu = false;
         playing.held.clear();
         self.close();
-        self.nav.close("menu.");
+        self.nav.close(Part::Menu);
         self.ui.global::<Game>().set_menu(false);
         self.push_input();
         self.show_hints();
     }
 
     /// A control of the menu.
-    pub(super) fn activate_menu(&mut self, id: &str, at: usize) {
+    pub(super) fn activate_menu(&mut self, id: Control, at: usize) {
         match id {
-            "menu.resume" => self.close_menu(),
-            "menu.settings" => self.settings_in_game(),
-            "menu.quit" if self.playing.as_ref().is_some_and(|p| p.running_fight().is_some()) => self.ask_disconnect(),
-            "menu.quit" => self.end_game(),
-            "menu.delay" => self.step_menu_delay(1),
-            "menu.swap" => self.swap_sides(),
-            "menu.link" => self.toggle_link(),
-            "menu.setup" => {
+            Control::MenuResume => self.close_menu(),
+            Control::MenuSettings => self.settings_in_game(),
+            Control::MenuQuit if self.playing.as_ref().is_some_and(|p| p.running_fight().is_some()) => {
+                self.ask_disconnect()
+            }
+            Control::MenuQuit => self.end_game(),
+            Control::MenuDelay => self.step_menu_delay(1),
+            Control::MenuSwap => self.swap_sides(),
+            Control::MenuLink => self.toggle_link(),
+            Control::MenuSetup => {
                 // (Shown already: it goes.)
                 let side = at.min(1);
                 if self.playing.as_ref().is_some_and(|p| p.shown[side]) {
@@ -998,7 +1010,7 @@ impl App {
                     self.open_setup(side);
                 }
             }
-            "menu.view" => {
+            Control::MenuView => {
                 let lang = &self.config.language;
                 let chosen = self.config.host.opponent_view;
                 let rows = OpponentView::ALL
@@ -1018,29 +1030,27 @@ impl App {
     }
 
     /// A control on the bar of a replay, or of training.
-    pub(super) fn activate_bar(&mut self, id: &str) {
+    pub(super) fn activate_bar(&mut self, id: Control) {
         use super::scrub::Mark;
         match id {
-            "bar.play" => self.toggle_paused(),
-            "bar.step" => self.step_training(),
-            "bar.slower" => self.step_speed(-1),
-            "bar.faster" => self.step_speed(1),
-            "bar.swap" => self.swap_sides(),
-            "bar.view" => self.next_opponent_view(),
-            "bar.inputs" => self.toggle_inputs(),
-            "bar.speedup" => self.toggle_speedup(),
-            "bar.clip-in" => self.mark_clip(Mark::In),
-            "bar.clip-out" => self.mark_clip(Mark::Out),
-            "bar.clip-clear" => self.clear_clip(),
-            "bar.clip-export" => self.export_clip(),
-            "bar.next" => return self.watch_next(),
-            "bar.autoplay" => {
+            Control::BarPlay => self.toggle_paused(),
+            Control::BarStep => self.step_training(),
+            Control::BarSwap => self.swap_sides(),
+            Control::BarView => self.next_opponent_view(),
+            Control::BarInputs => self.toggle_inputs(),
+            Control::BarSpeedup => self.toggle_speedup(),
+            Control::BarClipIn => self.mark_clip(Mark::In),
+            Control::BarClipOut => self.mark_clip(Mark::Out),
+            Control::BarClipClear => self.clear_clip(),
+            Control::BarClipExport => self.export_clip(),
+            Control::BarNext => return self.watch_next(),
+            Control::BarAutoplay => {
                 self.config.host.replay_autoplay_queue ^= true;
                 self.config.changed("replay_autoplay_queue");
                 self.config.save(&crate::library::STORAGE);
                 self.show_queue_next();
             }
-            "bar.menu" => return self.open_menu(),
+            Control::BarMenu => return self.open_menu(),
             _ => {}
         }
         self.show_bar();
@@ -1079,7 +1089,7 @@ impl App {
         self.ui.global::<Game>().set_on_bar(true);
         self.show_bar();
         self.nav.used_keys(pad);
-        self.nav.open("bar.", Key::new("bar.play", 0));
+        self.nav.open(Part::Bar, Key::new(Control::BarPlay, 0));
         self.settle();
     }
 
@@ -1090,7 +1100,7 @@ impl App {
             return;
         }
         self.ui.global::<Game>().set_on_bar(false);
-        self.nav.close("bar.");
+        self.nav.close(Part::Bar);
         self.show_bar();
     }
 
@@ -1115,7 +1125,7 @@ impl App {
         shell.set_ask_error("".into());
         shell.set_asking(true);
         self.over = Over::Ask(Ask::Disconnect);
-        self.nav.open("dialog.", Key::new("dialog.cancel", 0));
+        self.nav.open(Part::Dialog, Key::new(Control::DialogCancel, 0));
         self.show_hints();
     }
 
@@ -1189,8 +1199,11 @@ impl App {
             return false;
         }
         // (Held, it goes on frame by frame; the rest are done once.)
-        if !again || *does == "bar.step" {
-            self.activate_bar(does);
+        if !again || *does == Does::Press(Control::BarStep) {
+            match *does {
+                Does::Press(control) => self.activate_bar(control),
+                Does::Speed(by) => self.step_speed(by),
+            }
         }
         true
     }
@@ -1217,17 +1230,17 @@ impl App {
         ui.set_booting(training.is_booting());
         ui.set_paused(training.is_paused());
         ui.set_speed(format!("{}×", SPEEDS[playing.speed]).into());
-        let key = |does: &str| {
+        let key = |does: Does| {
             let (name, cap, _) = TRAINING_KEYS.iter().find(|(_, _, d)| *d == does)?;
             (!self.config.host.input_mapping.uses_key(name)).then(|| (*cap).into())
         };
         ui.set_training_keys(tango_ui::TrainingKeys {
-            play: key("bar.play").unwrap_or_default(),
-            step: key("bar.step").unwrap_or_default(),
-            slower: key("bar.slower").unwrap_or_default(),
-            faster: key("bar.faster").unwrap_or_default(),
-            swap: key("bar.swap").unwrap_or_default(),
-            view: key("bar.view").unwrap_or_default(),
+            play: key(Does::Press(Control::BarPlay)).unwrap_or_default(),
+            step: key(Does::Press(Control::BarStep)).unwrap_or_default(),
+            slower: key(Does::Speed(-1)).unwrap_or_default(),
+            faster: key(Does::Speed(1)).unwrap_or_default(),
+            swap: key(Does::Press(Control::BarSwap)).unwrap_or_default(),
+            view: key(Does::Press(Control::BarView)).unwrap_or_default(),
         });
     }
 
@@ -1266,12 +1279,12 @@ impl App {
             return;
         }
         match code {
-            KeyCode::KeyI => self.activate_bar("bar.inputs"),
-            KeyCode::KeyV => self.activate_bar("bar.view"),
-            KeyCode::KeyC => self.activate_bar("bar.speedup"),
-            KeyCode::KeyE => self.activate_bar("bar.clip-export"),
-            KeyCode::KeyX => self.activate_bar("bar.clip-clear"),
-            KeyCode::KeyN => self.activate_bar("bar.next"),
+            KeyCode::KeyI => self.activate_bar(Control::BarInputs),
+            KeyCode::KeyV => self.activate_bar(Control::BarView),
+            KeyCode::KeyC => self.activate_bar(Control::BarSpeedup),
+            KeyCode::KeyE => self.activate_bar(Control::BarClipExport),
+            KeyCode::KeyX => self.activate_bar(Control::BarClipClear),
+            KeyCode::KeyN => self.activate_bar(Control::BarNext),
             KeyCode::BracketLeft => self.mark_clip(Mark::In),
             KeyCode::BracketRight => self.mark_clip(Mark::Out),
             KeyCode::Escape => {
@@ -1445,7 +1458,7 @@ impl App {
         shell.set_ask_error("".into());
         shell.set_asking(true);
         self.over = Over::Ask(Ask::Told);
-        self.nav.open("dialog.", Key::new("dialog.confirm", 0));
+        self.nav.open(Part::Dialog, Key::new(Control::DialogConfirm, 0));
         self.show_hints();
     }
 }

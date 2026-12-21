@@ -6,14 +6,14 @@ use super::report;
 use super::App;
 use crate::t;
 use slint::ComponentHandle;
-use tango_ui::{Screen, Shell, WelcomeView};
+use tango_ui::{Control, Screen, Shell, WelcomeView};
 
 impl App {
     /// Open the first run's questions.
     pub(super) fn welcome(&mut self) {
         self.screen = Screen::Welcome;
         self.ui.global::<Shell>().set_screen(Screen::Welcome);
-        self.nav.enter("welcome", "welcome.nickname");
+        self.nav.enter(Screen::Welcome, Control::WelcomeNickname);
         self.show_welcome();
     }
 
@@ -32,21 +32,21 @@ impl App {
         view.set_nickname(self.welcome_name.trim().into());
     }
 
-    pub(super) fn activate_welcome(&mut self, id: &str) {
+    pub(super) fn activate_welcome(&mut self, id: Control) {
         match id {
-            "welcome.language" => self.pick_language(),
+            Control::WelcomeLanguage => self.pick_language(),
             // (On a first run the folder may not be there yet: it's made.)
             #[cfg(not(target_arch = "wasm32"))]
-            "welcome.folder" => report(
+            Control::WelcomeFolder => report(
                 "open the folder",
                 crate::host::open_folder(&self.config.library.roms_path()),
             ),
             // (A page has no folders: the ROMs are picked from the
             // player's own.)
             #[cfg(target_arch = "wasm32")]
-            "welcome.folder" => self.add_files(),
-            "welcome.rescan" => self.rescan(),
-            "welcome.continue" => self.welcomed(),
+            Control::WelcomeFolder => self.add_files(),
+            Control::WelcomeRescan => self.rescan(),
+            Control::WelcomeContinue => self.welcomed(),
             _ => {}
         }
     }

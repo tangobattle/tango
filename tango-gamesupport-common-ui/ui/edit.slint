@@ -2,7 +2,7 @@
 // `EditScreen` in `tango-ui` puts them together with the games' own pages.
 
 import { Theme, Tr } from "@tango-ui/theme.slint";
-import { Nav, Focusable } from "@tango-ui/nav.slint";
+import { Control, Nav, Focusable } from "@tango-ui/nav.slint";
 import { Icon, Sign } from "@tango-ui/sign.slint";
 import { Button, ButtonKind, Cut, Fact, Facts, Field, Label, ListView, ScrollPage, Title } from "@tango-ui/widgets.slint";
 import { BuildCount, BuildTab, GridCell, LineKind, NaviGrid } from "build.slint";
@@ -45,7 +45,7 @@ export enum RowAct {
 // The row that has its buttons out (-1: none has), and what can be done
 // with it.
 export struct RowActs {
-    nav: string,
+    nav: Control,
     row: int,
     regular: bool,
     tag: bool,
@@ -180,9 +180,9 @@ export global EditView {
     callback off-press(int);
     // The pointer came onto a row or a card (true), or left it: what it is
     // shows beside the lists while it is there.
-    callback hovered(string, int, bool);
+    callback hovered(Control, int, bool);
     // A row's button clicked.
-    callback act(string, int, RowAct);
+    callback act(Control, int, RowAct);
 }
 
 // A row being dragged: one of the left list's to another place in it, or
@@ -192,7 +192,7 @@ export global EditView {
 export global RowDrag {
     // The list the row pressed is in (none is while it is empty), the row,
     // what it shows and how wide it is; and whether it is being dragged.
-    out property <string> nav;
+    out property <Control> nav;
     out property <int> from: -1;
     out property <EditRow> item;
     out property <length> width;
@@ -210,7 +210,7 @@ export global RowDrag {
     out property <bool> resting;
     // The row the mouse is on: a press there is the row's, not the list's
     // scrolling.
-    property <string> mouse-nav;
+    property <Control> mouse-nav;
     property <int> mouse-row: -1;
     out property <bool> still: self.on || self.mouse-row >= 0;
 
@@ -223,17 +223,17 @@ export global RowDrag {
 
     // It is at a point of the window: where it would go is asked, or it is
     // let go there.
-    callback over(string, int, length, length);
-    callback dropped(string, int, length, length);
+    callback over(Control, int, length, length);
+    callback dropped(Control, int, length, length);
 
     // The place row `at` of the left list has meanwhile.
     public pure function shown(at: int) -> int {
-        return !root.opens ? at : root.nav == "edit.right" ? (at >= root.to ? at + 1 : at) : at == root.from ? root.to : root.from < at && at <= root.to ? at - 1 : root.to <= at && at < root.from ? at + 1 : at;
+        return !root.opens ? at : root.nav == Control.edit-right ? (at >= root.to ? at + 1 : at) : at == root.from ? root.to : root.from < at && at <= root.to ? at - 1 : root.to <= at && at < root.from ? at + 1 : at;
     }
 
     // The pointer did `e` at `mx`, `my` in row `row` of `nav`, which is at
     // `origin`.
-    public function pointer(e: PointerEvent, nav: string, row: int, item: EditRow, width: length, origin: Point, mx: length, my: length) {
+    public function pointer(e: PointerEvent, nav: Control, row: int, item: EditRow, width: length, origin: Point, mx: length, my: length) {
         if e.kind == PointerEventKind.down || e.kind == PointerEventKind.move {
             root.finger = e.touch-finger-id != 0;
         }
@@ -271,7 +271,7 @@ export global RowDrag {
         root.ask();
     }
     // The mouse left the row.
-    public function off(nav: string, row: int) {
+    public function off(nav: Control, row: int) {
         if root.mouse-nav == nav && root.mouse-row == row {
             root.mouse-row = -1;
         }
@@ -279,7 +279,7 @@ export global RowDrag {
     // The row pressed is picked up, if it can go anywhere.
     public function lift() {
         root.resting = false;
-        if root.nav == "edit.right" ? EditView.drags && !root.item.title : EditView.acts.remove && EditView.acts.nav == root.nav && EditView.acts.row == root.from {
+        if root.nav == Control.edit-right ? EditView.drags && !root.item.title : EditView.acts.remove && EditView.acts.nav == root.nav && EditView.acts.row == root.from {
             root.on = true;
             root.ask();
         }
@@ -293,7 +293,7 @@ export global RowDrag {
     function end() {
         root.on = false;
         root.resting = false;
-        root.nav = "";
+        root.nav = Control.none;
         root.from = -1;
         root.to = -1;
         root.opens = false;
@@ -350,13 +350,13 @@ export component RemoveButton inherits RowButton {
 
 component EditItem inherits Rectangle {
     in property <EditRow> item;
-    in property <string> nav;
+    in property <Control> nav;
     in property <int> index;
     in property <string> place: root.item.place;
     // The one under the pointer, of the row being dragged.
     in property <bool> lifted;
     // It is being dragged: where it would go there is a gap.
-    property <bool> gone: !root.lifted && RowDrag.on && RowDrag.nav == root.nav && RowDrag.from == root.index && root.nav != "edit.right";
+    property <bool> gone: !root.lifted && RowDrag.on && RowDrag.nav == root.nav && RowDrag.from == root.index && root.nav != Control.edit-right;
     // (On a phone they are under the list, where they can be a finger's
     // size.)
     property <bool> acting: !root.lifted && !Theme.phone && !RowDrag.on && EditView.acts.row == root.index && EditView.acts.nav == root.nav;
@@ -544,7 +544,7 @@ component EditItem inherits Rectangle {
                 vertical-alignment: center;
             }
             // (A tap on the row only shows what it is: this puts it in.)
-            if Theme.phone && root.nav == "edit.right" && !root.item.title && EditView.page != EditPage.counts: VerticalLayout {
+            if Theme.phone && root.nav == Control.edit-right && !root.item.title && EditView.page != EditPage.counts: VerticalLayout {
                 alignment: center;
                 RowButton {
                     width: 40px;
@@ -579,7 +579,7 @@ export component LiftedRow inherits Rectangle {
     EditItem {
         lifted: true;
         item: RowDrag.item;
-        place: RowDrag.opens && RowDrag.nav == "edit.left" ? "\{RowDrag.to + 1}" : RowDrag.item.place;
+        place: RowDrag.opens && RowDrag.nav == Control.edit-left ? "\{RowDrag.to + 1}" : RowDrag.item.place;
     }
 
     // (A finger that rests on a row picks it up.)
@@ -622,7 +622,7 @@ component EditGrid inherits Rectangle {
     width: board.width;
     height: board.height;
     hit := Focusable {
-        nav: "edit.grid";
+        nav: Control.edit-grid;
     }
 
     board := NaviGrid {
@@ -790,7 +790,7 @@ export component HeldPane inherits Pane {
             font-size: 11px;
             pad: 10px;
             text: Tr.up("save-edit-clear");
-            nav: "edit.clear";
+            nav: Control.edit-clear;
         }
 
         Button {
@@ -800,7 +800,7 @@ export component HeldPane inherits Pane {
             kind: ButtonKind.main;
             lead: Sign.add;
             text: Tr.up("hint-add");
-            nav: "edit.add";
+            nav: Control.edit-add;
         }
     }
     if !Theme.phone: HorizontalLayout {
@@ -829,7 +829,7 @@ export component HeldPane inherits Pane {
             font-size: 11px;
             pad: 10px;
             text: Tr.up("save-edit-clear");
-            nav: "edit.clear";
+            nav: Control.edit-clear;
         }
     }
 
@@ -930,7 +930,7 @@ component HeldList inherits Rectangle {
         property <length> creep: RowDrag.to < 0 ? 0px : RowDrag.y < self.top + 20px ? -6px : RowDrag.y > self.top + self.height - 20px ? 6px : 0px;
         width: parent.width;
         height: parent.height;
-        nav: "edit.left";
+        nav: Control.edit-left;
         count: EditView.left.length;
         row-height: Theme.phone ? 40px : 30px;
         gap: 1px;
@@ -940,14 +940,14 @@ component HeldList inherits Rectangle {
             width: rows.row-width;
             height: rows.row-height;
             item: row;
-            nav: "edit.left";
+            nav: Control.edit-left;
             index: i;
             place: RowDrag.opens ? "\{RowDrag.shown(i) + 1}" : row.place;
         }
     }
 
     // Where the row dragged would go, but for the gap it leaves itself.
-    if RowDrag.to >= 0 && !(RowDrag.opens && RowDrag.nav == "edit.left"): Rectangle {
+    if RowDrag.to >= 0 && !(RowDrag.opens && RowDrag.nav == Control.edit-left): Rectangle {
         x: 0;
         y: 0;
         width: rows.row-width;
@@ -1013,7 +1013,7 @@ component StripButton inherits Rectangle {
 component CountField inherits HorizontalLayout {
     in property <string> name;
     in property <string> text;
-    in property <string> nav;
+    in property <Control> nav;
     spacing: 8px;
     Text {
         horizontal-stretch: 1;
@@ -1130,20 +1130,20 @@ export component DetailStrip inherits Pane {
             if root.holding: StripButton {
                 text: Tr.up("navicust-edit-rotate");
                 clicked => {
-                    Nav.activate("edit.turn", 0);
+                    Nav.activate(Control.edit-turn, 0);
                 }
             }
             if root.holding: StripButton {
                 text: EditView.compressed ? Tr.up("navicust-edit-uncompress") : Tr.up("navicust-edit-compress");
                 enabled: EditView.can-compress;
                 clicked => {
-                    Nav.activate("edit.compress", 0);
+                    Nav.activate(Control.edit-compress, 0);
                 }
             }
             if root.holding: StripButton {
                 text: Tr.up("hint-remove");
                 clicked => {
-                    Nav.activate("edit.put-away", 0);
+                    Nav.activate(Control.edit-put-away, 0);
                 }
             }
             if !root.holding && EditView.does != "": StripButton {
@@ -1185,12 +1185,12 @@ export component DetailStrip inherits Pane {
             if EditView.page == EditPage.counts && EditView.counting: CountField {
                 name: Tr.t("auto-battle-data-edit-used");
                 text: EditView.used;
-                nav: "edit.used";
+                nav: Control.edit-used;
             }
             if EditView.page == EditPage.counts && EditView.counting && EditView.has-second: CountField {
                 name: Tr.t("auto-battle-data-edit-secondary");
                 text: EditView.second;
-                nav: "edit.second";
+                nav: Control.edit-second;
             }
         }
     }
@@ -1230,7 +1230,7 @@ export component ListsPage inherits Rectangle {
                 width: 120px;
                 text: EditView.used;
                 placeholder: "0";
-                nav: "edit.used";
+                nav: Control.edit-used;
             }
         }
         if EditView.page == EditPage.counts && EditView.counting && EditView.has-second: HorizontalLayout {
@@ -1248,7 +1248,7 @@ export component ListsPage inherits Rectangle {
                 width: 120px;
                 text: EditView.second;
                 placeholder: "0";
-                nav: "edit.second";
+                nav: Control.edit-second;
             }
         }
     }
@@ -1306,7 +1306,7 @@ export component NavicustPage inherits Rectangle {
                 font-size: 11px;
                 pad: 6px;
                 text: Tr.up("navicust-edit-rotate");
-                nav: "edit.turn";
+                nav: Control.edit-turn;
             }
 
             Button {
@@ -1316,7 +1316,7 @@ export component NavicustPage inherits Rectangle {
                 pad: 6px;
                 text: EditView.compressed ? Tr.up("navicust-edit-uncompress") : Tr.up("navicust-edit-compress");
                 enabled: EditView.can-compress;
-                nav: "edit.compress";
+                nav: Control.edit-compress;
             }
 
             Button {
@@ -1325,7 +1325,7 @@ export component NavicustPage inherits Rectangle {
                 font-size: 11px;
                 pad: 6px;
                 text: Tr.up("hint-remove");
-                nav: "edit.put-away";
+                nav: Control.edit-put-away;
             }
         }
     }
@@ -1343,7 +1343,7 @@ export component NavicustPage inherits Rectangle {
             y: 44px;
             width: parent.width - 12px;
             height: parent.height - 54px;
-            nav: "edit.installed";
+            nav: Control.edit-installed;
             count: EditView.left.length;
             row-height: 30px;
             gap: 1px;
@@ -1353,7 +1353,7 @@ export component NavicustPage inherits Rectangle {
                 width: parent.row-width;
                 height: parent.row-height;
                 item: row;
-                nav: "edit.installed";
+                nav: Control.edit-installed;
                 index: i;
             }
         }
@@ -1384,14 +1384,14 @@ export component ChoicePane inherits Pane {
             font-size: 11px;
             pad: 10px;
             text: Tr.up("save-edit-sort") + ": " + EditView.sort.to-uppercase();
-            nav: "edit.sort";
+            nav: Control.edit-sort;
         }
         Button {
             height: 36px;
             pad: 12px;
             lead: Sign.remove;
             label: Tr.t("playback-close");
-            nav: "edit.close";
+            nav: Control.edit-close;
         }
     }
     if !Theme.phone: HorizontalLayout {
@@ -1412,7 +1412,7 @@ export component ChoicePane inherits Pane {
             font-size: 11px;
             pad: 10px;
             text: Tr.up("save-edit-sort") + ": " + EditView.sort.to-uppercase();
-            nav: "edit.sort";
+            nav: Control.edit-sort;
         }
     }
 
@@ -1423,7 +1423,7 @@ export component ChoicePane inherits Pane {
         height: Theme.phone ? 40px : 36px;
         text: EditView.search;
         placeholder: Tr.t("edit-search");
-        nav: "edit.search";
+        nav: Control.edit-search;
     }
 
     ListView {
@@ -1431,7 +1431,7 @@ export component ChoicePane inherits Pane {
         y: Theme.phone ? 96px : 90px;
         width: parent.width - 12px;
         height: parent.height - self.y - 10px;
-        nav: "edit.right";
+        nav: Control.edit-right;
         count: EditView.right.length;
         row-height: Theme.phone ? 40px : 30px;
         gap: 1px;
@@ -1442,7 +1442,7 @@ export component ChoicePane inherits Pane {
             width: parent.row-width;
             height: parent.row-height;
             item: row;
-            nav: "edit.right";
+            nav: Control.edit-right;
             index: i;
         }
     }
@@ -1483,7 +1483,7 @@ export component NaviButton inherits Rectangle {
     }
 
     hit := Focusable {
-        nav: "edit.navi";
+        nav: Control.edit-navi;
     }
 
     Rectangle {
@@ -1564,7 +1564,7 @@ component Plate inherits Rectangle {
     }
 
     hit := Focusable {
-        nav: "pick.navi";
+        nav: Control.pick-navi;
         nav-index: root.navi.index;
     }
 }
@@ -1593,7 +1593,7 @@ export component NaviLayer inherits Rectangle {
     background: Theme.shade;
     TouchArea {
         clicked => {
-            Nav.activate("pick.close", 0);
+            Nav.activate(Control.pick-close, 0);
         }
     }
 
@@ -1625,7 +1625,7 @@ export component NaviLayer inherits Rectangle {
             y: Theme.phone ? 12px : 26px;
             least: 104px;
             text: Tr.up("playback-close");
-            nav: "pick.close";
+            nav: Control.pick-close;
         }
 
         if !Theme.phone: NaviRows {
@@ -1636,7 +1636,7 @@ export component NaviLayer inherits Rectangle {
             y: 64px;
             width: parent.width - 16px;
             height: parent.height - self.y;
-            nav: "pick.navi";
+            nav: Control.pick-navi;
             content-height: EditView.navis.length * 116px + 8px;
             NaviRows {
                 y: 0;

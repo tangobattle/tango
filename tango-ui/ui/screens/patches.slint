@@ -3,7 +3,7 @@
 // with what it is, its version, what can be done with it, and its README.
 
 import { Host, Theme, Tr } from "../theme.slint";
-import { Nav, Focusable } from "../nav.slint";
+import { Control, Nav, Focusable } from "../nav.slint";
 import { Icon, Sign } from "../sign.slint";
 import { Shell } from "../shell.slint";
 import { BackTitle, Button, ButtonKind, Fact, Facts, Field, IconButton, ListView, Picker, Row, ScrollPage, Tab, Title } from "../widgets.slint";
@@ -62,19 +62,19 @@ export component PatchesScreen inherits Rectangle {
             Tab {
                 text: Tr.up("patches-filter-all");
                 on: PatchesView.filter == 0;
-                nav: "patches.filter";
+                nav: Control.patches-filter;
                 nav-index: 0;
             }
             Tab {
                 text: Tr.up("patches-filter-installed");
                 on: PatchesView.filter == 1;
-                nav: "patches.filter";
+                nav: Control.patches-filter;
                 nav-index: 1;
             }
             Tab {
                 text: Tr.up("patches-filter-available");
                 on: PatchesView.filter == 2;
-                nav: "patches.filter";
+                nav: Control.patches-filter;
                 nav-index: 2;
             }
             Rectangle { horizontal-stretch: 1; }
@@ -84,7 +84,7 @@ export component PatchesScreen inherits Rectangle {
                 icon-size: 18px;
                 icon: @image-url("../icons/refresh.svg");
                 label: Tr.t("patches-refresh");
-                nav: "patches.refresh";
+                nav: Control.patches-refresh;
             }
         }
 
@@ -94,7 +94,7 @@ export component PatchesScreen inherits Rectangle {
             width: root.left;
             text: PatchesView.search;
             placeholder: Tr.t("patches-search-placeholder");
-            nav: "patches.search";
+            nav: Control.patches-search;
         }
 
         list := ListView {
@@ -102,7 +102,7 @@ export component PatchesScreen inherits Rectangle {
             y: 116px;
             width: root.left;
             height: parent.height - 116px - root.foot;
-            nav: "patches.list";
+            nav: Control.patches-list;
             count: PatchesView.rows.length;
             row-height: 48px;
             gap: 2px;
@@ -116,7 +116,7 @@ export component PatchesScreen inherits Rectangle {
                 sign: row.sign;
                 on: i == PatchesView.selected;
                 font-size: 15px;
-                nav: "patches.list";
+                nav: Control.patches-list;
                 nav-index: i;
             }
         }
@@ -166,7 +166,7 @@ export component PatchesScreen inherits Rectangle {
             icon: PatchesView.favorite ? @image-url("../icons/star-filled.svg") : @image-url("../icons/star.svg");
             on: PatchesView.favorite;
             label: PatchesView.favorite ? Tr.t("patches-unfavorite") : Tr.t("patches-favorite");
-            nav: "patches.favorite";
+            nav: Control.patches-favorite;
         }
         if !root.phone: HorizontalLayout {
             y: 0;
@@ -182,7 +182,7 @@ export component PatchesScreen inherits Rectangle {
                 icon: PatchesView.favorite ? @image-url("../icons/star-filled.svg") : @image-url("../icons/star.svg");
                 on: PatchesView.favorite;
                 label: PatchesView.favorite ? Tr.t("patches-unfavorite") : Tr.t("patches-favorite");
-                nav: "patches.favorite";
+                nav: Control.patches-favorite;
             }
             Rectangle { horizontal-stretch: 1; }
         }
@@ -216,18 +216,18 @@ export component PatchesScreen inherits Rectangle {
                 horizontal-stretch: 1;
                 text: PatchesView.version;
                 label: Tr.t("play-version");
-                nav: "patches.version";
+                nav: Control.patches-version;
             }
             // (One button whatever it does, so the focus stays on it.)
             Button {
                 kind: PatchesView.fetching != "" ? ButtonKind.plain : PatchesView.installed ? ButtonKind.danger : ButtonKind.main;
                 text: PatchesView.fetching != "" ? Tr.up("patches-cancel") : PatchesView.installed ? Tr.up("patches-uninstall") : PatchesView.failed ? Tr.up("patches-retry") : Tr.up("patches-install");
                 enabled: PatchesView.fetching != "" || PatchesView.installed || PatchesView.available;
-                nav: "patches.action";
+                nav: Control.patches-action;
             }
             if PatchesView.installed && !Host.web: Button {
                 text: Tr.up("patches-reveal-package");
-                nav: "patches.reveal";
+                nav: Control.patches-reveal;
             }
             if PatchesView.fetching != "" || PatchesView.failed || (PatchesView.installed && !root.phone): HorizontalLayout {
                 spacing: 7px;
@@ -257,7 +257,7 @@ export component PatchesScreen inherits Rectangle {
                 y: 12px;
                 width: parent.width - 24px;
                 height: parent.height - 24px;
-                nav: "patches.readme";
+                nav: Control.patches-readme;
                 content-height: PatchesView.has-readme ? text.preferred-height : none.preferred-height;
                 text := StyledText {
                     visible: PatchesView.has-readme;

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tango_library::patch::{self, Download, VersionKey};
-use tango_ui::{Fact, PatchRow, PatchesView, PickRow, Sign};
+use tango_ui::{Control, Fact, PatchRow, PatchesView, PickRow, Sign};
 
 /// Which patches the list shows.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -202,18 +202,18 @@ impl App {
     }
 
     /// A control of the screen.
-    pub(super) fn activate_patches(&mut self, id: &str, at: usize) {
+    pub(super) fn activate_patches(&mut self, id: Control, at: usize) {
         match id {
-            "patches.list" => {
+            Control::PatchesList => {
                 self.patches.chosen = self.patches.names.get(at).cloned();
                 self.patches.version = None;
                 self.show_chosen();
             }
-            "patches.filter" => {
+            Control::PatchesFilter => {
                 self.patches.filter = [Filter::All, Filter::Here, Filter::ToGet][at.min(2)];
             }
-            "patches.refresh" => self.refresh_index(),
-            "patches.favorite" => {
+            Control::PatchesRefresh => self.refresh_index(),
+            Control::PatchesFavorite => {
                 let Some(name) = self.patches.chosen.clone() else {
                     return;
                 };
@@ -223,7 +223,7 @@ impl App {
                 }
                 self.config.save(&STORAGE);
             }
-            "patches.version" => {
+            Control::PatchesVersion => {
                 let Some(name) = self.patches.chosen.clone() else {
                     return;
                 };
@@ -250,7 +250,7 @@ impl App {
                 self.open_pick(Pick::PatchVersion(versions), rows, on);
                 return;
             }
-            "patches.action" => {
+            Control::PatchesAction => {
                 let Some(key) = self.chosen_version() else { return };
                 let installed = self.library.catalog.patches.read().is_installed(&key.0, &key.1);
                 if let Some(stop) = self.patches.stops.get(&key) {
@@ -267,7 +267,7 @@ impl App {
                     self.fetch_patch(key);
                 }
             }
-            "patches.reveal" => {
+            Control::PatchesReveal => {
                 let Some((name, version)) = self.chosen_version() else {
                     return;
                 };

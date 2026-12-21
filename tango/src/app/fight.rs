@@ -16,8 +16,7 @@ use slint::ComponentHandle;
 use tango_lobby::{compat, Event, Incoming, LinkIdent, MatchmakingParams, Phase};
 use tango_match::analysis::BattleOutcome;
 use tango_net_protocol::control::Settings;
-use tango_ui::Game;
-use tango_ui::{LobbyView, PlayView, Shell};
+use tango_ui::{Control, Game, LobbyView, Part, PlayView, Shell};
 use unic_langid::LanguageIdentifier;
 
 #[derive(Default)]
@@ -49,7 +48,7 @@ impl App {
         }
         self.fight.code = code;
         self.go_to(Screen::Play);
-        self.nav.focus("fight", 0);
+        self.nav.focus(Control::Fight, 0);
         self.show();
     }
 
@@ -97,7 +96,7 @@ impl App {
             self.copy_text(code);
         }
         self.follow_connection();
-        self.nav.focus("lobby.ready", 0);
+        self.nav.focus(Control::LobbyReady, 0);
         self.show();
     }
 
@@ -218,40 +217,40 @@ impl App {
     }
 
     /// A control of the lobby.
-    pub(super) fn activate_lobby(&mut self, id: &str) {
+    pub(super) fn activate_lobby(&mut self, id: Control) {
         match id {
-            "lobby.ready" => self.ready(),
-            "lobby.leave" => self.leave(),
-            "lobby.retry" => {
+            Control::LobbyReady => self.ready(),
+            Control::LobbyLeave => self.leave(),
+            Control::LobbyRetry => {
                 if let Some(compat::Verdict::MissingPatch { name, version }) = self.verdict() {
                     self.fetch_patch((name, version));
                 }
             }
-            "lobby.copy" => {
+            Control::LobbyCopy => {
                 if let Some(code) = self.fight.shown_code.clone() {
                     self.copy_text(code);
                 }
             }
-            "lobby.match-type" => self.step_match_type(1),
-            "lobby.delay" => self.step_frame_delay(1),
-            "lobby.suggest" => {
+            Control::LobbyMatchType => self.step_match_type(1),
+            Control::LobbyDelay => self.step_frame_delay(1),
+            Control::LobbySuggest => {
                 if self.fight.state.lobby.latency_counter.latest().is_some() {
                     let median = self.fight.state.lobby.latency_counter.median();
                     self.set_frame_delay(tango_session::pvp::suggest_frame_delay(median));
                 }
             }
-            "lobby.blind" => self.toggle_blind(),
+            Control::LobbyBlind => self.toggle_blind(),
             _ => {}
         }
         self.show();
     }
 
     /// Left or right on one of the lobby's settings.
-    pub(super) fn step_lobby(&mut self, id: &str, by: i32) -> bool {
+    pub(super) fn step_lobby(&mut self, id: Control, by: i32) -> bool {
         match id {
-            "lobby.match-type" => self.step_match_type(by),
-            "lobby.delay" => self.step_frame_delay(by),
-            "lobby.blind" => self.toggle_blind(),
+            Control::LobbyMatchType => self.step_match_type(by),
+            Control::LobbyDelay => self.step_frame_delay(by),
+            Control::LobbyBlind => self.toggle_blind(),
             _ => return false,
         }
         self.show();
@@ -281,7 +280,7 @@ impl App {
         self.fight.state.disconnect();
         self.fight.shown_code = None;
         self.show();
-        self.nav.focus("fight", 0);
+        self.nav.focus(Control::Fight, 0);
     }
 
     fn verdict(&self) -> Option<compat::Verdict> {
@@ -688,7 +687,7 @@ impl App {
         shell.set_asking(true);
         let replay = results.replay.filter(|_| watchable);
         self.over = Over::Ask(Ask::Results(replay));
-        self.nav.open("dialog.", Key::new("dialog.confirm", 0));
+        self.nav.open(Part::Dialog, Key::new(Control::DialogConfirm, 0));
         self.show_hints();
     }
 }

@@ -2,7 +2,7 @@
 // opens over them, and the cursor.
 
 import { Host, Theme, Tr } from "theme.slint";
-import { Nav, NavKind } from "nav.slint";
+import { Control, Nav, NavKind } from "nav.slint";
 import { Shell, Screen, Ground, TopBar, GameSettingsBar, TabBar, Footer, PickLayer, AskLayer, Cursor } from "shell.slint";
 import { PlayScreen, Chooser, PlayView, SavesSheet } from "screens/play.slint";
 import { GameScreen, Game, LinkFigures, TrainingKeys } from "screens/game.slint";
@@ -112,6 +112,6 @@ export component AppWindow inherits Window {
         height: Nav.h + 10px;
         // (Not while the game has the keys: a drawer beside it can keep
         // controls the focus could be on.)
-        visible: Nav.shown && Nav.id != "" && !Nav.editing && !(Shell.screen == Screen.game && !Game.menu && !Game.on-bar && !ReplaysView.rendering && Game.setup-focus < 0 && !Shell.asking && !Shell.picking);
+        visible: Nav.shown && Nav.id != Control.none && !Nav.editing && !(Shell.screen == Screen.game && !Game.menu && !Game.on-bar && !ReplaysView.rendering && Game.setup-focus < 0 && !Shell.asking && !Shell.picking);
     }
 }

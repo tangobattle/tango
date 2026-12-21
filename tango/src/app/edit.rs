@@ -22,8 +22,8 @@ use tango_gamesupport_common_ui::rows::{chip_detail, emblem, emblem_tint, navi_n
 use tango_gamesupport_common_ui::{Choices, Detail, Lists, Row, State, Tab, Then};
 use tango_library::storage::Storage as _;
 use tango_ui::{
-    BuildCount, BuildTab, EditPage, EditRow, EditView, Fact, GhostCell, NaviPlate, RowAct, RowActs, RowDrag, Screen,
-    Shell, Theme,
+    BuildCount, BuildTab, Control, EditPage, EditRow, EditView, Fact, GhostCell, NaviPlate, Part, RowAct, RowActs,
+    RowDrag, Screen, Shell, Theme,
 };
 use unic_langid::LanguageIdentifier;
 
@@ -55,11 +55,11 @@ impl Page {
 
     /// Where the focus begins on it, and goes back to: a phone has no room
     /// for the parts beside the NaviCust.
-    fn main(self, phone: bool) -> &'static str {
+    fn main(self, phone: bool) -> Control {
         match self {
-            Page::Navicust if phone => "edit.grid",
-            Page::Navicust => "edit.right",
-            _ => "edit.left",
+            Page::Navicust if phone => Control::EditGrid,
+            Page::Navicust => Control::EditRight,
+            _ => Control::EditLeft,
         }
     }
 }
@@ -214,7 +214,7 @@ impl App {
         let page_of = |tab| pages.iter().position(|p| Some(p.tab()) == tab);
         let page = page_of(shown).or_else(|| page_of(Some(Tab::Folder))).unwrap_or(0);
         let phone = self.ui.global::<Theme>().get_phone();
-        let main = pages.get(page).map_or("edit.left", |p| p.main(phone));
+        let main = pages.get(page).map_or(Control::EditLeft, |p| p.main(phone));
         let tags = model
             .save
             .view_chips()
@@ -243,7 +243,7 @@ impl App {
         self.close();
         self.screen = Screen::Edit;
         self.ui.global::<Shell>().set_screen(Screen::Edit);
-        self.nav.enter("edit", main);
+        self.nav.enter(Screen::Edit, main);
         // (From the top, not where the last edit ended.)
         self.nav.focus(main, 0);
         self.show_edit();
@@ -265,10 +265,10 @@ impl App {
         let model = &*model;
         let view = self.ui.global::<EditView>();
         // (Whichever of the lists the focus is in, or on its way to.)
-        let adding = match self.nav.going().map(|key| key.id.as_str()) {
+        let adding = match self.nav.going().map(|key| key.id) {
             _ if !self.ui.global::<Theme>().get_phone() => false,
-            Some("edit.right" | "edit.search" | "edit.sort") => true,
-            Some("edit.left" | "edit.grid" | "edit.installed") => false,
+            Some(Control::EditRight | Control::EditSearch | Control::EditSort) => true,
+            Some(Control::EditLeft | Control::EditGrid | Control::EditInstalled) => false,
             _ => editing.adding,
         };
         if adding != editing.adding {
@@ -354,19 +354,19 @@ impl App {
         let Some(key) = self.nav.focused().cloned() else { return };
         let Some(editing) = &mut self.editing else { return };
         let at = key.index.max(0) as usize;
-        match (editing.page(), key.id.as_str()) {
-            (Page::AutoBattleData, "edit.right") => {
+        match (editing.page(), key.id) {
+            (Page::AutoBattleData, Control::EditRight) => {
                 if let Some(Entry::Counted(id)) = editing.entries.get(at) {
                     editing.counting = Some((*id, at));
                 }
             }
             // (Its counts show for a chip of the deck too, and can be typed.)
-            (Page::AutoBattleData, "edit.left") => {
+            (Page::AutoBattleData, Control::EditLeft) => {
                 if let Some(id) = editing.dealt.get(at).copied().flatten() {
                     editing.counting = Some((id, editing.row_counting(id).unwrap_or(0)));
                 }
             }
-            (Page::Own(_), "edit.left") => {
+            (Page::Own(_), Control::EditLeft) => {
                 let own = self.library.model.as_ref().and_then(own::of);
                 let slot = own.and_then(|own| own.slot_at(at));
                 if slot.is_some() && slot != editing.own.slot {
@@ -387,7 +387,7 @@ impl App {
     }
 
     /// The pointer came onto row `index` of list `id` (`on`), or left it.
-    pub(super) fn edit_hovered(&mut self, id: &str, index: i32, on: bool) {
+    pub(super) fn edit_hovered(&mut self, id: Control, index: i32, on: bool) {
         let Some(editing) = &mut self.editing else { return };
         let key = Key::new(id, index);
         if on {
@@ -411,20 +411,20 @@ impl App {
         let at = focus.map(|k| k.index.max(0) as usize).unwrap_or(0);
         let page = editing.page();
         if page == Page::AutoBattleData {
-            let id = match focus.map(|k| k.id.as_str()) {
-                Some("edit.right") => match editing.entries.get(at) {
+            let id = match focus.map(|k| k.id) {
+                Some(Control::EditRight) => match editing.entries.get(at) {
                     Some(Entry::Counted(id)) => Some(*id),
                     _ => None,
                 },
-                Some("edit.used" | "edit.second") => editing.counting.map(|(id, _)| id),
-                Some("edit.left") => editing.dealt.get(at).copied().flatten(),
+                Some(Control::EditUsed | Control::EditSecond) => editing.counting.map(|(id, _)| id),
+                Some(Control::EditLeft) => editing.dealt.get(at).copied().flatten(),
                 _ => None,
             };
             abd::show_counts(&view, model, id);
         }
         // (The row the pointer is on, unless a count is being typed.)
-        let focus = match (&editing.hovered, focus.map(|k| k.id.as_str())) {
-            (_, Some("edit.used" | "edit.second")) => focus,
+        let focus = match (&editing.hovered, focus.map(|k| k.id)) {
+            (_, Some(Control::EditUsed | Control::EditSecond)) => focus,
             (Some(hovered), _) => Some(hovered),
             _ => focus,
         };
@@ -435,33 +435,33 @@ impl App {
             .and_then(|key| self.does(key));
         view.set_does(does.unwrap_or_default().into());
         let at = focus.map(|k| k.index.max(0) as usize).unwrap_or(at);
-        let detail = match (page, focus.map(|k| k.id.as_str())) {
+        let detail = match (page, focus.map(|k| k.id)) {
             (Page::Own(_), _) => focus
                 .and_then(row_of)
                 .zip(own::of(model))
                 .map(|(row, own)| own.detail(lang, row, &editing.own)),
-            (Page::AutoBattleData, Some("edit.used" | "edit.second")) => {
+            (Page::AutoBattleData, Some(Control::EditUsed | Control::EditSecond)) => {
                 editing.counting.map(|(id, _)| chip_detail(lang, model, id))
             }
-            (Page::AutoBattleData, Some("edit.left")) => {
+            (Page::AutoBattleData, Some(Control::EditLeft)) => {
                 let id = editing.dealt.get(at).copied().flatten();
                 id.map(|id| chip_detail(lang, model, id))
             }
-            (Page::Folder, Some("edit.left")) => model.save.view_chips().and_then(|v| {
+            (Page::Folder, Some(Control::EditLeft)) => model.save.view_chips().and_then(|v| {
                 let chip = v.chip(v.equipped_folder_index(), at)?;
                 Some(Detail {
                     wrong: crate::violations::on_slot(lang, model, page.tab(), at),
                     ..folder_chip_detail(lang, model, chip.id, chip.code)
                 })
             }),
-            (Page::Cards, Some("edit.left")) => {
+            (Page::Cards, Some(Control::EditLeft)) => {
                 let card = model.save.view_patch_card56s().and_then(|v| v.patch_card(at));
                 card.map(|card| Detail {
                     wrong: crate::violations::on_slot(lang, model, page.tab(), at),
                     ..card_detail(lang, model, card.id)
                 })
             }
-            (_, Some("edit.right")) => editing.entries.get(at).map(|entry| match entry {
+            (_, Some(Control::EditRight)) => editing.entries.get(at).map(|entry| match entry {
                 Entry::Chip(id, code) => Detail {
                     wrong: Adding::to(model, editing.replacing)
                         .and_then(|adding| adding.breaks(lang, model, *id))
@@ -491,15 +491,15 @@ impl App {
     }
 
     /// A control of the editor's.
-    pub(super) fn activate_edit(&mut self, id: &str, at: usize) {
+    pub(super) fn activate_edit(&mut self, id: Control, at: usize) {
         match id {
-            "edit.save" => self.save_edit(),
-            "edit.cancel" => self.cancel_edit(),
-            "edit.tab" => self.edit_page(at),
-            "edit.navi" => self.pick_navi(),
-            "edit.file" => self.pick_file(),
-            "edit.sort" => self.edit_key(EditKey::Sort),
-            "edit.clear" => {
+            Control::EditSave => self.save_edit(),
+            Control::EditCancel => self.cancel_edit(),
+            Control::EditTab => self.edit_page(at),
+            Control::EditNavi => self.pick_navi(),
+            Control::EditFile => self.pick_file(),
+            Control::EditSort => self.edit_key(EditKey::Sort),
+            Control::EditClear => {
                 let Some(editing) = &mut self.editing else { return };
                 let edit = match editing.page() {
                     Page::Folder => Edit::Chips(ChipEdit::ClearFolder),
@@ -517,27 +517,27 @@ impl App {
                 editing.moving = None;
                 self.apply(edit);
             }
-            "edit.turn" | "edit.compress" => {
-                self.turn_held(id == "edit.compress");
-                self.nav.focus("edit.grid", 0);
+            Control::EditTurn | Control::EditCompress => {
+                self.turn_held(id == Control::EditCompress);
+                self.nav.focus(Control::EditGrid, 0);
             }
-            "edit.put-away" => self.off_press(2),
-            "edit.add" => {
+            Control::EditPutAway => self.off_press(2),
+            Control::EditAdd => {
                 let Some(editing) = &mut self.editing else { return };
                 editing.replacing = None;
                 editing.message.clear();
-                self.nav.focus("edit.right", 0);
+                self.nav.focus(Control::EditRight, 0);
             }
-            "edit.close" => {
+            Control::EditClose => {
                 self.edit_back();
             }
             // (On a phone a tap says what it is: what can be done with it is
             // under the list.)
-            "edit.left" | "edit.right" if self.on_phone() && !self.nav.by_keys() => {}
-            "edit.left" => self.left_chosen(at),
-            "edit.installed" => self.pick_up(at),
-            "edit.right" => self.right_chosen(at),
-            "edit.grid" => self.place_held(),
+            Control::EditLeft | Control::EditRight if self.on_phone() && !self.nav.by_keys() => {}
+            Control::EditLeft => self.left_chosen(at),
+            Control::EditInstalled => self.pick_up(at),
+            Control::EditRight => self.right_chosen(at),
+            Control::EditGrid => self.place_held(),
             _ => {}
         }
         self.show_edit();
@@ -607,13 +607,13 @@ impl App {
             // shown, and another click lets go of it.
             Page::Folder if self.nav.by_keys() || self.ui.global::<Theme>().get_phone() => {
                 editing.replacing = Some(slot);
-                self.nav.focus("edit.right", 0);
+                self.nav.focus(Control::EditRight, 0);
             }
             Page::Folder => editing.replacing = Some(slot).filter(|_| editing.replacing != Some(slot)),
             Page::AutoBattleData => {
                 let row = editing.dealt.get(slot).copied().flatten();
                 if let Some(row) = row.and_then(|id| editing.row_counting(id)) {
-                    self.nav.focus("edit.right", row as i32);
+                    self.nav.focus(Control::EditRight, row as i32);
                 }
             }
             Page::Own(_) => self.own_does(Row::Left(slot), None),
@@ -644,7 +644,7 @@ impl App {
                 if let Some(editing) = &mut self.editing {
                     editing.counting = Some((id, at));
                 }
-                self.nav.focus("edit.used", 0);
+                self.nav.focus(Control::EditUsed, 0);
             }
         }
     }
@@ -666,7 +666,7 @@ impl App {
         editing.message.clear();
         match then {
             Then::Nothing => {}
-            Then::Right(row) if goes => self.nav.focus("edit.right", row as i32),
+            Then::Right(row) if goes => self.nav.focus(Control::EditRight, row as i32),
             // (The pointer goes there by itself.)
             Then::Right(_) => {}
             Then::Edit(edits, to) => {
@@ -674,7 +674,7 @@ impl App {
                     self.apply(edit);
                 }
                 if let Some(row) = to {
-                    self.nav.focus("edit.left", row as i32);
+                    self.nav.focus(Control::EditLeft, row as i32);
                 }
             }
             Then::Say(why_not) => editing.message = why_not,
@@ -710,7 +710,7 @@ impl App {
                     code: chip.code,
                 }));
                 self.apply(Edit::Chips(ChipEdit::MoveChip { from: 0, to: slot }));
-                self.nav.focus("edit.left", slot as i32);
+                self.nav.focus(Control::EditLeft, slot as i32);
             }
             None => self.apply(Edit::Chips(ChipEdit::AddChip {
                 chip_id: chip.id,
@@ -744,7 +744,7 @@ impl App {
         editing.message.clear();
         let page = editing.page();
         let focus = self.nav.focused().cloned();
-        let on = |id: &str| focus.as_ref().is_some_and(|k| k.id == id);
+        let on = |id: Control| focus.as_ref().is_some_and(|k| k.id == id);
         let at = focus.as_ref().map(|k| k.index.max(0) as usize).unwrap_or(0);
         match (key, page) {
             (EditKey::Sort, _) => {
@@ -757,10 +757,10 @@ impl App {
             (EditKey::Regular, Page::Navicust) | (EditKey::Compress, Page::Navicust) => {
                 self.turn_held(key == EditKey::Compress);
             }
-            (EditKey::Remove, Page::Navicust) if on("edit.grid") => self.off_press(2),
-            (EditKey::Regular, Page::Folder) if on("edit.left") => self.toggle_regular(at),
-            (EditKey::Tag, Page::Folder) if on("edit.left") => self.toggle_tag(at),
-            (EditKey::Move, Page::Folder | Page::Cards) if on("edit.left") => {
+            (EditKey::Remove, Page::Navicust) if on(Control::EditGrid) => self.off_press(2),
+            (EditKey::Regular, Page::Folder) if on(Control::EditLeft) => self.toggle_regular(at),
+            (EditKey::Tag, Page::Folder) if on(Control::EditLeft) => self.toggle_tag(at),
+            (EditKey::Move, Page::Folder | Page::Cards) if on(Control::EditLeft) => {
                 let filled = self.movable();
                 let Some(editing) = &mut self.editing else { return };
                 editing.moving = match editing.moving {
@@ -769,20 +769,20 @@ impl App {
                     None => None,
                 };
             }
-            (EditKey::Remove, Page::Folder) if on("edit.left") => {
+            (EditKey::Remove, Page::Folder) if on(Control::EditLeft) => {
                 if at < self.movable() {
                     self.let_go();
                     self.apply(Edit::Chips(ChipEdit::RemoveChip { slot: at }));
                     self.follow_tags();
                 }
             }
-            (EditKey::Remove, Page::Cards) if on("edit.left") => {
+            (EditKey::Remove, Page::Cards) if on(Control::EditLeft) => {
                 if at < self.movable() {
                     self.let_go();
                     self.apply(Edit::PatchCard56s(PatchCard56Edit::RemoveCard { slot: at }));
                 }
             }
-            (EditKey::Regular | EditKey::Remove, Page::Own(_)) if on("edit.left") => {
+            (EditKey::Regular | EditKey::Remove, Page::Own(_)) if on(Control::EditLeft) => {
                 let own = self.library.model.as_ref().and_then(own::of);
                 let edit = own.and_then(|own| match key {
                     EditKey::Remove => own.remove(at),
@@ -792,9 +792,11 @@ impl App {
                     self.apply(edit);
                 }
             }
-            (EditKey::Remove, Page::AutoBattleData) if on("edit.right") || on("edit.used") || on("edit.second") => {
+            (EditKey::Remove, Page::AutoBattleData)
+                if on(Control::EditRight) || on(Control::EditUsed) || on(Control::EditSecond) =>
+            {
                 let id = match self.editing.as_ref().and_then(|e| e.entries.get(at)) {
-                    Some(Entry::Counted(id)) if on("edit.right") => Some(*id),
+                    Some(Entry::Counted(id)) if on(Control::EditRight) => Some(*id),
                     _ => self.editing.as_ref().and_then(|e| e.counting).map(|(id, _)| id),
                 };
                 if let Some(id) = id {
@@ -802,7 +804,7 @@ impl App {
                     self.apply(abd::set_second(id, 0));
                 }
             }
-            (EditKey::Remove, Page::Navicust) if on("edit.installed") => {
+            (EditKey::Remove, Page::Navicust) if on(Control::EditInstalled) => {
                 let slot = self.installed_slots().get(at).copied();
                 if let Some(slot) = slot {
                     self.apply(Edit::Navicust(NavicustEdit::RemovePart { slot }));
@@ -820,12 +822,12 @@ impl App {
         };
         let at = key.index.max(0) as usize;
         let none = RowActs {
-            nav: key.id.as_str().into(),
+            nav: key.id,
             row: key.index,
             ..no_acts()
         };
-        match (editing.page(), key.id.as_str()) {
-            (Page::Folder, "edit.left") if at < self.movable() => {
+        match (editing.page(), key.id) {
+            (Page::Folder, Control::EditLeft) if at < self.movable() => {
                 let Some(chips) = model.save.view_chips() else {
                     return no_acts();
                 };
@@ -840,9 +842,11 @@ impl App {
                     ..none
                 }
             }
-            (Page::Cards, "edit.left") if at < self.movable() => RowActs { remove: true, ..none },
-            (Page::Navicust, "edit.installed") if at < self.installed_slots().len() => RowActs { remove: true, ..none },
-            (Page::Own(_), "edit.left") => {
+            (Page::Cards, Control::EditLeft) if at < self.movable() => RowActs { remove: true, ..none },
+            (Page::Navicust, Control::EditInstalled) if at < self.installed_slots().len() => {
+                RowActs { remove: true, ..none }
+            }
+            (Page::Own(_), Control::EditLeft) => {
                 let Some(own) = own::of(model) else { return no_acts() };
                 let switch = own.switch(at);
                 RowActs {
@@ -857,13 +861,13 @@ impl App {
     }
 
     /// A row's button clicked: its key, on that row.
-    pub(super) fn act_on_row(&mut self, id: &str, index: i32, act: RowAct) {
+    pub(super) fn act_on_row(&mut self, id: Control, index: i32, act: RowAct) {
         let did = self.nav.pointed(id, index);
         self.did(did);
         self.edit_key(match act {
             RowAct::Enter => {
                 match id {
-                    "edit.left" => self.left_chosen(index.max(0) as usize),
+                    Control::EditLeft => self.left_chosen(index.max(0) as usize),
                     _ => self.right_chosen(index.max(0) as usize),
                 }
                 self.show_edit();
@@ -881,30 +885,34 @@ impl App {
             return None;
         };
         let lang = &self.config.language;
-        Some(match (editing.page(), key.id.as_str()) {
-            (Page::Folder, "edit.left") if (key.index.max(0) as usize) < self.movable() => t!(lang, "hint-replace"),
-            (Page::Folder, "edit.left") => t!(lang, "hint-add"),
-            (Page::Folder, "edit.right") if editing.replacing.is_some() => t!(lang, "hint-put-in"),
-            (Page::Folder | Page::Cards, "edit.right") => t!(lang, "hint-add"),
-            (Page::Navicust, "edit.installed") => t!(lang, "hint-pick-up"),
-            (Page::Navicust, "edit.right") => t!(lang, "hint-take"),
-            (Page::AutoBattleData, "edit.right") => t!(lang, "hint-type-count"),
-            (Page::Own(_), "edit.left" | "edit.right") => own::of(model)?.enter_hint(lang, row_of(key)?, &editing.own),
+        Some(match (editing.page(), key.id) {
+            (Page::Folder, Control::EditLeft) if (key.index.max(0) as usize) < self.movable() => {
+                t!(lang, "hint-replace")
+            }
+            (Page::Folder, Control::EditLeft) => t!(lang, "hint-add"),
+            (Page::Folder, Control::EditRight) if editing.replacing.is_some() => t!(lang, "hint-put-in"),
+            (Page::Folder | Page::Cards, Control::EditRight) => t!(lang, "hint-add"),
+            (Page::Navicust, Control::EditInstalled) => t!(lang, "hint-pick-up"),
+            (Page::Navicust, Control::EditRight) => t!(lang, "hint-take"),
+            (Page::AutoBattleData, Control::EditRight) => t!(lang, "hint-type-count"),
+            (Page::Own(_), Control::EditLeft | Control::EditRight) => {
+                own::of(model)?.enter_hint(lang, row_of(key)?, &editing.own)
+            }
             _ => return None,
         })
     }
 
     /// Where row `from` of list `id`, being dragged, would go, let go at
     /// `at` in the window.
-    fn landing(&self, id: &str, from: usize, at: (f32, f32)) -> Option<Landing> {
+    fn landing(&self, id: Control, from: usize, at: (f32, f32)) -> Option<Landing> {
         let (editing, model) = (self.editing.as_ref()?, self.library.model.as_ref()?);
         let registry = self.nav.registry();
         let registry = registry.borrow();
-        let library = id == "edit.right";
-        if !library && (registry.over("edit.right", at) || registry.over("edit.search", at)) {
+        let library = id == Control::EditRight;
+        if !library && (registry.over(Control::EditRight, at) || registry.over(Control::EditSearch, at)) {
             return Some(Landing::Out);
         }
-        let onto = registry.row_at("edit.left", at)?;
+        let onto = registry.row_at(Control::EditLeft, at)?;
         let filled = self.movable();
         match editing.page() {
             Page::Folder if library => Some(Landing::On(onto.min(filled))),
@@ -919,7 +927,7 @@ impl App {
     }
 
     /// A row being dragged is at `at`: where it would go is shown.
-    pub(super) fn row_over(&mut self, id: &str, from: usize, at: (f32, f32)) {
+    pub(super) fn row_over(&mut self, id: Control, from: usize, at: (f32, f32)) {
         let landing = self.landing(id, from, at);
         let drag = self.ui.global::<RowDrag>();
         let (to, opens) = match landing {
@@ -933,13 +941,13 @@ impl App {
     }
 
     /// A row dragged is let go at `at`.
-    pub(super) fn row_dropped(&mut self, id: &str, from: usize, at: (f32, f32)) {
+    pub(super) fn row_dropped(&mut self, id: Control, from: usize, at: (f32, f32)) {
         let Some(landing) = self.landing(id, from, at) else {
             return;
         };
         let Some(editing) = &mut self.editing else { return };
         editing.message.clear();
-        let library = id == "edit.right";
+        let library = id == Control::EditRight;
         match (landing, editing.page()) {
             (Landing::Out, _) => self.act_on_row(id, from as i32, RowAct::Remove),
             (Landing::On(to), Page::Own(_)) => {
@@ -999,7 +1007,7 @@ impl App {
             self.apply(edit);
             self.follow_tags();
         }
-        self.nav.focus("edit.left", to as i32);
+        self.nav.focus(Control::EditLeft, to as i32);
     }
 
     /// No row is being moved or replaced: the rows are about to change
@@ -1126,7 +1134,7 @@ impl App {
     /// direction was the editor's.
     pub(super) fn edit_go(&mut self, dir: Direction) -> bool {
         let Some(editing) = &self.editing else { return false };
-        if editing.held.is_some() && self.nav.focused().is_some_and(|k| k.id == "edit.grid") {
+        if editing.held.is_some() && self.nav.focused().is_some_and(|k| k.id == Control::EditGrid) {
             let (dc, dr) = match dir {
                 Direction::Up => (0, -1),
                 Direction::Down => (0, 1),
@@ -1193,16 +1201,16 @@ impl App {
         if self
             .nav
             .focused()
-            .is_some_and(|k| k.id == "edit.used" || k.id == "edit.second")
+            .is_some_and(|k| k.id == Control::EditUsed || k.id == Control::EditSecond)
         {
             // (On a phone they are under either list.)
             let (id, row) = editing.counting.unzip();
             match self.ui.global::<Theme>().get_phone() && !editing.adding {
                 true => {
                     let row = editing.dealt.iter().position(|dealt| *dealt == id);
-                    self.nav.focus("edit.left", row.unwrap_or(0) as i32);
+                    self.nav.focus(Control::EditLeft, row.unwrap_or(0) as i32);
                 }
-                false => self.nav.focus("edit.right", row.unwrap_or(0) as i32),
+                false => self.nav.focus(Control::EditRight, row.unwrap_or(0) as i32),
             }
             self.show_edit();
             return true;
@@ -1210,14 +1218,14 @@ impl App {
         let on_left = self
             .nav
             .focused()
-            .is_some_and(|k| k.id == "edit.left" || k.id == "edit.installed");
+            .is_some_and(|k| k.id == Control::EditLeft || k.id == Control::EditInstalled);
         if !on_left && editing.page() != Page::Navicust {
             let own = self.library.model.as_ref().and_then(own::of);
             let row = match (editing.page(), own) {
                 (Page::Own(_), Some(own)) => own.back(&mut editing.own),
                 _ => editing.replacing.take().unwrap_or(0),
             };
-            self.nav.focus("edit.left", row as i32);
+            self.nav.focus(Control::EditLeft, row as i32);
             self.show_edit();
             return true;
         }
@@ -1236,16 +1244,16 @@ impl App {
         let (Some(editing), Some(model)) = (&mut self.editing, &self.library.model) else {
             return false;
         };
-        let (id, second) = match key.id.as_str() {
-            "edit.right" => match editing.entries.get(key.index.max(0) as usize) {
+        let (id, second) = match key.id {
+            Control::EditRight => match editing.entries.get(key.index.max(0) as usize) {
                 Some(Entry::Counted(id)) => (*id, false),
                 _ => return false,
             },
-            "edit.used" => match editing.counting {
+            Control::EditUsed => match editing.counting {
                 Some((id, _)) => (id, false),
                 None => return false,
             },
-            "edit.second" => match editing.counting {
+            Control::EditSecond => match editing.counting {
                 Some((id, _)) => (id, true),
                 None => return false,
             },
@@ -1265,13 +1273,13 @@ impl App {
     }
 
     /// A chip's uses, typed.
-    pub(super) fn typed_count(&mut self, field: &str, text: &str) {
+    pub(super) fn typed_count(&mut self, field: Control, text: &str) {
         let Some((id, _)) = self.editing.as_ref().and_then(|e| e.counting) else {
             return;
         };
         let count = abd::parse_count(text);
         let edit = match field {
-            "edit.used" => abd::set_used(id, count),
+            Control::EditUsed => abd::set_used(id, count),
             _ => abd::set_second(id, count),
         };
         self.apply(edit);
@@ -1308,7 +1316,8 @@ impl App {
         // (One held already is put away for it, or, taken again, just put
         // away.)
         if editing.held.take().is_some_and(|held| held.id == id) {
-            self.nav.focus("edit.right", self.nav.focused().map_or(0, |k| k.index));
+            self.nav
+                .focus(Control::EditRight, self.nav.focused().map_or(0, |k| k.index));
             return;
         }
         editing.held = Some(Held {
@@ -1320,7 +1329,7 @@ impl App {
             from: None,
             grab: (0, 0),
         });
-        self.nav.focus("edit.grid", 0);
+        self.nav.focus(Control::EditGrid, 0);
     }
 
     /// A part installed, taken off to be put elsewhere.
@@ -1351,7 +1360,7 @@ impl App {
             from: Some(part),
             grab: at.map_or((0, 0), |(c, r)| (column - c, row - r)),
         });
-        self.nav.focus("edit.grid", 0);
+        self.nav.focus(Control::EditGrid, 0);
     }
 
     /// The mouse over the NaviCust (`what`: 0 moved, 1 the left button
@@ -1407,8 +1416,8 @@ impl App {
             (column + held.grab.0).clamp(0, grid.columns as isize - 1),
             (row + held.grab.1).clamp(0, grid.rows as isize - 1),
         );
-        if self.nav.focused().is_none_or(|k| k.id != "edit.grid") {
-            self.nav.focus("edit.grid", 0);
+        if self.nav.focused().is_none_or(|k| k.id != Control::EditGrid) {
+            self.nav.focus(Control::EditGrid, 0);
         }
         if (held.column, held.row) == to {
             return false;
@@ -1537,7 +1546,7 @@ impl App {
         let view = self.ui.global::<EditView>();
         view.set_navis(list(rows));
         view.set_choosing_navi(true);
-        self.open_over(Pick::Navi(ids), Key::new("pick.navi", on as i32));
+        self.open_over(Pick::Navi(ids), Key::new(Control::PickNavi, on as i32));
     }
 
     /// Which of the save's files is played.
@@ -1617,8 +1626,14 @@ impl App {
         self.editing = None;
         self.screen = Screen::Play;
         self.ui.global::<Shell>().set_screen(Screen::Play);
-        self.nav
-            .enter("play", if self.on_phone() { "save.choose" } else { "saves" });
+        self.nav.enter(
+            Screen::Play,
+            if self.on_phone() {
+                Control::SaveChoose
+            } else {
+                Control::Saves
+            },
+        );
         self.show_build();
         self.show_hints();
     }
@@ -1636,7 +1651,7 @@ impl App {
         shell.set_ask_error("".into());
         shell.set_asking(true);
         self.over = Over::Ask(Ask::Discard);
-        self.nav.open("dialog.", Key::new("dialog.cancel", 0));
+        self.nav.open(Part::Dialog, Key::new(Control::DialogCancel, 0));
         self.show_hints();
     }
 
@@ -1644,7 +1659,7 @@ impl App {
     pub(super) fn edit_hints(&self, pad: bool) -> Vec<(Vec<&'static str>, String)> {
         let Some(editing) = &self.editing else { return vec![] };
         let lang = &self.config.language;
-        let focus = self.nav.focused().map(|k| k.id.as_str()).unwrap_or("");
+        let focus = self.nav.focused().map(|k| k.id).unwrap_or_default();
         let enter = if pad { vec!["A"] } else { vec!["Enter"] };
         let escape = if pad { vec!["B"] } else { vec!["Esc"] };
         let mut hints = vec![];
@@ -1691,16 +1706,16 @@ impl App {
         let acts = self.nav.focused().map(|key| self.acts(key)).unwrap_or_else(no_acts);
         // (On a button, or a field, Enter is that.)
         let does = self.nav.focused().and_then(|key| self.does(key));
-        let on_row = matches!(focus, "edit.left" | "edit.right" | "edit.installed");
+        let on_row = matches!(focus, Control::EditLeft | Control::EditRight | Control::EditInstalled);
         let does = does.or_else(|| (!on_row).then(|| t!(lang, "hint-choose")));
         let remove = (if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove"));
         match (editing.page(), focus) {
-            (Page::AutoBattleData, "edit.right" | "edit.used" | "edit.second") => {
+            (Page::AutoBattleData, Control::EditRight | Control::EditUsed | Control::EditSecond) => {
                 hints.push((
                     if pad { vec!["◀", "▶"] } else { vec!["←", "→"] },
                     t!(lang, "hint-count"),
                 ));
-                if focus == "edit.right" {
+                if focus == Control::EditRight {
                     hints.extend(does.map(|does| (enter, does)));
                 }
                 hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-zero")));
@@ -1728,7 +1743,7 @@ impl App {
             hints.push((if pad { vec!["L", "R"] } else { vec!["Q", "W"] }, t!(lang, "hint-tab")));
         }
         let back = match focus {
-            "edit.right" | "edit.search" | "edit.sort" | "edit.used" | "edit.second"
+            Control::EditRight | Control::EditSearch | Control::EditSort | Control::EditUsed | Control::EditSecond
                 if editing.page() != Page::Navicust =>
             {
                 t!(lang, "hint-back")
@@ -1791,9 +1806,9 @@ fn set_left(view: &EditView, rows: Vec<EditRow>) {
 /// The row of the lists `key` is, if it is one.
 fn row_of(key: &Key) -> Option<Row> {
     let at = key.index.max(0) as usize;
-    match key.id.as_str() {
-        "edit.left" => Some(Row::Left(at)),
-        "edit.right" => Some(Row::Right(at)),
+    match key.id {
+        Control::EditLeft => Some(Row::Left(at)),
+        Control::EditRight => Some(Row::Right(at)),
         _ => None,
     }
 }

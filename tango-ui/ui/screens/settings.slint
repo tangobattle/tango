@@ -4,7 +4,7 @@
 // for the key or the pad's button to bind.
 
 import { Host, Theme, Tr } from "../theme.slint";
-import { Nav, Focusable } from "../nav.slint";
+import { Control, Nav, Focusable } from "../nav.slint";
 import { Button, Check, Field, KeyCap, Label, ListView, Picker, Row, ScrollPage } from "../widgets.slint";
 
 // One of the console's buttons and what presses it.
@@ -81,7 +81,7 @@ component Name inherits Text {
 
 component Slider inherits Rectangle {
     in property <int> value;
-    in property <string> nav;
+    in property <Control> nav;
     height: 40px;
     hit := Focusable {
         nav: root.nav;
@@ -141,7 +141,7 @@ component BindingLine inherits Rectangle {
     height: 44px;
     background: root.binding.held ? Theme.gold-tint : hit.has-hover ? Theme.hover : transparent;
     hit := Focusable {
-        nav: "settings.binding";
+        nav: Control.settings-binding;
         nav-index: root.index;
     }
 
@@ -219,7 +219,7 @@ component Setting inherits Rectangle {
 // (A switch, in a setting's row: the row has its name.)
 component Switch inherits VerticalLayout {
     in property <bool> checked;
-    in property <string> nav;
+    in property <Control> nav;
     alignment: center;
     Check {
         checked: root.checked;
@@ -233,7 +233,7 @@ export component SettingsScreen inherits Rectangle {
         y: 24px;
         width: 220px;
         height: parent.height - 48px;
-        nav: "sections";
+        nav: Control.sections;
         count: SettingsView.sections.length;
         row-height: 44px;
         gap: 2px;
@@ -245,7 +245,7 @@ export component SettingsScreen inherits Rectangle {
             on: i == SettingsView.section;
             font-size: 15px;
             face: Theme.display;
-            nav: "sections";
+            nav: Control.sections;
             nav-index: i;
         }
     }
@@ -263,7 +263,7 @@ export component SettingsScreen inherits Rectangle {
         y: 0;
         width: parent.width - self.x - (Theme.phone ? 4px : 32px);
         height: parent.height;
-        nav: "settings.";
+        nav: Control.settings-page;
         content-height: rows.preferred-height;
 
         rows := VerticalLayout {
@@ -279,7 +279,7 @@ export component SettingsScreen inherits Rectangle {
                 Picker {
                     text: SettingsView.language;
                     label: Tr.t("settings-language");
-                    nav: "settings.language";
+                    nav: Control.settings-language;
                 }
             }
             Setting {
@@ -287,7 +287,7 @@ export component SettingsScreen inherits Rectangle {
                 Picker {
                     text: SettingsView.theme;
                     label: Tr.t("settings-theme");
-                    nav: "settings.theme";
+                    nav: Control.settings-theme;
                 }
             }
             Setting {
@@ -295,7 +295,7 @@ export component SettingsScreen inherits Rectangle {
                 Picker {
                     text: SettingsView.accent;
                     label: Tr.t("settings-accent");
-                    nav: "settings.accent";
+                    nav: Control.settings-accent;
                 }
             }
             Setting {
@@ -303,7 +303,7 @@ export component SettingsScreen inherits Rectangle {
                 Field {
                     text: SettingsView.nickname;
                     placeholder: Tr.t("settings-nickname");
-                    nav: "settings.nickname";
+                    nav: Control.settings-nickname;
                 }
             }
             Setting {
@@ -311,7 +311,7 @@ export component SettingsScreen inherits Rectangle {
                 narrow: true;
                 Switch {
                     checked: SettingsView.streamer-mode;
-                    nav: "settings.streamer-mode";
+                    nav: Control.settings-streamer-mode;
                 }
             }
             if !Host.web: Setting {
@@ -319,7 +319,7 @@ export component SettingsScreen inherits Rectangle {
                 Picker {
                     text: SettingsView.data-folder;
                     label: Tr.t("settings-data-folder");
-                    nav: "settings.data-folder";
+                    nav: Control.settings-data-folder;
                 }
             }
             // (A browser keeps the files itself: they come in from here.)
@@ -328,7 +328,7 @@ export component SettingsScreen inherits Rectangle {
                 narrow: true;
                 Button {
                     text: Tr.up("files-add");
-                    nav: "settings.add-files";
+                    nav: Control.settings-add-files;
                 }
             }
 
@@ -338,7 +338,7 @@ export component SettingsScreen inherits Rectangle {
                 narrow: true;
                 Switch {
                     checked: SettingsView.patch-updates;
-                    nav: "settings.patch-updates";
+                    nav: Control.settings-patch-updates;
                 }
             }
             Setting {
@@ -346,7 +346,7 @@ export component SettingsScreen inherits Rectangle {
                 Field {
                     text: SettingsView.patch-repo;
                     placeholder: Tr.t("settings-patch-repo");
-                    nav: "settings.patch-repo";
+                    nav: Control.settings-patch-repo;
                 }
             }
 
@@ -358,7 +358,7 @@ export component SettingsScreen inherits Rectangle {
                     label: Tr.t("settings-window-size");
                     // (A size means nothing while the screen is filled.)
                     enabled: !SettingsView.fullscreen;
-                    nav: "settings.window-size";
+                    nav: Control.settings-window-size;
                 }
             }
             Setting {
@@ -366,7 +366,7 @@ export component SettingsScreen inherits Rectangle {
                 narrow: true;
                 Switch {
                     checked: SettingsView.fullscreen;
-                    nav: "settings.fullscreen";
+                    nav: Control.settings-fullscreen;
                 }
             }
             Setting {
@@ -374,7 +374,7 @@ export component SettingsScreen inherits Rectangle {
                 narrow: true;
                 Switch {
                     checked: SettingsView.fractional-scaling;
-                    nav: "settings.fractional-scaling";
+                    nav: Control.settings-fractional-scaling;
                 }
             }
             Setting {
@@ -382,7 +382,7 @@ export component SettingsScreen inherits Rectangle {
                 Picker {
                     text: SettingsView.video-filter;
                     label: Tr.t("settings-video-filter");
-                    nav: "settings.video-filter";
+                    nav: Control.settings-video-filter;
                 }
             }
             Setting {
@@ -390,7 +390,7 @@ export component SettingsScreen inherits Rectangle {
                 narrow: true;
                 Switch {
                     checked: SettingsView.hide-border;
-                    nav: "settings.hide-border";
+                    nav: Control.settings-hide-border;
                 }
             }
             Setting {
@@ -398,7 +398,7 @@ export component SettingsScreen inherits Rectangle {
                 Picker {
                     text: SettingsView.ds-stacking;
                     label: Tr.t("settings-ds-screen-stacking");
-                    nav: "settings.ds-stacking";
+                    nav: Control.settings-ds-stacking;
                 }
             }
             Setting {
@@ -406,7 +406,7 @@ export component SettingsScreen inherits Rectangle {
                 Picker {
                     text: SettingsView.ds-primary;
                     label: Tr.t("settings-ds-primary-screen");
-                    nav: "settings.ds-primary";
+                    nav: Control.settings-ds-primary;
                 }
             }
 
@@ -415,7 +415,7 @@ export component SettingsScreen inherits Rectangle {
                 name: Tr.t("settings-volume");
                 Slider {
                     value: SettingsView.volume;
-                    nav: "settings.volume";
+                    nav: Control.settings-volume;
                 }
             }
 
@@ -432,7 +432,7 @@ export component SettingsScreen inherits Rectangle {
                     x: Theme.phone ? 0px : 300px;
                     y: 8px;
                     text: Tr.up("settings-input-reset");
-                    nav: "settings.bindings-reset";
+                    nav: Control.settings-bindings-reset;
                 }
             }
 
@@ -442,7 +442,7 @@ export component SettingsScreen inherits Rectangle {
                 Field {
                     text: SettingsView.matchmaking;
                     placeholder: Tr.t("settings-matchmaking-endpoint");
-                    nav: "settings.matchmaking";
+                    nav: Control.settings-matchmaking;
                 }
             }
             Setting {
@@ -450,7 +450,7 @@ export component SettingsScreen inherits Rectangle {
                 Picker {
                     text: SettingsView.relay;
                     label: Tr.t("settings-use-relay");
-                    nav: "settings.relay";
+                    nav: Control.settings-relay;
                 }
             }
             Setting {
@@ -458,7 +458,7 @@ export component SettingsScreen inherits Rectangle {
                 narrow: true;
                 Switch {
                     checked: SettingsView.show-opponent-setup;
-                    nav: "settings.show-opponent-setup";
+                    nav: Control.settings-show-opponent-setup;
                 }
             }
 
@@ -470,7 +470,7 @@ export component SettingsScreen inherits Rectangle {
                 narrow: true;
                 Switch {
                     checked: SettingsView.prerelease;
-                    nav: "settings.prerelease";
+                    nav: Control.settings-prerelease;
                 }
             }
             Text {
@@ -495,7 +495,7 @@ export component SettingsScreen inherits Rectangle {
                     }
                 }
                 about := Focusable {
-                    nav: "settings.about";
+                    nav: Control.settings-about;
                 }
             }
         }

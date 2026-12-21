@@ -2,7 +2,7 @@
 // at the right, and what to do with it under them.
 
 import { Host, Theme, Tr } from "../theme.slint";
-import { Nav, Focusable } from "../nav.slint";
+import { Control, Nav, Focusable } from "../nav.slint";
 import { Icon, Sign } from "../sign.slint";
 import { Button, ButtonKind, Caret, Cut, Field, IconButton, KeyCap, Label, ListView, Picker, Row, ScrollPage, Tab, Title } from "../widgets.slint";
 import { BuildView } from "../build.slint";
@@ -176,7 +176,7 @@ component Tile inherits Rectangle {
     }
 
     hit := Focusable {
-        nav: "games.tile";
+        nav: Control.games-tile;
         nav-index: root.index;
     }
 }
@@ -185,7 +185,7 @@ export component Chooser inherits Rectangle {
     background: Theme.shade;
     TouchArea {
         clicked => {
-            Nav.activate("games.close", 0);
+            Nav.activate(Control.games-close, 0);
         }
     }
 
@@ -223,7 +223,7 @@ export component Chooser inherits Rectangle {
             y: Theme.phone ? 14px : 26px;
             least: 104px;
             text: Tr.up("playback-close");
-            nav: "games.close";
+            nav: Control.games-close;
         }
 
         ScrollPage {
@@ -231,7 +231,7 @@ export component Chooser inherits Rectangle {
             y: Theme.phone ? 68px : 86px;
             width: parent.width - parent.edge;
             height: Theme.phone ? parent.height - self.y : parent.lines * 136px;
-            nav: "games.tile";
+            nav: Control.games-tile;
             content-height: parent.lines * (Theme.phone ? 134px : 136px) + (Theme.phone ? 6px : -12px);
             for game[i] in PlayView.games: Tile {
                 x: mod(i, panel.across) * (panel.tile + (Theme.phone ? 10px : 12px));
@@ -310,7 +310,7 @@ component Missing inherits VerticalLayout {
         padding-top: 10px;
         Button {
             text: Host.web ? Tr.up("files-add") : Tr.up("save-open-folder");
-            nav: "missing.open";
+            nav: Control.missing-open;
         }
     }
 }
@@ -403,7 +403,7 @@ component SetupPanel inherits Rectangle {
             least: 104px;
             text: Tr.up("save-edit");
             enabled: PlayView.can-edit;
-            nav: "save.edit";
+            nav: Control.save-edit;
         }
 
         IconButton {
@@ -414,7 +414,7 @@ component SetupPanel inherits Rectangle {
             icon-size: 18px;
             icon: @image-url("../icons/more.svg");
             label: Tr.t("save-actions");
-            nav: "save.menu";
+            nav: Control.save-menu;
         }
 
         HorizontalLayout {
@@ -433,7 +433,7 @@ component SetupPanel inherits Rectangle {
                 text: PlayView.patch;
                 note: PlayView.patch-note;
                 enabled: PlayView.can-patch;
-                nav: "patch";
+                nav: Control.patch;
             }
 
             Rectangle { width: 4px; }
@@ -447,7 +447,7 @@ component SetupPanel inherits Rectangle {
                 label: Tr.t("play-version");
                 text: PlayView.patch-version;
                 enabled: PlayView.can-pick-version;
-                nav: "patch.version";
+                nav: Control.patch-version;
             }
 
             if PlayView.patch-fetch > 0: Button {
@@ -455,7 +455,7 @@ component SetupPanel inherits Rectangle {
                 font-size: 12px;
                 kind: PlayView.patch-fetch == 2 ? ButtonKind.main : ButtonKind.plain;
                 text: PlayView.patch-fetch == 1 ? Tr.up("patches-cancel") : Tr.up("patches-retry");
-                nav: "patch.fetch";
+                nav: Control.patch-fetch;
             }
 
             Rectangle { horizontal-stretch: 1; }
@@ -517,7 +517,7 @@ component GameButton inherits Rectangle {
     accessible-label: Tr.t("play-choose-game");
     accessible-value: PlayView.game;
     game := Focusable {
-        nav: "game";
+        nav: Control.game;
     }
 
     HorizontalLayout {
@@ -588,7 +588,7 @@ component WidePlay inherits Rectangle {
         y: 96px;
         width: 392px;
         height: parent.height - 204px;
-        nav: "saves";
+        nav: Control.saves;
         count: PlayView.saves.length;
         for save[i] in PlayView.saves: Row {
             y: i * saves.pitch;
@@ -598,7 +598,7 @@ component WidePlay inherits Rectangle {
             side: save.version;
             on: i == PlayView.save;
             enabled: save.owned && save.runs;
-            nav: "saves";
+            nav: Control.saves;
             nav-index: i;
         }
     }
@@ -618,7 +618,7 @@ component WidePlay inherits Rectangle {
         lead: Sign.add;
         text: Tr.up("save-new");
         enabled: PlayView.can-create;
-        nav: "save.new";
+        nav: Control.save-new;
     }
 
     if LobbyView.on: LobbyActions {
@@ -641,7 +641,7 @@ component WidePlay inherits Rectangle {
             font-size: 20px;
             text: Tr.up("play-fight");
             enabled: PlayView.can-fight;
-            nav: "fight";
+            nav: Control.fight;
         }
 
         // (As wide as a code needs, or what the words beside it leave.)
@@ -652,7 +652,7 @@ component WidePlay inherits Rectangle {
             height: 52px;
             text: PlayView.link-code;
             placeholder: Tr.t("play-link-code");
-            nav: "link";
+            nav: Control.link;
         }
 
         Rectangle { horizontal-stretch: 1; }
@@ -661,14 +661,14 @@ component WidePlay inherits Rectangle {
             height: 52px;
             text: Tr.up("play-training");
             enabled: PlayView.can-play;
-            nav: "training";
+            nav: Control.training;
         }
 
         Button {
             height: 52px;
             text: Tr.up("play-solo");
             enabled: PlayView.can-play;
-            nav: "solo";
+            nav: Control.solo;
         }
     }
 }
@@ -689,7 +689,7 @@ component SaveButton inherits Rectangle {
     }
 
     hit := Focusable {
-        nav: "save.choose";
+        nav: Control.save-choose;
     }
 
     Text {
@@ -734,14 +734,14 @@ component PhoneSetup inherits VerticalLayout {
             lead: Sign.add;
             text: Tr.up("save-new");
             enabled: PlayView.can-create;
-            nav: "save.new";
+            nav: Control.save-new;
         }
         if PlayView.state == PlayState.ready: Button {
             height: 56px;
             pad: 14px;
             text: Tr.up("save-edit");
             enabled: PlayView.can-edit;
-            nav: "save.edit";
+            nav: Control.save-edit;
         }
         if PlayView.state == PlayState.ready: IconButton {
             height: 56px;
@@ -749,7 +749,7 @@ component PhoneSetup inherits VerticalLayout {
             icon-size: 18px;
             icon: @image-url("../icons/more.svg");
             label: Tr.t("save-actions");
-            nav: "save.menu";
+            nav: Control.save-menu;
         }
     }
 
@@ -763,7 +763,7 @@ component PhoneSetup inherits VerticalLayout {
             text: PlayView.patch;
             note: PlayView.patch-note;
             enabled: PlayView.can-patch;
-            nav: "patch";
+            nav: Control.patch;
         }
 
         Picker {
@@ -772,7 +772,7 @@ component PhoneSetup inherits VerticalLayout {
             label: Tr.t("play-version");
             text: PlayView.patch-version;
             enabled: PlayView.can-pick-version;
-            nav: "patch.version";
+            nav: Control.patch-version;
         }
     }
     if PlayView.state == PlayState.ready && PlayView.patch-fetch > 0: Button {
@@ -780,7 +780,7 @@ component PhoneSetup inherits VerticalLayout {
         font-size: 12px;
         kind: PlayView.patch-fetch == 2 ? ButtonKind.main : ButtonKind.plain;
         text: PlayView.patch-fetch == 1 ? Tr.up("patches-cancel") : Tr.up("patches-retry");
-        nav: "patch.fetch";
+        nav: Control.patch-fetch;
     }
 
     if PlayView.state == PlayState.ready: BuildView {
@@ -806,7 +806,7 @@ component PhonePlay inherits Rectangle {
                 horizontal-stretch: 1;
                 text: name;
                 on: LobbyView.page == i;
-                nav: "lobby.page";
+                nav: Control.lobby-page;
                 nav-index: i;
             }
         }
@@ -828,7 +828,7 @@ component PhonePlay inherits Rectangle {
                 height: 52px;
                 text: PlayView.link-code;
                 placeholder: Tr.t("lobby-code-label");
-                nav: "link";
+                nav: Control.link;
             }
 
             Button {
@@ -838,7 +838,7 @@ component PhonePlay inherits Rectangle {
                 font-size: 20px;
                 text: Tr.up("play-fight");
                 enabled: PlayView.can-fight;
-                nav: "fight";
+                nav: Control.fight;
             }
         }
         if !root.lobby: HorizontalLayout {
@@ -850,7 +850,7 @@ component PhonePlay inherits Rectangle {
                 pad: 8px;
                 text: Tr.up("play-training");
                 enabled: PlayView.can-play;
-                nav: "training";
+                nav: Control.training;
             }
 
             Button {
@@ -859,7 +859,7 @@ component PhonePlay inherits Rectangle {
                 pad: 8px;
                 text: Tr.up("play-solo");
                 enabled: PlayView.can-play;
-                nav: "solo";
+                nav: Control.solo;
             }
         }
 
@@ -884,14 +884,14 @@ export component SavesSheet inherits Sheet {
     width: 100%;
     height: 100%;
     title: PlayView.game;
-    close: "saves.close";
+    close: Control.saves-close;
     content: saves.count * saves.pitch + 84px;
     saves := ListView {
         x: 8px;
         y: 0;
         width: parent.width - 16px;
         height: parent.height - 84px;
-        nav: "saves";
+        nav: Control.saves;
         count: PlayView.saves.length;
         for save[i] in PlayView.saves: Row {
             y: i * saves.pitch;
@@ -901,7 +901,7 @@ export component SavesSheet inherits Sheet {
             side: save.version;
             on: i == PlayView.save;
             enabled: save.owned && save.runs;
-            nav: "saves";
+            nav: Control.saves;
             nav-index: i;
         }
     }
@@ -914,7 +914,7 @@ export component SavesSheet inherits Sheet {
         lead: Sign.add;
         text: Tr.up("save-new");
         enabled: PlayView.can-create;
-        nav: "saves.new";
+        nav: Control.saves-new;
     }
 }
 

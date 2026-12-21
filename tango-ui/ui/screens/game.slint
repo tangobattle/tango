@@ -4,7 +4,7 @@
 // held; and, as it starts, a word on how to reach the menu.
 
 import { Theme, Tr } from "../theme.slint";
-import { Focusable, Nav } from "../nav.slint";
+import { BuildControls, Control, Focusable, Nav } from "../nav.slint";
 import { Icon, Sign } from "../sign.slint";
 import { Button, ButtonKind, Cut, IconButton, KeyCap, Label, StepArrow, Tab, Title } from "../widgets.slint";
 import { BuildView } from "../build.slint";
@@ -317,7 +317,7 @@ component BarTime inherits HorizontalLayout {
         key: Tr.t("replay-key-space");
         on: true;
         caption <=> root.caption;
-        nav: "bar.play";
+        nav: Control.bar-play;
     }
 
     Rectangle {
@@ -335,7 +335,7 @@ component BarTime inherits HorizontalLayout {
     BarGap { }
 
     StepArrow {
-        nav: "bar.speed";
+        nav: Control.bar-speed;
         by: -1;
     }
 
@@ -350,7 +350,7 @@ component BarTime inherits HorizontalLayout {
     }
 
     StepArrow {
-        nav: "bar.speed";
+        nav: Control.bar-speed;
         by: 1;
     }
 }
@@ -364,7 +364,7 @@ component BarLooks inherits HorizontalLayout {
         key: "Tab";
         on: Game.swapped;
         caption <=> root.caption;
-        nav: "bar.swap";
+        nav: Control.bar-swap;
     }
 
     BarButton {
@@ -373,7 +373,7 @@ component BarLooks inherits HorizontalLayout {
         key: "V";
         on: Game.other-shown;
         caption <=> root.caption;
-        nav: "bar.view";
+        nav: Control.bar-view;
     }
 
     BarButton {
@@ -381,7 +381,7 @@ component BarLooks inherits HorizontalLayout {
         label: Tr.t("playback-input-display");
         on: Game.inputs;
         caption <=> root.caption;
-        nav: "bar.inputs";
+        nav: Control.bar-inputs;
     }
 
     BarButton {
@@ -390,7 +390,7 @@ component BarLooks inherits HorizontalLayout {
         key: "C";
         on: Game.speedup;
         caption <=> root.caption;
-        nav: "bar.speedup";
+        nav: Control.bar-speedup;
     }
 }
 
@@ -414,7 +414,7 @@ component BarClip inherits HorizontalLayout {
         key: "[";
         on: Game.clip-in >= 0;
         caption <=> root.caption;
-        nav: "bar.clip-in";
+        nav: Control.bar-clip-in;
     }
 
     BarButton {
@@ -423,7 +423,7 @@ component BarClip inherits HorizontalLayout {
         key: "]";
         on: Game.clip-out >= 0;
         caption <=> root.caption;
-        nav: "bar.clip-out";
+        nav: Control.bar-clip-out;
     }
 
     BarButton {
@@ -432,7 +432,7 @@ component BarClip inherits HorizontalLayout {
         key: "E";
         enabled: Game.clip-in >= 0 && Game.clip-out >= 0;
         caption <=> root.caption;
-        nav: "bar.clip-export";
+        nav: Control.bar-clip-export;
     }
 
     BarButton {
@@ -441,7 +441,7 @@ component BarClip inherits HorizontalLayout {
         key: "X";
         enabled: Game.clip-in >= 0 || Game.clip-out >= 0;
         caption <=> root.caption;
-        nav: "bar.clip-clear";
+        nav: Control.bar-clip-clear;
     }
 }
 
@@ -453,14 +453,14 @@ component BarNext inherits HorizontalLayout {
         label: Game.up-next;
         key: "N";
         caption <=> root.caption;
-        nav: "bar.next";
+        nav: Control.bar-next;
     }
     if Game.up-next != "": BarButton {
         icon: @image-url("../icons/queue.svg");
         label: Tr.t("playback-queue-autoplay");
         on: Game.autoplay;
         caption <=> root.caption;
-        nav: "bar.autoplay";
+        nav: Control.bar-autoplay;
     }
     if Game.up-next != "": BarGap { }
     BarButton {
@@ -468,7 +468,7 @@ component BarNext inherits HorizontalLayout {
         label: Tr.t("hint-menu");
         key: "Esc";
         caption <=> root.caption;
-        nav: "bar.menu";
+        nav: Control.bar-menu;
     }
 }
 
@@ -480,7 +480,7 @@ component BarTool inherits Rectangle {
     in property <bool> on;
     // Its text shows, where the bar has the room.
     in property <bool> named: true;
-    in property <string> nav;
+    in property <Control> nav;
     width: tool.preferred-width;
     height: 34px;
     background: hit.has-hover ? Theme.raised-hover : transparent;
@@ -573,7 +573,7 @@ component TrainingBar inherits Rectangle {
             key: Game.training-keys.play;
             on: Game.paused;
             named: root.named;
-            nav: "bar.play";
+            nav: Control.bar-play;
         }
 
         BarTool {
@@ -581,7 +581,7 @@ component TrainingBar inherits Rectangle {
             text: Tr.t("playback-next-frame");
             key: Game.training-keys.step;
             named: root.named;
-            nav: "bar.step";
+            nav: Control.bar-step;
         }
 
         BarGap { }
@@ -593,7 +593,7 @@ component TrainingBar inherits Rectangle {
             }
         }
         StepArrow {
-            nav: "bar.speed";
+            nav: Control.bar-speed;
             by: -1;
         }
 
@@ -608,7 +608,7 @@ component TrainingBar inherits Rectangle {
         }
 
         StepArrow {
-            nav: "bar.speed";
+            nav: Control.bar-speed;
             by: 1;
         }
 
@@ -631,7 +631,7 @@ component TrainingBar inherits Rectangle {
             key: Game.training-keys.swap;
             on: Game.swapped;
             named: root.named;
-            nav: "bar.swap";
+            nav: Control.bar-swap;
         }
 
         BarTool {
@@ -640,7 +640,7 @@ component TrainingBar inherits Rectangle {
             key: Game.training-keys.view;
             on: Game.other-shown;
             named: root.named;
-            nav: "bar.view";
+            nav: Control.bar-view;
         }
 
         BarGap { }
@@ -660,7 +660,7 @@ component TrainingBar inherits Rectangle {
             text: Tr.t("hint-menu");
             key: "Esc";
             named: root.named;
-            nav: "bar.menu";
+            nav: Control.bar-menu;
         }
     }
 }
@@ -947,7 +947,7 @@ component LinkPanel inherits Rectangle {
         height: 30px;
         font-size: 11px;
         text: Tr.up("lobby-frame-delay-suggest");
-        nav: "link.suggest";
+        nav: Control.link-suggest;
     }
 }
 
@@ -955,8 +955,8 @@ component LinkPanel inherits Rectangle {
 // dragged wider or narrower by its inner edge.
 component Drawer inherits Rectangle {
     in property <int> side;
-    // What its controls are called to the focus.
-    in property <string> name;
+    // The controls of the build in it.
+    in property <BuildControls> controls;
     in property <string> title;
     // Said instead of the build: that it is hidden.
     in property <string> note;
@@ -997,7 +997,7 @@ component Drawer inherits Rectangle {
             font-size: 12px;
             pad: 12px;
             text: Tr.up("session-resume");
-            nav: root.name + ".resume";
+            nav: root.side == 0 ? Control.setup-mine-resume : Control.setup-theirs-resume;
         }
         IconButton {
             width: 40px;
@@ -1006,7 +1006,7 @@ component Drawer inherits Rectangle {
             icon: @image-url("../icons/close.svg");
             label: Tr.t("playback-close");
             boxed: true;
-            nav: root.name + ".close";
+            nav: root.side == 0 ? Control.setup-mine-close : Control.setup-theirs-close;
         }
     }
 
@@ -1016,7 +1016,7 @@ component Drawer inherits Rectangle {
         width: parent.width - 2 * self.x;
         height: parent.height - self.y - 20px;
         data: root.data;
-        nav: root.name;
+        nav: root.controls;
     }
     if root.note != "": Text {
         x: Theme.phone ? 16px : 24px;
@@ -1659,19 +1659,19 @@ export component GameScreen inherits Rectangle {
                 least: root.item;
                 text: Tr.up("session-resume");
                 kind: ButtonKind.main;
-                nav: "menu.resume";
+                nav: Control.menu-resume;
             }
 
             // (Where they aren't on its bar.)
             if Game.training && !Game.training-bar: MenuItem {
                 least: root.item;
                 text: Tr.up("training-swap");
-                nav: "menu.swap";
+                nav: Control.menu-swap;
             }
             if Game.training && !Game.training-bar: MenuItem {
                 least: root.item;
                 text: Tr.t("training-opponent-view").to-uppercase() + ": " + Game.opponent-view.to-uppercase();
-                nav: "menu.view";
+                nav: Control.menu-view;
             }
             if Game.fight: HorizontalLayout {
                 spacing: 8px;
@@ -1681,7 +1681,7 @@ export component GameScreen inherits Rectangle {
                     font-size: Theme.phone ? 13px : 16px;
                     text: Tr.up("session-self");
                     sign: Game.mine-shown ? Sign.on : Sign.off;
-                    nav: "menu.setup";
+                    nav: Control.menu-setup;
                     nav-index: 0;
                 }
 
@@ -1691,7 +1691,7 @@ export component GameScreen inherits Rectangle {
                     font-size: Theme.phone ? 13px : 16px;
                     text: Tr.up("session-opponent");
                     sign: Game.theirs-shown ? Sign.on : Sign.off;
-                    nav: "menu.setup";
+                    nav: Control.menu-setup;
                     nav-index: 1;
                 }
             }
@@ -1699,7 +1699,7 @@ export component GameScreen inherits Rectangle {
                 least: root.item;
                 text: Tr.up("link-connection");
                 sign: Game.link-open ? Sign.on : Sign.off;
-                nav: "menu.link";
+                nav: Control.menu-link;
             }
             // (Left and right step it, and so do its arrows' clicks.)
             if Game.fight: Rectangle {
@@ -1707,37 +1707,37 @@ export component GameScreen inherits Rectangle {
                 MenuItem {
                     width: parent.width;
                     text: Tr.t("settings-netplay-frame-delay").to-uppercase() + ":  " + Game.frame-delay;
-                    nav: "menu.delay";
+                    nav: Control.menu-delay;
                 }
 
                 StepArrow {
                     x: 8px;
                     width: 48px;
                     height: parent.height;
-                    nav: "menu.delay";
+                    nav: Control.menu-delay;
                     by: -1;
-                    lit: Nav.id == "menu.delay";
+                    lit: Nav.id == Control.menu-delay;
                 }
 
                 StepArrow {
                     x: parent.width - 8px - self.width;
                     width: 48px;
                     height: parent.height;
-                    nav: "menu.delay";
+                    nav: Control.menu-delay;
                     by: 1;
-                    lit: Nav.id == "menu.delay";
+                    lit: Nav.id == Control.menu-delay;
                 }
             }
             MenuItem {
                 least: root.item;
                 text: Tr.up("tab-settings");
-                nav: "menu.settings";
+                nav: Control.menu-settings;
             }
             MenuItem {
                 least: root.item;
                 text: Game.replay ? Tr.up("replay-stop") : Game.fight ? Tr.up("playback-disconnect") : Tr.up("session-quit");
                 kind: ButtonKind.danger;
-                nav: "menu.quit";
+                nav: Control.menu-quit;
             }
         }
     }
@@ -1748,7 +1748,7 @@ export component GameScreen inherits Rectangle {
         height: parent.height - root.below-game;
         width: root.mine-w;
         side: 0;
-        name: "setup.mine";
+        controls: { tab: Control.setup-mine-tab, copy: Control.setup-mine-copy, copy-image: Control.setup-mine-copy-image, group: Control.setup-mine-group, page: Control.setup-mine-page };
         title: Tr.up("session-self");
         data: Game.mine;
         focused: Game.setup-focus == 0;
@@ -1760,7 +1760,7 @@ export component GameScreen inherits Rectangle {
         height: parent.height - root.below-game;
         width: root.theirs-w;
         side: 1;
-        name: "setup.theirs";
+        controls: { tab: Control.setup-theirs-tab, copy: Control.setup-theirs-copy, copy-image: Control.setup-theirs-copy-image, group: Control.setup-theirs-group, page: Control.setup-theirs-page };
         title: Tr.up("session-opponent") + (Game.setup-them != "" ? "  ·  " + Game.setup-them : "");
         note: Game.theirs-note;
         data: Game.theirs;

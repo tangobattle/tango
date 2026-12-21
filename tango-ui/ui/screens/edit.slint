@@ -8,6 +8,7 @@ import { Icon, Sign } from "../sign.slint";
 import { Button, ButtonKind, KeyCap, Picker, Tab, Title } from "../widgets.slint";
 import { ChoicePane, DetailStrip, EditPage, EditView, LiftedRow, ListsPage, NaviButton, NavicustPage, PhoneHeld, RowDrag } from "@tango-gamesupport-common-ui/edit.slint";
 import { OwnEdit } from "../games.slint";
+import { Control } from "../nav.slint";
 
 // What was said, or else what breaks the game's rules here. (Its room is
 // kept, so that nothing moves as it comes and goes.)
@@ -39,7 +40,7 @@ component Tabs inherits HorizontalLayout {
         text: name.text.to-uppercase();
         bad: name.bad;
         on: i == EditView.tab;
-        nav: "edit.tab";
+        nav: Control.edit-tab;
         nav-index: i;
     }
 }
@@ -60,7 +61,7 @@ component WideEdit inherits Rectangle {
         height: 40px;
         label: Tr.up("edit-file");
         text: EditView.file;
-        nav: "edit.file";
+        nav: Control.edit-file;
     }
 
     if EditView.can-navi && EditView.navi-plate.name != "": NaviButton {
@@ -76,7 +77,7 @@ component WideEdit inherits Rectangle {
         height: 40px;
         label: Tr.up("edit-navi");
         text: EditView.navi;
-        nav: "edit.navi";
+        nav: Control.edit-navi;
     }
 
     // Its parts, Q and W apart.
@@ -141,14 +142,14 @@ component WideEdit inherits Rectangle {
             font-size: 18px;
             text: Tr.up("save-edit-save");
             enabled: EditView.changed;
-            nav: "edit.save";
+            nav: Control.edit-save;
         }
 
         Button {
             height: 52px;
             least: 140px;
             text: Tr.up("save-edit-cancel");
-            nav: "edit.cancel";
+            nav: Control.edit-cancel;
         }
     }
 }
@@ -174,7 +175,7 @@ component PhoneEdit inherits Rectangle {
             width: 100px;
             label: Tr.t("edit-file");
             text: EditView.file;
-            nav: "edit.file";
+            nav: Control.edit-file;
         }
         if EditView.can-navi && EditView.navi-plate.name != "": NaviButton {
             width: 170px;
@@ -183,7 +184,7 @@ component PhoneEdit inherits Rectangle {
             width: EditView.can-file ? 130px : 170px;
             label: Tr.t("edit-navi");
             text: EditView.navi;
-            nav: "edit.navi";
+            nav: Control.edit-navi;
         }
     }
 
@@ -240,14 +241,14 @@ component PhoneEdit inherits Rectangle {
             font-size: 16px;
             text: Tr.up("save-edit-save");
             enabled: EditView.changed;
-            nav: "edit.save";
+            nav: Control.edit-save;
         }
 
         Button {
             width: (parent.width - 8px) * 0.4;
             height: 48px;
             text: Tr.up("save-edit-cancel");
-            nav: "edit.cancel";
+            nav: Control.edit-cancel;
         }
     }
 }

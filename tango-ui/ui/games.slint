@@ -2,6 +2,7 @@
 // name that crate's Rust calls it (`GameUi::page`). A game with a page of
 // its own is listed here, and in `tango/src/own.rs`.
 
+import { Control } from "nav.slint";
 import { BuildData } from "@tango-gamesupport-common-ui/build.slint";
 import { EditView } from "@tango-gamesupport-common-ui/edit.slint";
 import { DeckBuild, DeckEdit } from "@tango-gamesupport-bcc-ui/deck.slint";
@@ -10,7 +11,7 @@ import { PartyEdit } from "@tango-gamesupport-bn5ds-ui/party.slint";
 // In a build view.
 export component OwnBuild inherits Rectangle {
     in property <BuildData> data;
-    in property <string> nav;
+    in property <Control> nav;
     if root.data.own == "deck": DeckBuild { data: root.data; nav: root.nav; }
 }
 

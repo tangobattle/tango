@@ -2,7 +2,7 @@
 // the editor.
 
 import { Theme } from "@tango-ui/theme.slint";
-import { Focusable, Nav } from "@tango-ui/nav.slint";
+import { Control, Focusable, Nav } from "@tango-ui/nav.slint";
 import { Sign } from "@tango-ui/sign.slint";
 import { Facts, ScrollPage } from "@tango-ui/widgets.slint";
 import { BuildData, LineKind, LineRow } from "@tango-gamesupport-common-ui/build.slint";
@@ -35,15 +35,15 @@ component DeckSlot inherits Rectangle {
     // Being replaced.
     in property <bool> picked;
     in property <string> face;
-    in property <string> nav;
+    in property <Control> nav;
     in property <int> index;
     // The pointer or the focus is on it, and it can be taken out.
     in property <bool> removable;
     // It in the editor's list, for one that can be dragged.
     in property <EditRow> held;
-    property <bool> gone: root.nav != "" && RowDrag.nav == root.nav && RowDrag.on && RowDrag.from == root.index;
+    property <bool> gone: root.nav != Control.none && RowDrag.nav == root.nav && RowDrag.on && RowDrag.from == root.index;
     // What is dragged would go in it.
-    property <bool> taking: root.nav != "" && RowDrag.to == root.index;
+    property <bool> taking: root.nav != Control.none && RowDrag.to == root.index;
     callback hovered(bool);
     callback remove();
     opacity: root.gone ? 0.35 : 1;
@@ -55,7 +55,7 @@ component DeckSlot inherits Rectangle {
     hit := Focusable {
         nav: root.nav;
         nav-index: root.index;
-        enabled: root.nav != "";
+        enabled: root.nav != Control.none;
         changed has-hover => {
             root.hovered(self.has-hover);
             if !self.has-hover {
@@ -253,7 +253,7 @@ component DeckBoard inherits Rectangle {
 // In a build view: what the save has, only shown.
 export component DeckBuild inherits Rectangle {
     in property <BuildData> data;
-    in property <string> nav;
+    in property <Control> nav;
     // (Too narrow for the board, as a match's drawer can be: a list, in
     // the order the battle takes them.)
     property <bool> narrow: root.width < 560px;
@@ -276,7 +276,7 @@ export component DeckBuild inherits Rectangle {
         }
     }
     if root.narrow: list := ScrollPage {
-        nav: root.nav + ".page";
+        nav: root.nav;
         content-height: root.data.left.length * 22px;
         for card[i] in root.data.left: LineRow {
             x: 0;
@@ -315,15 +315,15 @@ export component DeckEdit inherits Rectangle {
                 bad: card.bad;
                 picked: card.picked;
                 face: EditView.face;
-                nav: "edit.left";
+                nav: Control.edit-left;
                 index: i;
                 held: card;
-                removable: EditView.acts.row == i && EditView.acts.nav == "edit.left" && EditView.acts.remove;
+                removable: EditView.acts.row == i && EditView.acts.nav == Control.edit-left && EditView.acts.remove;
                 remove => {
-                    EditView.act("edit.left", i, RowAct.remove);
+                    EditView.act(Control.edit-left, i, RowAct.remove);
                 }
                 hovered(on) => {
-                    EditView.hovered("edit.left", i, on);
+                    EditView.hovered(Control.edit-left, i, on);
                 }
             }
         }

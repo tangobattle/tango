@@ -3,6 +3,9 @@
 
 slint::include_modules!();
 
+mod control;
+pub use control::Part;
+
 /// The Noto faces the app registers itself (`ui/theme.slint` imports the
 /// UI's own), for the scripts and the emoji the UI's faces don't have.
 /// (Statics: a const this large is written out again wherever it is used.)

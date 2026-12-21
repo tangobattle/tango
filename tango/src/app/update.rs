@@ -8,7 +8,7 @@ use crate::updater::Status;
 use futures::StreamExt;
 use slint::ComponentHandle;
 use std::sync::Arc;
-use tango_ui::Shell;
+use tango_ui::{Control, Part, Shell};
 
 impl App {
     /// Look for a newer version, if this app was installed from a package.
@@ -76,9 +76,9 @@ impl App {
             // (Whatever else was open gives way.)
             self.close();
             self.over = Over::Ask(Ask::Update);
-            self.nav.open("dialog.", Key::new("dialog.confirm", 0));
+            self.nav.open(Part::Dialog, Key::new(Control::DialogConfirm, 0));
         } else if asked {
-            self.nav.focus("dialog.confirm", 0);
+            self.nav.focus(Control::DialogConfirm, 0);
         }
         self.show_hints();
         self.settle();

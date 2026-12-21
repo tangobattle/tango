@@ -3,11 +3,12 @@
 // question).
 
 import { Theme, Tr } from "theme.slint";
-import { Nav, Focusable } from "nav.slint";
+import { Control, Nav, Focusable } from "nav.slint";
 import { Sign } from "sign.slint";
 import { Button, ButtonKind, Cut, Field, IconButton, KeyCap, ListView, Row, Tab, Title } from "widgets.slint";
 import { ChartRound, MatchChart } from "chart.slint";
 
+@rust-attr(derive(Eq, Hash))
 export enum Screen {
     play,
     replays,
@@ -139,7 +140,7 @@ export component GameSettingsBar inherits Rectangle {
                 height: 36px;
                 text: Tr.up("session-resume");
                 kind: ButtonKind.main;
-                nav: "settings.resume";
+                nav: Control.settings-resume;
             }
         }
     }
@@ -158,7 +159,7 @@ component IconTab inherits Rectangle {
         icon: root.icon;
         label: root.label;
         on: root.on;
-        nav: "tab";
+        nav: Control.tab;
         nav-index: root.index;
     }
 
@@ -200,7 +201,7 @@ export component TopBar inherits Rectangle {
                 text: Tr.up("tab-play");
                 live: Shell.lobby-up && Shell.screen != Screen.play;
                 on: Shell.screen == Screen.play || Shell.screen == Screen.edit;
-                nav: "tab";
+                nav: Control.tab;
                 nav-index: 0;
             }
 
@@ -211,7 +212,7 @@ export component TopBar inherits Rectangle {
                 bar: 3px;
                 text: Tr.up("tab-replays");
                 on: Shell.screen == Screen.replays;
-                nav: "tab";
+                nav: Control.tab;
                 nav-index: 1;
             }
         }
@@ -237,7 +238,7 @@ export component TopBar inherits Rectangle {
             IconButton {
                 icon: @image-url("icons/close.svg");
                 label: Tr.t("window-quit");
-                nav: "exit";
+                nav: Control.exit;
             }
         }
     }
@@ -292,7 +293,7 @@ component PhoneTab inherits Rectangle {
     }
 
     Focusable {
-        nav: "tab";
+        nav: Control.tab;
         nav-index: root.index;
     }
 }
@@ -344,7 +345,7 @@ export component TabBar inherits Rectangle {
 // under its name.
 export component Sheet inherits Rectangle {
     in property <string> title;
-    in property <string> close;
+    in property <Control> close;
     // As tall as what it holds, or as there is room for.
     in property <length> content: 100000px;
     out property <length> room: panel.height - 56px;
@@ -440,7 +441,7 @@ export component PickLayer inherits Rectangle {
     background: Theme.phone ? Theme.shade : transparent;
     TouchArea {
         clicked => {
-            Nav.activate("pick.close", 0);
+            Nav.activate(Control.pick-close, 0);
         }
     }
 
@@ -463,7 +464,7 @@ export component PickLayer inherits Rectangle {
             y: 6px;
             width: parent.width - 12px;
             height: parent.height - 12px;
-            nav: "pick.rows";
+            nav: Control.pick-rows;
             count: Shell.pick-rows.length;
             row-height: Theme.phone ? 44px : 38px;
             gap: 2px;
@@ -479,7 +480,7 @@ export component PickLayer inherits Rectangle {
                 on: row.on;
                 enabled: row.enabled;
                 font-size: 14px;
-                nav: "pick.rows";
+                nav: Control.pick-rows;
                 nav-index: i;
             }
         }
@@ -590,7 +591,7 @@ export component AskLayer inherits Rectangle {
             spacing: 6px;
             Field {
                 height: 48px;
-                nav: "dialog.field";
+                nav: Control.dialog-field;
                 text: Shell.ask-text;
                 placeholder: Tr.t("save-name-placeholder");
                 error: Shell.ask-error != "";
@@ -628,7 +629,7 @@ export component AskLayer inherits Rectangle {
                 kind: Shell.ask-danger ? ButtonKind.danger : ButtonKind.main;
                 text: Shell.ask-confirm.to-uppercase();
                 enabled: Shell.ask-ready;
-                nav: "dialog.confirm";
+                nav: Control.dialog-confirm;
             }
 
             Rectangle { horizontal-stretch: 1; }
@@ -638,7 +639,7 @@ export component AskLayer inherits Rectangle {
                 height: 48px;
                 least: 110px;
                 text: Shell.ask-cancel.to-uppercase();
-                nav: "dialog.cancel";
+                nav: Control.dialog-cancel;
             }
         }
     }

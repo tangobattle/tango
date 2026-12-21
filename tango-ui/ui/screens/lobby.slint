@@ -3,7 +3,7 @@
 // and Ready and Leave take Fight's under the setup.
 
 import { Theme, Tr } from "../theme.slint";
-import { Nav, Focusable } from "../nav.slint";
+import { Control, Nav, Focusable } from "../nav.slint";
 import { Button, ButtonKind, Cut, Label, StepArrow } from "../widgets.slint";
 
 export global LobbyView {
@@ -149,7 +149,7 @@ component Side inherits SideBox {
 component Stepper inherits Rectangle {
     in property <string> text;
     in property <string> value;
-    in property <string> nav;
+    in property <Control> nav;
     in property <bool> enabled: true;
     height: 36px;
     hit := Focusable {
@@ -247,7 +247,7 @@ export component LobbyColumn inherits Rectangle {
                 Button {
                     least: 96px;
                     text: LobbyView.copied ? Tr.up("lobby-copied") : Tr.up("lobby-copy");
-                    nav: "lobby.copy";
+                    nav: Control.lobby-copy;
                 }
             }
         }
@@ -313,13 +313,13 @@ export component LobbyColumn inherits Rectangle {
                 text: Tr.t("lobby-match-type");
                 value: LobbyView.match-type;
                 enabled: LobbyView.can-match-type;
-                nav: "lobby.match-type";
+                nav: Control.lobby-match-type;
             }
 
             Stepper {
                 text: Tr.t("settings-netplay-frame-delay");
                 value: LobbyView.frame-delay;
-                nav: "lobby.delay";
+                nav: Control.lobby-delay;
             }
 
             HorizontalLayout {
@@ -332,7 +332,7 @@ export component LobbyColumn inherits Rectangle {
                     pad: 12px;
                     text: Tr.up("lobby-frame-delay-suggest");
                     enabled: LobbyView.can-suggest;
-                    nav: "lobby.suggest";
+                    nav: Control.lobby-suggest;
                 }
             }
 
@@ -340,7 +340,7 @@ export component LobbyColumn inherits Rectangle {
                 text: Tr.t("lobby-blind-mine");
                 value: LobbyView.blind ? Tr.t("lobby-on") : Tr.t("lobby-off");
                 enabled: LobbyView.can-blind;
-                nav: "lobby.blind";
+                nav: Control.lobby-blind;
             }
         }
 
@@ -360,7 +360,7 @@ export component LobbyActions inherits HorizontalLayout {
         font-size: 20px;
         text: LobbyView.ready-text;
         enabled: LobbyView.can-ready;
-        nav: "lobby.ready";
+        nav: Control.lobby-ready;
     }
 
     // (On a phone it is over them.)
@@ -379,13 +379,13 @@ export component LobbyActions inherits HorizontalLayout {
     if LobbyView.can-retry: Button {
         height: 52px;
         text: Tr.up("patches-retry");
-        nav: "lobby.retry";
+        nav: Control.lobby-retry;
     }
 
     Button {
         height: 52px;
         kind: ButtonKind.danger;
         text: Tr.up("play-cancel");
-        nav: "lobby.leave";
+        nav: Control.lobby-leave;
     }
 }

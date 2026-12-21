@@ -18,7 +18,7 @@ use tango_library::replays::{ReplayStats, ScannedReplay};
 use tango_library::storage::Storage as _;
 use tango_library::{game, patch};
 use tango_match::analysis::MatchStats;
-use tango_ui::{PickRow, QueueRow, RenderRound, RenderState, ReplayRow, ReplaysView};
+use tango_ui::{Control, Part, PickRow, QueueRow, RenderRound, RenderState, ReplayRow, ReplaysView};
 use unic_langid::LanguageIdentifier;
 
 /// How long ago the replays shown were recorded, at most.
@@ -721,11 +721,11 @@ impl App {
         }
         render.open = true;
         let main = match render.shown() {
-            Some(job) if job.result.is_none() => "render.stop",
-            Some(_) => "render.close",
-            None => "render.save",
+            Some(job) if job.result.is_none() => Control::RenderStop,
+            Some(_) => Control::RenderClose,
+            None => Control::RenderSave,
         };
-        self.nav.open("render.", super::Key::new(main, 0));
+        self.nav.open(Part::Render, super::Key::new(main, 0));
         self.show_render();
         self.show_hints();
     }
@@ -738,16 +738,16 @@ impl App {
         let seen = render.job.take();
         render.jobs.retain(|j| Some(j.id) != seen || j.result.is_none());
         render.clip = None;
-        self.nav.close("render.");
+        self.nav.close(Part::Render);
         self.show_render();
         self.show_hints();
     }
 
     /// A control of the render.
-    pub(super) fn activate_render(&mut self, id: &str, at: usize) {
+    pub(super) fn activate_render(&mut self, id: Control, at: usize) {
         let lang = &self.config.language;
         match id {
-            "render.scale" => {
+            Control::RenderScale => {
                 let rows = (0..=10u8)
                     .map(|scale| PickRow {
                         text: if scale == 0 {
@@ -765,8 +765,8 @@ impl App {
                 self.open_pick(Pick::RenderScale, rows, on);
                 return;
             }
-            "render.twosided" => self.replays.render.twosided ^= true,
-            "render.round" => {
+            Control::RenderTwosided => self.replays.render.twosided ^= true,
+            Control::RenderRound => {
                 let sections = self.render_sections().len();
                 let rounds = &mut self.replays.render.rounds;
                 rounds.resize(sections, true);
@@ -774,24 +774,24 @@ impl App {
                     *on ^= true;
                 }
             }
-            "render.save" => self.start_render(),
-            "render.stop" => {
+            Control::RenderSave => self.start_render(),
+            Control::RenderStop => {
                 if let Some(job) = self.replays.render.shown_mut() {
                     job.canceller.kill();
                     job.stopping = true;
                 }
             }
-            "render.open" => {
+            Control::RenderOpen => {
                 if let Some(Ok(path)) = self.replays.render.shown().and_then(|j| j.result.as_ref()) {
                     report("open the render", crate::host::open_url(&path.to_string_lossy()));
                 }
             }
-            "render.reveal" => {
+            Control::RenderReveal => {
                 if let Some(Ok(path)) = self.replays.render.shown().and_then(|j| j.result.as_ref()) {
                     report("show the render", crate::host::reveal(path));
                 }
             }
-            "render.close" => {
+            Control::RenderClose => {
                 self.close_render();
                 return;
             }
@@ -1054,7 +1054,7 @@ impl App {
             log::error!("nothing follows the render: {e}");
         }
         self.show_render();
-        self.nav.focus("render.stop", 0);
+        self.nav.focus(Control::RenderStop, 0);
     }
 
     /// Whether a replay can be watched, and what to say about it.
@@ -1202,42 +1202,42 @@ impl App {
     }
 
     /// A control of the screen.
-    pub(super) fn activate_replays(&mut self, id: &str, at: usize) {
+    pub(super) fn activate_replays(&mut self, id: Control, at: usize) {
         let lang = &self.config.language;
         match id {
-            "replays.list" => {
+            Control::ReplaysList => {
                 self.replays.chosen = self.replays.paths.get(at).cloned();
                 self.show_chosen();
             }
-            "replays.side" => {
+            Control::ReplaysSide => {
                 self.replays.side = at.min(1);
             }
-            "replays.reveal-chart" => {
+            Control::ReplaysRevealChart => {
                 self.replays.revealed = self.replays.chosen.clone();
                 self.show_chart();
                 return;
             }
-            "replays.enqueue" => {
+            Control::ReplaysEnqueue => {
                 if let Some(path) = self.replays.chosen.clone() {
                     self.replays.queue.push(path);
                 }
                 self.show_queue();
                 return;
             }
-            "replays.queue" => {
+            Control::ReplaysQueue => {
                 if at < self.replays.queue.len() {
                     self.replays.queue.remove(at);
                 }
                 self.show_queue();
                 return;
             }
-            "replays.queue-clear" => {
+            Control::ReplaysQueueClear => {
                 self.replays.queue.clear();
                 self.show_queue();
-                self.nav.focus("replays.list", 0);
+                self.nav.focus(Control::ReplaysList, 0);
                 return;
             }
-            "replays.queue-play" => {
+            Control::ReplaysQueuePlay => {
                 if self.playing.is_none() && !self.replays.queue.is_empty() {
                     let next = self.replays.queue.remove(0);
                     self.replays.chosen = Some(next.clone());
@@ -1246,12 +1246,12 @@ impl App {
                 }
                 return;
             }
-            "replays.render" => {
+            Control::ReplaysRender => {
                 self.open_render();
                 return;
             }
-            "replays.incomplete" => self.replays.incomplete = !self.replays.incomplete,
-            "replays.game" => {
+            Control::ReplaysIncomplete => self.replays.incomplete = !self.replays.incomplete,
+            Control::ReplaysGame => {
                 let mut families: Vec<String> = self
                     .library
                     .catalog
@@ -1281,7 +1281,7 @@ impl App {
                 self.open_pick(Pick::ReplayGame(choices), rows, on);
                 return;
             }
-            "replays.when" => {
+            Control::ReplaysWhen => {
                 let rows = When::ALL
                     .iter()
                     .map(|w| PickRow {
@@ -1295,14 +1295,14 @@ impl App {
                 self.open_pick(Pick::ReplayWhen, rows, on);
                 return;
             }
-            "replays.watch" => {
+            Control::ReplaysWatch => {
                 if let Some(path) = self.replays.chosen.clone() {
                     self.watch(path);
                 }
                 return;
             }
-            "replays.fetch" => self.watch_fetch(),
-            "replays.reveal" => {
+            Control::ReplaysFetch => self.watch_fetch(),
+            Control::ReplaysReveal => {
                 if let Some(path) = &self.replays.chosen {
                     report("show the replay", crate::host::reveal(path));
                 }

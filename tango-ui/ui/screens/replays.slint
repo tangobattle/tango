@@ -5,7 +5,7 @@
 // picked as it was.
 
 import { Host, Theme, Tr } from "../theme.slint";
-import { Nav, Focusable } from "../nav.slint";
+import { Control, Nav, Focusable } from "../nav.slint";
 import { Shell } from "../shell.slint";
 import { BackTitle, Button, ButtonKind, Check, Cut, Field, Label, ListView, Picker, Title } from "../widgets.slint";
 import { BuildView } from "../build.slint";
@@ -114,7 +114,7 @@ component QueueItem inherits Rectangle {
     hit := TouchArea {
         mouse-cursor: MouseCursor.pointer;
         clicked => {
-            Nav.activate("replays.queue", root.index);
+            Nav.activate(Control.replays-queue, root.index);
         }
     }
 
@@ -197,7 +197,7 @@ export component RenderLayer inherits Rectangle {
                     width: 160px;
                     text: ReplaysView.render-scale;
                     label: Tr.t("replays-export-scale");
-                    nav: "render.scale";
+                    nav: Control.render-scale;
                 }
 
                 Rectangle { horizontal-stretch: 1; }
@@ -206,7 +206,7 @@ export component RenderLayer inherits Rectangle {
             Check {
                 text: Tr.t("replays-export-twosided");
                 checked: ReplaysView.render-twosided;
-                nav: "render.twosided";
+                nav: Control.render-twosided;
             }
 
             if ReplaysView.render-rounds-note != "": Text {
@@ -227,7 +227,7 @@ export component RenderLayer inherits Rectangle {
                 for round[i] in ReplaysView.render-rounds: Check {
                     text: round.text;
                     checked: round.on;
-                    nav: "render.round";
+                    nav: Control.render-round;
                     nav-index: i;
                 }
             }
@@ -264,7 +264,7 @@ export component RenderLayer inherits Rectangle {
                 least: 150px;
                 kind: ButtonKind.main;
                 text: Tr.up("replays-export-save-as");
-                nav: "render.save";
+                nav: Control.render-save;
             }
             // (In a browser the render went to the downloads: there is
             // nothing here to open.)
@@ -273,12 +273,12 @@ export component RenderLayer inherits Rectangle {
                 least: 150px;
                 kind: ButtonKind.main;
                 text: Tr.up("replays-export-open");
-                nav: "render.open";
+                nav: Control.render-open;
             }
             if ReplaysView.render-state == RenderState.done && !Host.web: Button {
                 height: 48px;
                 text: Tr.up("patches-open-folder");
-                nav: "render.reveal";
+                nav: Control.render-reveal;
             }
             if ReplaysView.render-state == RenderState.rendering: Button {
                 height: 48px;
@@ -286,7 +286,7 @@ export component RenderLayer inherits Rectangle {
                 kind: ButtonKind.danger;
                 text: ReplaysView.render-stopping ? Tr.up("replays-export-cancelling") : Tr.up("replays-export-cancel");
                 enabled: !ReplaysView.render-stopping;
-                nav: "render.stop";
+                nav: Control.render-stop;
             }
 
             Rectangle { horizontal-stretch: 1; }
@@ -295,7 +295,7 @@ export component RenderLayer inherits Rectangle {
                 height: 48px;
                 least: 110px;
                 text: ReplaysView.render-state == RenderState.form ? Tr.up("replays-export-cancel") : Tr.up("playback-close");
-                nav: "render.close";
+                nav: Control.render-close;
             }
         }
     }
@@ -316,7 +316,7 @@ component PlayerBox inherits Rectangle {
     accessible-role: tab;
     accessible-label: root.label + " " + root.name;
     hit := Focusable {
-        nav: "replays.side";
+        nav: Control.replays-side;
         nav-index: root.index;
     }
 
@@ -379,11 +379,11 @@ component ReplayItem inherits Rectangle {
     hit := TouchArea {
         mouse-cursor: MouseCursor.pointer;
         clicked => {
-            Nav.activate("replays.list", root.index);
+            Nav.activate(Control.replays-list, root.index);
         }
         pointer-event(e) => {
             if e.kind == PointerEventKind.down {
-                Nav.point("replays.list", root.index);
+                Nav.point(Control.replays-list, root.index);
             }
         }
     }
@@ -442,12 +442,12 @@ export component ReplaysScreen inherits Rectangle {
                 width: root.phone ? root.left * 0.58 : 250px;
                 text: ReplaysView.game;
                 label: Tr.t("replays-filter-all-games");
-                nav: "replays.game";
+                nav: Control.replays-game;
             }
             Picker {
                 text: ReplaysView.when;
                 label: Tr.t("replays-filter-any-time");
-                nav: "replays.when";
+                nav: Control.replays-when;
             }
         }
 
@@ -457,7 +457,7 @@ export component ReplaysScreen inherits Rectangle {
             width: root.left;
             text: ReplaysView.search;
             placeholder: Tr.t("replays-filter-search-placeholder");
-            nav: "replays.search";
+            nav: Control.replays-search;
         }
 
         Check {
@@ -465,7 +465,7 @@ export component ReplaysScreen inherits Rectangle {
             y: 118px;
             text: Tr.t("replays-show-incomplete");
             checked: ReplaysView.incomplete;
-            nav: "replays.incomplete";
+            nav: Control.replays-incomplete;
         }
 
         list := ListView {
@@ -473,7 +473,7 @@ export component ReplaysScreen inherits Rectangle {
             y: 152px;
             width: root.left;
             height: parent.height - 152px - root.foot - root.queue-height;
-            nav: "replays.list";
+            nav: Control.replays-list;
             count: ReplaysView.rows.length;
             row-height: 52px;
             gap: 2px;
@@ -518,7 +518,7 @@ export component ReplaysScreen inherits Rectangle {
                     kind: ButtonKind.main;
                     text: Tr.up("replays-queue-play");
                     enabled: ReplaysView.queue[0].gone == false;
-                    nav: "replays.queue-play";
+                    nav: Control.replays-queue-play;
                 }
 
                 Button {
@@ -526,7 +526,7 @@ export component ReplaysScreen inherits Rectangle {
                     font-size: 12px;
                     pad: 14px;
                     text: Tr.up("replays-queue-clear");
-                    nav: "replays.queue-clear";
+                    nav: Control.replays-queue-clear;
                 }
             }
 
@@ -535,7 +535,7 @@ export component ReplaysScreen inherits Rectangle {
                 y: 50px;
                 width: parent.width;
                 height: parent.height - 50px;
-                nav: "replays.queue";
+                nav: Control.replays-queue;
                 count: ReplaysView.queue.length;
                 row-height: 34px;
                 gap: 2px;
@@ -637,7 +637,7 @@ export component ReplaysScreen inherits Rectangle {
                     kind: ButtonKind.main;
                     text: Tr.up("replays-watch");
                     enabled: ReplaysView.can-watch;
-                    nav: "replays.watch";
+                    nav: Control.replays-watch;
                 }
                 if ReplaysView.watch-fetch == 0: Button {
                     width: (parent.width - 8px) / 2;
@@ -645,14 +645,14 @@ export component ReplaysScreen inherits Rectangle {
                     pad: 8px;
                     text: Tr.up("replays-queue-add");
                     enabled: ReplaysView.can-watch;
-                    nav: "replays.enqueue";
+                    nav: Control.replays-enqueue;
                 }
                 if ReplaysView.watch-fetch > 0: Button {
                     width: (parent.width - 8px) / 2;
                     height: 44px;
                     pad: 8px;
                     text: ReplaysView.watch-fetch == 1 ? Tr.up("patches-cancel") : Tr.up("patches-retry");
-                    nav: "replays.fetch";
+                    nav: Control.replays-fetch;
                 }
             }
             HorizontalLayout {
@@ -664,14 +664,14 @@ export component ReplaysScreen inherits Rectangle {
                     pad: 8px;
                     text: Tr.up("replays-export");
                     enabled: ReplaysView.can-watch;
-                    nav: "replays.render";
+                    nav: Control.replays-render;
                 }
                 Button {
                     width: (parent.width - 8px) / 2;
                     height: 44px;
                     pad: 8px;
                     text: Host.web ? Tr.up("files-download") : Tr.up("patches-open-folder");
-                    nav: "replays.reveal";
+                    nav: Control.replays-reveal;
                 }
             }
         }
@@ -698,25 +698,25 @@ export component ReplaysScreen inherits Rectangle {
                 kind: ButtonKind.main;
                 text: Tr.up("replays-watch");
                 enabled: ReplaysView.can-watch;
-                nav: "replays.watch";
+                nav: Control.replays-watch;
             }
             Button {
                 text: Tr.up("replays-queue-add");
                 enabled: ReplaysView.can-watch;
-                nav: "replays.enqueue";
+                nav: Control.replays-enqueue;
             }
             Button {
                 text: Tr.up("replays-export");
                 enabled: ReplaysView.can-watch;
-                nav: "replays.render";
+                nav: Control.replays-render;
             }
             Button {
                 text: Host.web ? Tr.up("files-download") : Tr.up("patches-open-folder");
-                nav: "replays.reveal";
+                nav: Control.replays-reveal;
             }
             if ReplaysView.watch-fetch > 0: Button {
                 text: ReplaysView.watch-fetch == 1 ? Tr.up("patches-cancel") : Tr.up("patches-retry");
-                nav: "replays.fetch";
+                nav: Control.replays-fetch;
             }
             Text {
                 horizontal-stretch: 1;
@@ -767,7 +767,7 @@ export component ReplaysScreen inherits Rectangle {
                     alignment: center;
                     Button {
                         text: Tr.up("replays-streamer-show");
-                        nav: "replays.reveal-chart";
+                        nav: Control.replays-reveal-chart;
                     }
                 }
             }

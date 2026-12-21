@@ -4,12 +4,18 @@
 
 import { Build, BuildBody, BuildCover, BuildData, BuildHead, BuildPage } from "@tango-gamesupport-common-ui/build.slint";
 import { OwnBuild } from "games.slint";
+import { BuildControls, Control } from "nav.slint";
 
 export component BuildView inherits Rectangle {
     in property <BuildData> data: Build.data;
-    // What its controls are called to the focus: "build" unless there's
-    // another build view beside it.
-    in property <string> nav: "build";
+    // Its controls: Play's and the replays', unless another says its own.
+    in property <BuildControls> nav: {
+        tab: Control.build-tab,
+        copy: Control.build-copy,
+        copy-image: Control.build-copy-image,
+        group: Control.build-group,
+        page: Control.build-page,
+    };
     if !root.data.covered: Rectangle {
         head := BuildHead {
             x: 0;
@@ -24,12 +30,12 @@ export component BuildView inherits Rectangle {
             y: head.height;
             width: parent.width;
             height: parent.height - self.y;
-            if root.data.page != BuildPage.own: BuildBody { data: root.data; nav: root.nav; }
-            if root.data.page == BuildPage.own: OwnBuild { data: root.data; nav: root.nav; }
+            if root.data.page != BuildPage.own: BuildBody { data: root.data; nav: root.nav.page; }
+            if root.data.page == BuildPage.own: OwnBuild { data: root.data; nav: root.nav.page; }
         }
     }
     if root.data.covered: BuildCover {
         data: root.data;
-        nav: root.nav;
+        nav: Control.build-review;
     }
 }

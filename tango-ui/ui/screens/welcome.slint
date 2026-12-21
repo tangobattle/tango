@@ -4,6 +4,7 @@
 import { Host, Theme, Tr } from "../theme.slint";
 import { Icon, Sign } from "../sign.slint";
 import { Button, ButtonKind, Cut, Field, Label, Picker, Title } from "../widgets.slint";
+import { Control } from "../nav.slint";
 
 export global WelcomeView {
     in property <string> language;
@@ -78,7 +79,7 @@ export component WelcomeScreen inherits Rectangle {
                     width: Theme.phone ? 130px : 200px;
                     text: WelcomeView.language;
                     label: Tr.t("settings-language");
-                    nav: "welcome.language";
+                    nav: Control.welcome-language;
                 }
             }
 
@@ -108,14 +109,14 @@ export component WelcomeScreen inherits Rectangle {
                     padding-top: 4px;
                     Button {
                         text: Host.web ? Tr.up("files-add") : Tr.up("welcome-open-folder");
-                        nav: "welcome.folder";
+                        nav: Control.welcome-folder;
                     }
 
                     // (A page's files are read as they come in.)
                     if !Host.web: Button {
                         text: Tr.up("rescan");
                         enabled: !WelcomeView.scanning;
-                        nav: "welcome.rescan";
+                        nav: Control.welcome-rescan;
                     }
                 }
 
@@ -144,7 +145,7 @@ export component WelcomeScreen inherits Rectangle {
                         width: min(300px, panel.width - 2 * root.pad - called.preferred-width - 12px);
                         text: WelcomeView.nickname;
                         placeholder: Tr.t("settings-nickname");
-                        nav: "welcome.nickname";
+                        nav: Control.welcome-nickname;
                     }
                 }
 
@@ -165,7 +166,7 @@ export component WelcomeScreen inherits Rectangle {
                     kind: ButtonKind.main;
                     text: Tr.up("welcome-continue");
                     enabled: root.has-roms && root.named;
-                    nav: "welcome.continue";
+                    nav: Control.welcome-continue;
                 }
             }
         }

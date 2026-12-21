@@ -8,55 +8,55 @@ use crate::nav::Key;
 use crate::t;
 use crate::video::Filter;
 use slint::ComponentHandle;
-use tango_ui::{BindingRow, PickRow, SettingsView, Shell, Sign};
+use tango_ui::{BindingRow, Control, PickRow, SettingsView, Shell, Sign};
 use unic_langid::LanguageIdentifier;
 
 /// The page's sections, by the control the list jumps to in each.
 #[cfg(not(target_arch = "wasm32"))]
-const SECTIONS: [&str; 7] = [
-    "settings.language",
-    "settings.patch-updates",
-    "settings.window-size",
-    "settings.volume",
-    "settings.binding",
-    "settings.matchmaking",
-    "settings.prerelease",
+const SECTIONS: [Control; 7] = [
+    Control::SettingsLanguage,
+    Control::SettingsPatchUpdates,
+    Control::SettingsWindowSize,
+    Control::SettingsVolume,
+    Control::SettingsBinding,
+    Control::SettingsMatchmaking,
+    Control::SettingsPrerelease,
 ];
 /// (A page has no window size or updates: their sections start below
 /// them.)
 #[cfg(target_arch = "wasm32")]
-const SECTIONS: [&str; 7] = [
-    "settings.language",
-    "settings.patch-updates",
-    "settings.fullscreen",
-    "settings.volume",
-    "settings.binding",
-    "settings.matchmaking",
-    "settings.about",
+const SECTIONS: [Control; 7] = [
+    Control::SettingsLanguage,
+    Control::SettingsPatchUpdates,
+    Control::SettingsFullscreen,
+    Control::SettingsVolume,
+    Control::SettingsBinding,
+    Control::SettingsMatchmaking,
+    Control::SettingsAbout,
 ];
 
 /// The section a control is in.
-fn section_of(id: &str) -> Option<usize> {
+fn section_of(id: Control) -> Option<usize> {
     Some(match id {
-        "settings.language"
-        | "settings.theme"
-        | "settings.accent"
-        | "settings.nickname"
-        | "settings.streamer-mode"
-        | "settings.data-folder"
-        | "settings.add-files" => 0,
-        "settings.patch-updates" | "settings.patch-repo" => 1,
-        "settings.window-size"
-        | "settings.fullscreen"
-        | "settings.fractional-scaling"
-        | "settings.video-filter"
-        | "settings.hide-border"
-        | "settings.ds-stacking"
-        | "settings.ds-primary" => 2,
-        "settings.volume" => 3,
-        "settings.binding" | "settings.bindings-reset" => 4,
-        "settings.matchmaking" | "settings.relay" | "settings.show-opponent-setup" => 5,
-        "settings.prerelease" | "settings.about" => 6,
+        Control::SettingsLanguage
+        | Control::SettingsTheme
+        | Control::SettingsAccent
+        | Control::SettingsNickname
+        | Control::SettingsStreamerMode
+        | Control::SettingsDataFolder
+        | Control::SettingsAddFiles => 0,
+        Control::SettingsPatchUpdates | Control::SettingsPatchRepo => 1,
+        Control::SettingsWindowSize
+        | Control::SettingsFullscreen
+        | Control::SettingsFractionalScaling
+        | Control::SettingsVideoFilter
+        | Control::SettingsHideBorder
+        | Control::SettingsDsStacking
+        | Control::SettingsDsPrimary => 2,
+        Control::SettingsVolume => 3,
+        Control::SettingsBinding | Control::SettingsBindingsReset => 4,
+        Control::SettingsMatchmaking | Control::SettingsRelay | Control::SettingsShowOpponentSetup => 5,
+        Control::SettingsPrerelease | Control::SettingsAbout => 6,
         _ => return None,
     })
 }
@@ -158,8 +158,8 @@ impl App {
     /// The list at the left marks the section the focus is in.
     pub(super) fn show_section(&self) {
         let Some(key) = self.nav.focused() else { return };
-        let section = match key.id.as_str() {
-            "sections" => Some(key.index as usize),
+        let section = match key.id {
+            Control::Sections => Some(key.index as usize),
             id => section_of(id),
         };
         if let Some(section) = section {
@@ -170,21 +170,21 @@ impl App {
     /// A control of the page.
     pub(super) fn activate_setting(&mut self, key: &Key) {
         let lang = self.config.language.clone();
-        match key.id.as_str() {
-            "sections" => {
-                if let Some(first) = SECTIONS.get(key.index as usize) {
+        match key.id {
+            Control::Sections => {
+                if let Some(&first) = SECTIONS.get(key.index as usize) {
                     // (The section's title above it.)
                     self.nav.focus_at_top(first, 0, 60.0);
                     self.ui.global::<SettingsView>().set_section(key.index);
                 }
             }
-            "settings.language" => self.pick_language(),
-            "settings.theme" => {
+            Control::SettingsLanguage => self.pick_language(),
+            Control::SettingsTheme => {
                 let chosen = self.config.host.theme;
                 let rows = THEMES.iter().map(|t| (theme_name(&lang, *t), *t == chosen)).collect();
                 self.open_choices(Pick::Theme, rows);
             }
-            "settings.accent" => {
+            Control::SettingsAccent => {
                 let chosen = self.config.host.accent;
                 let rows = AccentColor::ALL
                     .iter()
@@ -192,7 +192,7 @@ impl App {
                     .collect();
                 self.open_choices(Pick::Accent, rows);
             }
-            "settings.window-size" if !self.config.host.fullscreen => {
+            Control::SettingsWindowSize if !self.config.host.fullscreen => {
                 let chosen = self.config.host.last_window_size;
                 let rows = WINDOW_SIZES
                     .iter()
@@ -200,7 +200,7 @@ impl App {
                     .collect();
                 self.open_choices(Pick::WindowSize, rows);
             }
-            "settings.video-filter" => {
+            Control::SettingsVideoFilter => {
                 let chosen = Filter::from_key(&self.config.host.video_filter);
                 let rows = Filter::ALL
                     .iter()
@@ -208,22 +208,22 @@ impl App {
                     .collect();
                 self.open_choices(Pick::VideoFilter, rows);
             }
-            "settings.hide-border" => {
+            Control::SettingsHideBorder => {
                 self.config.host.hide_emulator_border ^= true;
                 self.changed_setting("hide_emulator_border");
             }
-            "settings.streamer-mode" => {
+            Control::SettingsStreamerMode => {
                 self.config.host.streamer_mode ^= true;
                 self.changed_setting("streamer_mode");
             }
-            "settings.prerelease" => {
+            Control::SettingsPrerelease => {
                 // (It counts from the next start, when the app looks again.)
                 self.config.host.allow_prerelease_upgrades ^= true;
                 self.changed_setting("allow_prerelease_upgrades");
             }
             #[cfg(target_arch = "wasm32")]
-            "settings.add-files" => self.add_files(),
-            "settings.data-folder" => {
+            Control::SettingsAddFiles => self.add_files(),
+            Control::SettingsDataFolder => {
                 let rows = [t!(&lang, "settings-data-folder-change"), t!(&lang, "save-open-folder")];
                 let rows = rows
                     .into_iter()
@@ -235,7 +235,7 @@ impl App {
                     .collect();
                 self.open_pick(Pick::DataFolder, rows, 0);
             }
-            "settings.patch-updates" => {
+            Control::SettingsPatchUpdates => {
                 let on = !self.config.patch_updates;
                 self.config.set_patch_updates(on);
                 self.save_settings();
@@ -243,17 +243,17 @@ impl App {
                     self.fetch_index();
                 }
             }
-            "settings.fullscreen" => {
+            Control::SettingsFullscreen => {
                 self.config.host.fullscreen ^= true;
                 self.ui.window().set_fullscreen(self.config.host.fullscreen);
                 self.ui.global::<Shell>().set_fullscreen(self.config.host.fullscreen);
                 self.changed_setting("fullscreen");
             }
-            "settings.fractional-scaling" => {
+            Control::SettingsFractionalScaling => {
                 self.config.host.fractional_scaling ^= true;
                 self.changed_setting("fractional_scaling");
             }
-            "settings.ds-stacking" => {
+            Control::SettingsDsStacking => {
                 let chosen = self.config.host.ds_screen_stacking;
                 let all = [
                     DsScreenStacking::Vertical,
@@ -263,23 +263,23 @@ impl App {
                 let rows = all.iter().map(|s| (stacking_name(&lang, *s), *s == chosen)).collect();
                 self.open_choices(Pick::DsStacking, rows);
             }
-            "settings.ds-primary" => {
+            Control::SettingsDsPrimary => {
                 let chosen = self.config.host.ds_primary_screen;
                 let all = [DsPrimaryScreen::Upper, DsPrimaryScreen::Touch];
                 let rows = all.iter().map(|s| (primary_name(&lang, *s), *s == chosen)).collect();
                 self.open_choices(Pick::DsPrimary, rows);
             }
-            "settings.relay" => {
+            Control::SettingsRelay => {
                 let chosen = self.config.host.relay_mode;
                 let all = [RelayMode::Auto, RelayMode::Always, RelayMode::Never];
                 let rows = all.iter().map(|m| (relay_name(&lang, *m), *m == chosen)).collect();
                 self.open_choices(Pick::Relay, rows);
             }
-            "settings.show-opponent-setup" => {
+            Control::SettingsShowOpponentSetup => {
                 self.config.host.show_opponent_setup ^= true;
                 self.changed_setting("show_opponent_setup");
             }
-            "settings.binding" => {
+            Control::SettingsBinding => {
                 let Some(button) = Button::ALL.get(key.index as usize).copied() else {
                     return;
                 };
@@ -300,7 +300,7 @@ impl App {
                 at.w = 420.0;
                 self.open_pick_at(Pick::Binding(key.index as usize), rows, 0, at);
             }
-            "settings.bindings-reset" => {
+            Control::SettingsBindingsReset => {
                 self.config.host.input_mapping = Mapping::default();
                 self.changed_setting("input_mapping");
             }
@@ -467,20 +467,20 @@ impl App {
     }
 
     /// A field's text, as it is typed and as it is left.
-    pub(super) fn edited_setting(&mut self, id: &str, text: String, done: bool) {
+    pub(super) fn edited_setting(&mut self, id: Control, text: String, done: bool) {
         let view = self.ui.global::<SettingsView>();
         match id {
-            "settings.nickname" => {
+            Control::SettingsNickname => {
                 view.set_nickname(text.as_str().into());
                 let name = text.trim();
                 self.config.host.nickname = (!name.is_empty()).then(|| name.to_string());
                 self.config.changed("nickname");
             }
-            "settings.patch-repo" => {
+            Control::SettingsPatchRepo => {
                 view.set_patch_repo(text.as_str().into());
                 self.config.library.patch_repo = text.trim().to_string();
             }
-            "settings.matchmaking" => {
+            Control::SettingsMatchmaking => {
                 view.set_matchmaking(text.as_str().into());
                 self.config.library.matchmaking_endpoint = text.trim().to_string();
             }

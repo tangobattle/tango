@@ -3,7 +3,7 @@
 // is often longer than the English.
 
 import { Theme, Tr } from "theme.slint";
-import { Nav, NavKind, Focusable } from "nav.slint";
+import { Control, Nav, NavKind, Focusable } from "nav.slint";
 import { Icon, Keys, Sign } from "sign.slint";
 
 // ---- Shapes ----------------------------------------------------------
@@ -151,7 +151,7 @@ export enum ButtonKind {
 export component Button inherits Rectangle {
     in property <string> text;
     in property <ButtonKind> kind;
-    in property <string> nav;
+    in property <Control> nav;
     in property <int> nav-index;
     in property <bool> enabled: true;
     in property <length> font-size: 14px;
@@ -217,7 +217,7 @@ export component Button inherits Rectangle {
 // An arrow of a control that steps a value with left and right: a click
 // on it steps the value its way (`by`, -1 or 1).
 export component StepArrow inherits Rectangle {
-    in property <string> nav;
+    in property <Control> nav;
     in property <int> by;
     in property <bool> lit;
     in property <bool> enabled: true;
@@ -247,7 +247,7 @@ export component StepArrow inherits Rectangle {
 export component IconButton inherits Rectangle {
     in property <image> icon;
     in property <string> label;
-    in property <string> nav;
+    in property <Control> nav;
     in property <int> nav-index;
     in property <bool> on;
     in property <bool> boxed;
@@ -289,7 +289,7 @@ export component BackTitle inherits Rectangle {
         x: -10px;
         icon: @image-url("icons/arrow-left.svg");
         label: Tr.t("hint-back");
-        nav: "back";
+        nav: Control.back;
     }
 
     Title {
@@ -319,7 +319,7 @@ component Pixels inherits VerticalLayout {
 export component Picker inherits Rectangle {
     in property <string> text;
     in property <string> label;
-    in property <string> nav;
+    in property <Control> nav;
     in property <bool> enabled: true;
     // Beside the choice: how a download goes.
     in property <string> note;
@@ -379,7 +379,7 @@ export component Picker inherits Rectangle {
 export component Check inherits Rectangle {
     in property <string> text;
     in property <bool> checked;
-    in property <string> nav;
+    in property <Control> nav;
     in property <int> nav-index;
     height: 24px;
     min-width: row.preferred-width;
@@ -434,7 +434,7 @@ export component Check inherits Rectangle {
 export component Tab inherits Rectangle {
     in property <string> text;
     in property <bool> on;
-    in property <string> nav;
+    in property <Control> nav;
     in property <int> nav-index;
     in property <length> font-size: 13px;
     in property <length> pad: 12px;
@@ -485,7 +485,7 @@ export component Tab inherits Rectangle {
 // A line of text to type in. The app owns its text: what is typed is told
 // to it (`Nav.edited`) and comes back through `text`.
 export component Field inherits Rectangle {
-    in property <string> nav;
+    in property <Control> nav;
     in property <string> text;
     in property <string> placeholder;
     in property <bool> enabled: true;
@@ -591,7 +591,7 @@ export component Field inherits Rectangle {
 // registered for the focus, tells the app where it is, and scrolls what
 // the app asks for into view.
 component Scroller inherits Rectangle {
-    in property <string> nav;
+    in property <Control> nav;
     in property <bool> list;
     in property <int> count;
     in property <length> pitch;
@@ -657,7 +657,7 @@ component Scroller inherits Rectangle {
 // `row-width` wide; the list as a whole is one stop for the focus, which
 // then moves through its rows.
 export component ListView inherits Rectangle {
-    in property <string> nav;
+    in property <Control> nav;
     in property <int> count;
     in property <length> row-height: 56px;
     in property <length> gap: 4px;
@@ -699,7 +699,7 @@ export component ListView inherits Rectangle {
 
 // A part of a screen that scrolls when what it holds doesn't fit.
 export component ScrollPage inherits Rectangle {
-    in property <string> nav;
+    in property <Control> nav;
     in property <length> content-height;
     out property <length> view-width: scroller.view-width;
     scroller := Scroller {
@@ -731,7 +731,7 @@ export component Row inherits Rectangle {
     in property <Sign> sign;
     in property <bool> on;
     in property <bool> enabled: true;
-    in property <string> nav;
+    in property <Control> nav;
     in property <int> nav-index;
     in property <length> font-size: 16px;
     in property <string> face: Theme.body;

@@ -57,8 +57,8 @@ use tango_library::patch::{Download, Downloads};
 use tango_library::rom::GameRef;
 use tango_library::{game, save};
 use tango_ui::{
-    AppWindow, Build, Copied, EditView, GameTile, Hint, LobbyView, PickRow, PlayState, PlayView, SaveRow, Screen,
-    Shell, Sign, Stat, Theme, Tr,
+    AppWindow, Build, Control, Copied, EditView, GameTile, Hint, LobbyView, Part, PickRow, PlayState, PlayView,
+    SaveRow, Screen, Shell, Sign, Stat, Theme, Tr,
 };
 use web_time::Instant;
 
@@ -296,7 +296,7 @@ impl App {
         {
             let mut app = app.borrow_mut();
             app.speak();
-            app.nav.enter("play", "saves");
+            app.nav.enter(Screen::Play, Control::Saves);
             if app.config.host.nickname.is_none() {
                 app.welcome();
             }
@@ -833,7 +833,7 @@ impl App {
 
     /// The game the chooser's focus is on, in full.
     fn show_seen(&self) {
-        let focused = self.nav.focused().filter(|key| key.id == "games.tile");
+        let focused = self.nav.focused().filter(|key| key.id == Control::GamesTile);
         let chosen = || {
             let family = self.library.selection.family();
             self.families.iter().find(|f| Some(f.family) == family)
@@ -999,11 +999,11 @@ impl App {
 
     /// A click on an arrow of a control that steps a value: as left or
     /// right on it.
-    fn step(&mut self, id: &str, by: i32) {
+    fn step(&mut self, id: Control, by: i32) {
         match id {
-            "menu.delay" => self.step_menu_delay(by),
-            "bar.speed" => self.step_speed(by),
-            _ if id.starts_with("lobby.") => {
+            Control::MenuDelay => self.step_menu_delay(by),
+            Control::BarSpeed => self.step_speed(by),
+            _ if id.part() == Some(Part::Lobby) => {
                 self.step_lobby(id, by);
             }
             _ => {}
@@ -1022,20 +1022,20 @@ impl App {
         let free_bar = self.on_bar() && matches!(self.over, Over::Nothing);
         match action {
             Action::Go(dir @ (Direction::Left | Direction::Right))
-                if self.nav.focused().is_some_and(|k| k.id == "settings.volume") =>
+                if self.nav.focused().is_some_and(|k| k.id == Control::SettingsVolume) =>
             {
                 self.step_volume(if dir == Direction::Left { -1.0 } else { 1.0 })
             }
             Action::Go(dir @ (Direction::Left | Direction::Right))
-                if free && self.nav.focused().is_some_and(|k| k.id.starts_with("lobby.")) =>
+                if free && self.nav.focused().is_some_and(|k| k.id.part() == Some(Part::Lobby)) =>
             {
-                let id = self.nav.focused().map(|k| k.id.clone()).unwrap_or_default();
-                if !self.step_lobby(&id, if dir == Direction::Left { -1 } else { 1 }) {
+                let id = self.nav.focused().map(|k| k.id).unwrap_or_default();
+                if !self.step_lobby(id, if dir == Direction::Left { -1 } else { 1 }) {
                     self.nav.go(&self.ui, dir);
                 }
             }
             Action::Go(dir @ (Direction::Left | Direction::Right))
-                if self.nav.focused().is_some_and(|k| k.id == "menu.delay") =>
+                if self.nav.focused().is_some_and(|k| k.id == Control::MenuDelay) =>
             {
                 self.step_menu_delay(if dir == Direction::Left { -1 } else { 1 })
             }
@@ -1098,7 +1098,7 @@ impl App {
                 true
             }
             Action::Menu => {
-                let held = self.nav.focused().is_some_and(|k| k.id == "edit.grid");
+                let held = self.nav.focused().is_some_and(|k| k.id == Control::EditGrid);
                 self.edit_key(if held { EditKey::Compress } else { EditKey::Move });
                 true
             }
@@ -1119,25 +1119,25 @@ impl App {
             Did::Nothing => {}
             Did::Activate(key) => self.activate(&key),
             Did::Edit { key, text, done } => {
-                if key.id == "dialog.field" {
+                if key.id == Control::DialogField {
                     self.name = text;
                     self.show_question();
-                } else if key.id.starts_with("settings.") {
-                    self.edited_setting(&key.id, text, done);
-                } else if key.id == "welcome.nickname" {
+                } else if key.id.part() == Some(Part::Settings) {
+                    self.edited_setting(key.id, text, done);
+                } else if key.id == Control::WelcomeNickname {
                     self.edited_welcome(text, done);
-                } else if key.id == "patches.search" {
+                } else if key.id == Control::PatchesSearch {
                     self.search_patches(text);
-                } else if key.id == "replays.search" {
+                } else if key.id == Control::ReplaysSearch {
                     self.search_replays(text);
-                } else if key.id == "edit.search" {
+                } else if key.id == Control::EditSearch {
                     self.search_edit(text);
-                } else if key.id == "edit.used" || key.id == "edit.second" {
+                } else if key.id == Control::EditUsed || key.id == Control::EditSecond {
                     // (What is typed counts once it is done.)
                     if done {
-                        self.typed_count(&key.id, &text);
+                        self.typed_count(key.id, &text);
                     }
-                } else if key.id == "link" {
+                } else if key.id == Control::Link {
                     self.fight.code = link_code(&text);
                     self.show_lobby();
                 }
@@ -1186,14 +1186,14 @@ impl App {
     }
 
     fn close(&mut self) {
-        let prefix = match std::mem::replace(&mut self.over, Over::Nothing) {
+        let part = match std::mem::replace(&mut self.over, Over::Nothing) {
             Over::Nothing => return,
-            Over::Games => "games.",
-            Over::Saves => "saves",
-            Over::Pick(_) => "pick.",
-            Over::Ask(_) => "dialog.",
+            Over::Games => Part::Games,
+            Over::Saves => Part::Saves,
+            Over::Pick(_) => Part::Pick,
+            Over::Ask(_) => Part::Dialog,
         };
-        self.nav.close(prefix);
+        self.nav.close(part);
         let play = self.ui.global::<PlayView>();
         play.set_choosing(false);
         play.set_choosing_save(false);
@@ -1228,17 +1228,17 @@ impl App {
         self.screen = screen;
         self.ui.global::<Shell>().set_screen(screen);
         // (The focus stays on the tab that was chosen. `back` moves it.)
-        let (name, main, tab) = match screen {
-            Screen::Play => ("play", "saves", 0),
-            Screen::Replays => ("replays", "replays.list", 1),
-            Screen::Patches => ("patches", "patches.list", 2),
-            Screen::Settings => ("settings", "tab", 3),
-            Screen::Game => ("game", "menu.resume", 0),
-            Screen::Edit => ("edit", "edit.left", 0),
-            Screen::Welcome => ("welcome", "welcome.nickname", 0),
+        let (main, tab) = match screen {
+            Screen::Play => (Control::Saves, 0),
+            Screen::Replays => (Control::ReplaysList, 1),
+            Screen::Patches => (Control::PatchesList, 2),
+            Screen::Settings => (Control::Tab, 3),
+            Screen::Game => (Control::MenuResume, 0),
+            Screen::Edit => (Control::EditLeft, 0),
+            Screen::Welcome => (Control::WelcomeNickname, 0),
         };
-        self.nav.enter(name, main);
-        self.nav.focus("tab", tab);
+        self.nav.enter(screen, main);
+        self.nav.focus(Control::Tab, tab);
         if screen == Screen::Play {
             self.rescan();
         }
@@ -1257,71 +1257,73 @@ impl App {
 
     fn activate(&mut self, key: &Key) {
         let at = key.index as usize;
-        match key.id.as_str() {
-            "tab" if self.editing.is_some() => {}
-            "tab" => self.go_to([Screen::Play, Screen::Replays, Screen::Patches, Screen::Settings][at.min(3)]),
-            "game" => self.choose_game(),
-            "games.tile" => self.pick_game(at),
-            "dialog.cancel" if matches!(self.over, Over::Ask(Ask::Update)) => self.skip_update(),
-            "games.close" | "saves.close" | "pick.close" | "dialog.cancel" => self.close(),
-            "back" => self.back(),
-            "save.choose" => self.choose_save(),
-            "saves" => {
+        match key.id {
+            Control::Tab if self.editing.is_some() => {}
+            Control::Tab => self.go_to([Screen::Play, Screen::Replays, Screen::Patches, Screen::Settings][at.min(3)]),
+            Control::Game => self.choose_game(),
+            Control::GamesTile => self.pick_game(at),
+            Control::DialogCancel if matches!(self.over, Over::Ask(Ask::Update)) => self.skip_update(),
+            Control::GamesClose | Control::SavesClose | Control::PickClose | Control::DialogCancel => self.close(),
+            Control::Back => self.back(),
+            Control::SaveChoose => self.choose_save(),
+            Control::Saves => {
                 self.pick_save(at);
                 if matches!(self.over, Over::Saves) {
                     self.close();
                 }
             }
-            "saves.new" => {
+            Control::SavesNew => {
                 self.close();
                 self.new_save();
             }
-            "save.new" => self.new_save(),
-            "save.menu" => self.save_menu(),
-            "patch" => self.pick_patch(),
-            "patch.version" => self.pick_version(),
-            "patch.fetch" => self.patch_fetch(),
-            "pick.rows" | "pick.navi" => self.picked(at),
-            "dialog.confirm" => self.confirm(),
-            "build.tab" => self.show_tab(at),
-            "build.group" => {
+            Control::SaveNew => self.new_save(),
+            Control::SaveMenu => self.save_menu(),
+            Control::Patch => self.pick_patch(),
+            Control::PatchVersion => self.pick_version(),
+            Control::PatchFetch => self.patch_fetch(),
+            Control::PickRows | Control::PickNavi => self.picked(at),
+            Control::DialogConfirm => self.confirm(),
+            Control::BuildTab => self.show_tab(at),
+            Control::BuildGroup => {
                 self.grouped = !self.grouped;
                 self.show_tab(self.tab_at());
             }
-            "build.copy" => self.copy(false),
-            "build.copy-image" => self.copy(true),
-            id if id.starts_with("setup.mine.") => self.activate_drawer(0, &id["setup.mine.".len()..], at),
-            id if id.starts_with("setup.theirs.") => self.activate_drawer(1, &id["setup.theirs.".len()..], at),
-            "build.review" => {
+            Control::BuildCopy => self.copy(false),
+            Control::BuildCopyImage => self.copy(true),
+            Control::BuildReview => {
                 self.reviewed = self.build_key();
                 self.show_build();
             }
-            "fight" => self.start_fight(),
-            "save.edit" => self.edit_save(),
-            id if id.starts_with("edit.") => self.activate_edit(id, at),
-            "lobby.page" => self.ui.global::<LobbyView>().set_page(at as i32),
-            id if id.starts_with("lobby.") => self.activate_lobby(id),
-            "solo" => self.play(Kind::Solo),
-            "training" => self.play(Kind::Training),
-            "link.suggest" => self.suggest_delay(),
-            "settings.resume" => self.back_to_game(),
-            "exit" => {
+            Control::Fight => self.start_fight(),
+            Control::SaveEdit => self.edit_save(),
+            Control::LobbyPage => self.ui.global::<LobbyView>().set_page(at as i32),
+            Control::Solo => self.play(Kind::Solo),
+            Control::Training => self.play(Kind::Training),
+            Control::LinkSuggest => self.suggest_delay(),
+            Control::SettingsResume => self.back_to_game(),
+            Control::Exit => {
                 let _ = slint::quit_event_loop();
             }
-            id if id.starts_with("menu.") => self.activate_menu(id, at),
-            id if id.starts_with("bar.") => self.activate_bar(id),
-            id if id.starts_with("patches.") => self.activate_patches(id, at),
-            id if id.starts_with("replays.") => self.activate_replays(id, at),
-            id if id.starts_with("render.") => self.activate_render(id, at),
-            id if id.starts_with("settings.") || id == "sections" => self.activate_setting(key),
-            id if id.starts_with("welcome.") => self.activate_welcome(id),
             #[cfg(not(target_arch = "wasm32"))]
-            "missing.open" => report("open the folder", crate::host::open_folder(&self.missing_folder())),
+            Control::MissingOpen => report("open the folder", crate::host::open_folder(&self.missing_folder())),
             // (A page has no folders: what is missing is picked from the
             // player's own.)
             #[cfg(target_arch = "wasm32")]
-            "missing.open" => self.add_files(),
-            other => log::debug!("{other} does nothing yet"),
+            Control::MissingOpen => self.add_files(),
+            id => match id.part() {
+                Some(Part::Edit) => self.activate_edit(id, at),
+                Some(Part::Lobby) => self.activate_lobby(id),
+                Some(Part::Patches) => self.activate_patches(id, at),
+                Some(Part::Replays) => self.activate_replays(id, at),
+                Some(Part::Render) => self.activate_render(id, at),
+                Some(Part::Menu) => self.activate_menu(id, at),
+                Some(Part::Bar) => self.activate_bar(id),
+                Some(Part::Setup) => self.activate_drawer(id, at),
+                Some(Part::Settings) => self.activate_setting(key),
+                Some(Part::Welcome) => self.activate_welcome(id),
+                // (Fields, and what only scrolls.)
+                Some(Part::Top | Part::Play | Part::Saves | Part::Games | Part::Pick | Part::Dialog) | None => {}
+            },
         }
     }
 
@@ -1329,15 +1331,15 @@ impl App {
     fn focus_save(&mut self) {
         let at = self.ui.global::<PlayView>().get_save().max(0);
         match self.on_phone() {
-            true => self.nav.focus("save.choose", 0),
-            false => self.nav.focus("saves", at),
+            true => self.nav.focus(Control::SaveChoose, 0),
+            false => self.nav.focus(Control::Saves, at),
         }
     }
 
     /// Put the focus on the replay chosen, in its list.
     fn focus_replay(&mut self) {
         let at = self.ui.global::<tango_ui::ReplaysView>().get_selected().max(0);
-        self.nav.focus("replays.list", at);
+        self.nav.focus(Control::ReplaysList, at);
     }
 
     // ---- Choosing ----
@@ -1346,7 +1348,7 @@ impl App {
         let chosen = self.library.selection.family();
         let at = self.families.iter().position(|f| Some(f.family) == chosen).unwrap_or(0);
         self.over = Over::Games;
-        self.nav.open("games.", Key::new("games.tile", at as i32));
+        self.nav.open(Part::Games, Key::new(Control::GamesTile, at as i32));
         self.show_games();
         self.show_seen();
         self.show_hints();
@@ -1357,7 +1359,7 @@ impl App {
         let view = self.ui.global::<PlayView>();
         let at = view.get_save().max(0);
         self.over = Over::Saves;
-        self.nav.open("saves", Key::new("saves", at));
+        self.nav.open(Part::Saves, Key::new(Control::Saves, at));
         view.set_choosing_save(true);
         self.show_hints();
     }
@@ -1384,7 +1386,7 @@ impl App {
             Screen::Replays => self.focus_replay(),
             Screen::Patches => {
                 let at = self.ui.global::<tango_ui::PatchesView>().get_selected().max(0);
-                self.nav.focus("patches.list", at);
+                self.nav.focus(Control::PatchesList, at);
             }
             _ => return false,
         }
@@ -1453,14 +1455,14 @@ impl App {
         shell.set_pick_h(height);
         shell.set_pick_rows(build_view::list(rows));
         shell.set_picking(true);
-        self.open_over(pick, Key::new("pick.rows", on as i32));
+        self.open_over(pick, Key::new(Control::PickRows, on as i32));
     }
 
     /// What is picked from is over the screen: the focus goes to `main`,
     /// what is picked now.
     fn open_over(&mut self, pick: Pick, main: Key) {
         self.over = Over::Pick(pick);
-        self.nav.open("pick.", main);
+        self.nav.open(Part::Pick, main);
         self.show_hints();
     }
 
@@ -1521,7 +1523,7 @@ impl App {
             enabled: true,
             ..Default::default()
         });
-        self.nav.focus_now(&self.ui, "save.menu");
+        self.nav.focus_now(&self.ui, Control::SaveMenu);
         self.open_pick(Pick::SaveMenu, rows.collect(), 0);
     }
 
@@ -1676,9 +1678,9 @@ impl App {
         self.over = Over::Ask(ask);
         if deletes {
             // (Enter pressed once too often cancels.)
-            self.nav.open("dialog.", Key::new("dialog.cancel", 0));
+            self.nav.open(Part::Dialog, Key::new(Control::DialogCancel, 0));
         } else {
-            self.nav.open_editing("dialog.", Key::new("dialog.field", 0));
+            self.nav.open_editing(Part::Dialog, Key::new(Control::DialogField, 0));
         }
         self.show_question();
         self.show_hints();
@@ -1710,7 +1712,7 @@ impl App {
     /// Enter in a field: what is typed is kept, and a question is answered
     /// with it.
     fn confirm_edit(&mut self) {
-        let link = self.nav.focused().is_some_and(|k| k.id == "link");
+        let link = self.nav.focused().is_some_and(|k| k.id == Control::Link);
         let did = self.nav.end_edit(true);
         self.did(did);
         if link {
@@ -1974,20 +1976,20 @@ fn wire(app: &Rc<RefCell<App>>) {
     let nav = ui.global::<tango_ui::Nav>();
     let registry = app.borrow().nav.registry();
     let r = registry.clone();
-    nav.on_register(move |id, index, kind| Registry::register(&r, &id, index, kind));
+    nav.on_register(move |id, index, kind| Registry::register(&r, id, index, kind));
     let r = registry.clone();
-    nav.on_place(move |id, index, x, y, w, h, enabled| Registry::place(&r, &id, index, Rect { x, y, w, h }, enabled));
+    nav.on_place(move |id, index, x, y, w, h, enabled| Registry::place(&r, id, index, Rect { x, y, w, h }, enabled));
     let r = registry.clone();
-    nav.on_page(move |id, x, y, w, h, content, scroll| Registry::page(&r, &id, Rect { x, y, w, h }, content, scroll));
+    nav.on_page(move |id, x, y, w, h, content, scroll| Registry::page(&r, id, Rect { x, y, w, h }, content, scroll));
     let r = registry;
     nav.on_list(move |id, rows, pitch, row_height, scroll, row_width| {
-        Registry::list(&r, &id, rows, pitch, row_height, scroll, row_width)
+        Registry::list(&r, id, rows, pitch, row_height, scroll, row_width)
     });
 
     let me = Rc::downgrade(app);
     nav.on_activate(move |id, index| {
         with(&me, move |app| {
-            let did = app.nav.clicked(&app.ui, &id, index);
+            let did = app.nav.clicked(&app.ui, id, index);
             app.did(did);
             app.settle();
         })
@@ -1995,7 +1997,7 @@ fn wire(app: &Rc<RefCell<App>>) {
     let me = Rc::downgrade(app);
     nav.on_point(move |id, index| {
         with(&me, move |app| {
-            let did = app.nav.pointed(&id, index);
+            let did = app.nav.pointed(id, index);
             app.did(did);
             app.settle();
         })
@@ -2003,7 +2005,7 @@ fn wire(app: &Rc<RefCell<App>>) {
     let me = Rc::downgrade(app);
     nav.on_step(move |id, by| {
         with(&me, move |app| {
-            app.step(&id, by);
+            app.step(id, by);
             app.settle();
         })
     });
@@ -2040,23 +2042,23 @@ fn wire(app: &Rc<RefCell<App>>) {
     let me = Rc::downgrade(app);
     edit.on_grid_wheel(move |by| with(&me, move |app| app.grid_wheel(by)));
     let me = Rc::downgrade(app);
-    edit.on_hovered(move |id, index, on| with(&me, move |app| app.edit_hovered(&id, index, on)));
+    edit.on_hovered(move |id, index, on| with(&me, move |app| app.edit_hovered(id, index, on)));
     let me = Rc::downgrade(app);
     edit.on_act(move |id, index, act| {
         with(&me, move |app| {
             app.pointer();
-            app.act_on_row(&id, index, act);
+            app.act_on_row(id, index, act);
             app.settle();
         })
     });
     let me = Rc::downgrade(app);
     let drag = ui.global::<tango_ui::RowDrag>();
-    drag.on_over(move |id, from, x, y| with(&me, move |app| app.row_over(&id, from.max(0) as usize, (x, y))));
+    drag.on_over(move |id, from, x, y| with(&me, move |app| app.row_over(id, from.max(0) as usize, (x, y))));
     let me = Rc::downgrade(app);
     drag.on_dropped(move |id, from, x, y| {
         with(&me, move |app| {
             app.pointer();
-            app.row_dropped(&id, from.max(0) as usize, (x, y));
+            app.row_dropped(id, from.max(0) as usize, (x, y));
             app.settle();
         })
     });
