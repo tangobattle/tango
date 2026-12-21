@@ -75,10 +75,10 @@ pub fn held() -> u32 {
 }
 
 /// The room it takes at the top of the page and at the bottom, in the
-/// screen's pixels. (None at the bottom on its side: the thumbs are at the
+/// canvas's pixels. (None at the bottom on its side: the thumbs are at the
 /// picture's sides there.)
 pub fn room() -> (f32, f32) {
-    let density = web_sys::window().map_or(1.0, |w| w.device_pixel_ratio());
+    let density = super::density();
     let foot = if matches("(orientation: portrait)") { FOOT } else { 0.0 };
     ((SHOULDERS * density) as f32, (foot * density) as f32)
 }

@@ -34,10 +34,6 @@ export enum Sign {
     off,
     target,
     picture,
-    // What it stands on opens a panel: to change it in, or tiles to choose
-    // from.
-    edit,
-    tiles,
 }
 
 // Beside text in a row: as wide as it is drawn, and centered in the height.
@@ -76,8 +72,6 @@ export component Icon inherits Rectangle {
             : root.sign == Sign.off ? @image-url("icons/ring.svg")
             : root.sign == Sign.target ? @image-url("icons/target.svg")
             : root.sign == Sign.picture ? @image-url("icons/picture.svg")
-            : root.sign == Sign.edit ? @image-url("icons/pencil.svg")
-            : root.sign == Sign.tiles ? @image-url("icons/tiles.svg")
             : @image-url("");
         colorize: root.ink;
     }

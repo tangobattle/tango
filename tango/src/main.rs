@@ -124,7 +124,7 @@ fn run_page() -> Result<(), Error> {
         .and_then(|c| c.dyn_into::<web_sys::HtmlCanvasElement>().ok());
     if let Some(canvas) = &canvas {
         web::defer_canvas_focus(canvas);
-        web::number_touches(canvas);
+        web::mend_pointers(canvas);
     }
     let window = open(config, None)?;
     window.ui.show()?;

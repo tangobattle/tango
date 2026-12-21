@@ -27,6 +27,42 @@
         <canvas id="canvas" tabindex="0"></canvas>
         <script type="module">
             import init from "./tango.js";
+            // winit asks for a redraw by cancelling the frame it asked for
+            // and asking again. Slint asks on a timer a little quicker than
+            // the screen's frames, so the frame kept being put off: a game
+            // showed a fifth of its pictures. Asked again before its frame,
+            // a callback keeps the frame it has.
+            {
+                const ask = window.requestAnimationFrame.bind(window);
+                const cancel = window.cancelAnimationFrame.bind(window);
+                const waiting = new Map(); // a frame's id → its callback
+                const asked = new Map(); // a callback → its frame's id
+                const cancelled = new Set();
+                window.requestAnimationFrame = (callback) => {
+                    const kept = asked.get(callback);
+                    if (kept !== undefined && cancelled.delete(kept)) return kept;
+                    const id = ask((time) => {
+                        waiting.delete(id);
+                        if (asked.get(callback) === id) asked.delete(callback);
+                        callback(time);
+                    });
+                    waiting.set(id, callback);
+                    asked.set(callback, id);
+                    return id;
+                };
+                window.cancelAnimationFrame = (id) => {
+                    if (!waiting.has(id)) return cancel(id);
+                    // (Cancelled for good unless asked for again at once.)
+                    cancelled.add(id);
+                    queueMicrotask(() => {
+                        if (!cancelled.delete(id)) return;
+                        const callback = waiting.get(id);
+                        waiting.delete(id);
+                        if (asked.get(callback) === id) asked.delete(callback);
+                        cancel(id);
+                    });
+                };
+            }
             // The module, in the parts build.sh cut it into.
             const parts = await Promise.all(
                 __MODULE_PARTS__.map(async (part) => {

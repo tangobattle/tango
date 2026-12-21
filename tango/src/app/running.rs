@@ -24,6 +24,15 @@ const TIP_FOR: Duration = Duration::from_secs(4);
 /// How much faster the speed-up runs a game.
 const FAST: f32 = 4.0;
 
+/// The least time from one picture of the game made for the window to the
+/// next: sped up, a game makes frames faster than a screen shows them.
+const PICTURE_GAP: Duration = Duration::from_micros(8_333);
+
+/// The least pause after a picture is made, for the window to draw it.
+/// Sped up, a DS game's frames came one after another, which left the
+/// window no turn to draw: the picture stuck while the game ran on.
+const DRAW_ROOM: Duration = Duration::from_millis(4);
+
 /// A replay's speeds, and how far a jump goes in it (5 seconds).
 const SPEEDS: [f32; 4] = [0.5, 1.0, 2.0, 4.0];
 const JUMP: u32 = 300;
@@ -271,17 +280,21 @@ impl App {
         self.show_priming();
         self.push_input();
 
-        // A frame each time the session says there is one.
+        // A frame each time the session says there is one, and then a
+        // pause, for the window to draw it.
         let me = self.me.clone();
         let pump = async move {
             loop {
                 wake.notified().await;
+                let began = Instant::now();
                 let alive = Rc::new(Cell::new(true));
                 let still = alive.clone();
                 with(&me, move |app| still.set(app.next_frame(seq)));
                 if !alive.get() {
                     break;
                 }
+                let took = began.elapsed();
+                pause(PICTURE_GAP.saturating_sub(took).max(DRAW_ROOM)).await;
             }
         };
         if let Err(e) = slint::spawn_local(pump) {
@@ -370,6 +383,14 @@ impl App {
         let ui = self.ui.global::<Game>();
         if let Some(image) = presentation.image(session, session.frame()) {
             ui.set_picture(image);
+            // (Slint asks a page for a redraw on a timer of its own, which comes
+            // round late there: a third of the pictures weren't drawn. The
+            // browser's next frame draws this one.)
+            #[cfg(target_arch = "wasm32")]
+            {
+                use slint::winit_030::WinitWindowAccessor;
+                self.ui.window().with_winit_window(|window| window.request_redraw());
+            }
         }
         if ui.get_other_shown() {
             if let Some(pixels) = session.pip_frame() {
@@ -1504,6 +1525,15 @@ fn fit(
     };
     let (pw, ph) = (nw * scale, nh * scale);
     ((x + (w - pw) * ax).round(), (y + (h - ph) * ay).round(), pw, ph)
+}
+
+/// Wait `time`, the event loop going on meanwhile.
+async fn pause(time: Duration) {
+    let (done, waited) = futures::channel::oneshot::channel();
+    slint::Timer::single_shot(time, move || {
+        let _ = done.send(());
+    });
+    let _ = waited.await;
 }
 
 #[cfg(test)]

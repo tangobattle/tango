@@ -4,7 +4,7 @@
 import { Theme, Tr } from "@tango-ui/theme.slint";
 import { Control, Nav, Focusable } from "@tango-ui/nav.slint";
 import { Icon, Sign } from "@tango-ui/sign.slint";
-import { Button, ButtonKind, Cut, Fact, Facts, Field, Label, ListView, ScrollPage, Title } from "@tango-ui/widgets.slint";
+import { Button, ButtonKind, Caret, Cut, Fact, Facts, Field, Label, ListView, ScrollPage, Title } from "@tango-ui/widgets.slint";
 import { BuildCount, BuildTab, GridCell, LineKind, NaviGrid } from "build.slint";
 
 // One row of a list of the editor's: a chip of the folder or the library,
@@ -1046,79 +1046,93 @@ export component DetailStrip inherits Pane {
         width: parent.width - 28px;
         spacing: 4px;
         HorizontalLayout {
-            height: 20px;
-            spacing: 10px;
-            alignment: start;
-            Text {
-                text: EditView.detail-name;
-                color: Theme.text;
-                font-family: EditView.face;
-                font-size: 15px;
-                font-weight: 700;
-                vertical-alignment: center;
-                overflow: elide;
+            spacing: 12px;
+            // The part's picture, where it has one (a chip's art).
+            if EditView.detail-image.width > 0: Image {
+                width: 80px * EditView.detail-image.width / max(1, EditView.detail-image.height);
+                height: 80px;
+                source: EditView.detail-image;
+                image-rendering: pixelated;
+                image-fit: contain;
             }
-
-            Text {
-                text: EditView.detail-code;
-                color: Theme.code;
-                font-size: 15px;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
-        }
-
-        Rectangle {
-            height: 34px;
-            Text {
-                x: 0;
-                y: 0;
-                width: parent.width;
-                height: parent.height;
-                text: EditView.detail-wrong != "" ? EditView.detail-wrong : EditView.page == EditPage.navicust && EditView.detail-name == "" ? Tr.t("edit-command-line") : EditView.detail-text;
-                color: EditView.detail-wrong != "" ? Theme.bad : EditView.detail-name == "" ? Theme.dim : Theme.soft;
-                font-family: EditView.detail-wrong != "" ? Theme.body : EditView.face;
-                font-size: 12px;
-                wrap: word-wrap;
-                overflow: elide;
-            }
-
-            if EditView.detail-gauge.length > 0 && EditView.detail-wrong == "" && EditView.detail-text == "": HorizontalLayout {
-                y: 6px;
-                height: 14px;
-                spacing: 2px;
-                alignment: start;
-                for block in EditView.detail-gauge: Rectangle {
-                    width: 12px;
-                    background: block.alpha > 0 ? block : Theme.ring;
-                    border-width: block.alpha > 0 ? 0px : 1px;
-                    border-color: Theme.dead-line;
-                }
-            }
-        }
-
-        Rectangle {
-            height: 18px;
-            clip: true;
-            HorizontalLayout {
-                x: 0;
-                width: self.preferred-width;
-                spacing: 14px;
-                for fact in EditView.detail-facts: HorizontalLayout {
-                    spacing: 5px;
+            VerticalLayout {
+                spacing: 4px;
+                HorizontalLayout {
+                    height: 20px;
+                    spacing: 10px;
+                    alignment: start;
                     Text {
-                        text: fact.label;
-                        color: Theme.dim;
-                        font-size: 12px;
+                        text: EditView.detail-name;
+                        color: Theme.text;
+                        font-family: EditView.face;
+                        font-size: 15px;
+                        font-weight: 700;
                         vertical-alignment: center;
+                        overflow: elide;
                     }
 
                     Text {
-                        text: fact.value;
-                        color: Theme.soft;
-                        font-size: 12px;
+                        text: EditView.detail-code;
+                        color: Theme.code;
+                        font-size: 15px;
                         font-weight: 700;
                         vertical-alignment: center;
+                    }
+                }
+
+                Rectangle {
+                    height: 34px;
+                    Text {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        text: EditView.detail-wrong != "" ? EditView.detail-wrong : EditView.page == EditPage.navicust && EditView.detail-name == "" ? Tr.t("edit-command-line") : EditView.detail-text;
+                        color: EditView.detail-wrong != "" ? Theme.bad : EditView.detail-name == "" ? Theme.dim : Theme.soft;
+                        font-family: EditView.detail-wrong != "" ? Theme.body : EditView.face;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
+
+                    if EditView.detail-gauge.length > 0 && EditView.detail-wrong == "" && EditView.detail-text == "": HorizontalLayout {
+                        y: 6px;
+                        height: 14px;
+                        spacing: 2px;
+                        alignment: start;
+                        for block in EditView.detail-gauge: Rectangle {
+                            width: 12px;
+                            background: block.alpha > 0 ? block : Theme.ring;
+                            border-width: block.alpha > 0 ? 0px : 1px;
+                            border-color: Theme.dead-line;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 18px;
+                    clip: true;
+                    HorizontalLayout {
+                        x: 0;
+                        width: self.preferred-width;
+                        spacing: 14px;
+                        for fact in EditView.detail-facts: HorizontalLayout {
+                            spacing: 5px;
+                            Text {
+                                text: fact.label;
+                                color: Theme.dim;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: fact.value;
+                                color: Theme.soft;
+                                font-size: 12px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
                     }
                 }
             }
@@ -1515,11 +1529,8 @@ export component NaviButton inherits Rectangle {
         overflow: elide;
     }
 
-    Icon {
+    Caret {
         x: parent.width - self.width - 14px;
-        sign: Sign.edit;
-        ink: hit.has-hover ? Theme.text : Theme.action;
-        size: 16px;
     }
 }
 

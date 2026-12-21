@@ -90,33 +90,81 @@ pub fn defer_canvas_focus(canvas: &web_sys::HtmlCanvasElement) {
     }
 }
 
-/// Give winit the number of a touch as one Slint can take.
+/// How many of the canvas's pixels make one of the page's: the screen's
+/// pixel ratio, except in a browser imitating a device (Chrome's device
+/// toolbar), which says the device's ratio but gives the canvas pixels at
+/// its own screen's. The app is laid out in the canvas's.
+pub fn density() -> f64 {
+    let ratio = || web_sys::window().map_or(1.0, |w| w.device_pixel_ratio());
+    let Some(canvas) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.get_element_by_id("canvas"))
+        .and_then(|c| c.dyn_into::<web_sys::HtmlCanvasElement>().ok())
+    else {
+        return ratio();
+    };
+    let width = canvas.get_bounding_client_rect().width();
+    if width > 0.0 && canvas.width() > 0 {
+        f64::from(canvas.width()) / width
+    } else {
+        ratio()
+    }
+}
+
+/// Mend the canvas's pointer events, before winit's listeners read them.
 ///
 /// Safari numbers touches below zero, which winit hands on as a number too
 /// large for Slint: it panics, at the first tap on an iPhone. The number
 /// only has to tell one finger from another, so it goes in without its
-/// sign, before winit's listeners read it.
-pub fn number_touches(canvas: &web_sys::HtmlCanvasElement) {
-    let number = Closure::<dyn Fn(web_sys::PointerEvent)>::new(|event: web_sys::PointerEvent| {
+/// sign.
+///
+/// winit takes where a pointer is in the page's pixels times the pixel
+/// ratio, for where it is in the canvas's. Where those differ
+/// ([`density`]), every press would land as many times farther from the
+/// canvas's corner, so where it is goes in scaled by the difference
+/// (a move's coalesced events too: winit reads those).
+pub fn mend_pointers(canvas: &web_sys::HtmlCanvasElement) {
+    let mend = Closure::<dyn Fn(web_sys::PointerEvent)>::new(|event: web_sys::PointerEvent| {
+        let set = |on: &JsValue, name: &str, value: JsValue| {
+            let property = js_sys::Object::new();
+            let _ = js_sys::Reflect::set(&property, &"value".into(), &value);
+            let _ = js_sys::Reflect::define_property(on.unchecked_ref::<js_sys::Object>(), &name.into(), &property);
+        };
         let id = event.pointer_id();
-        if id >= 0 || event.pointer_type() != "touch" {
+        if id < 0 && event.pointer_type() == "touch" {
+            set(&event, "pointerId", (id & i32::MAX).into());
+        }
+        let ratio = web_sys::window().map_or(1.0, |w| w.device_pixel_ratio());
+        let by = density() / ratio;
+        // (Rounding the canvas's size doesn't count.)
+        if (by - 1.0).abs() < 0.01 {
             return;
         }
-        let property = js_sys::Object::new();
-        let _ = js_sys::Reflect::set(&property, &"value".into(), &(id & i32::MAX).into());
-        let _ = js_sys::Reflect::define_property(&event, &"pointerId".into(), &property);
+        let scale = |event: &JsValue| {
+            for name in ["offsetX", "offsetY"] {
+                let at = js_sys::Reflect::get(event, &name.into()).ok().and_then(|v| v.as_f64());
+                set(event, name, (at.unwrap_or(0.0) * by).into());
+            }
+        };
+        scale(&event);
+        if event.type_() == "pointermove" {
+            let coalesced = js_sys::Reflect::get(&event, &"getCoalescedEvents".into()).ok();
+            if coalesced.as_ref().is_some_and(|f| f.is_function()) {
+                event.get_coalesced_events().iter().for_each(|e| scale(&e));
+            }
+        }
     });
     let options = web_sys::AddEventListenerOptions::new();
     options.set_capture(true);
     for kind in ["pointerdown", "pointermove", "pointerup", "pointercancel"] {
         let _ = canvas.add_event_listener_with_callback_and_add_event_listener_options(
             kind,
-            number.as_ref().unchecked_ref(),
+            mend.as_ref().unchecked_ref(),
             &options,
         );
     }
     // (For as long as the page is.)
-    number.forget();
+    mend.forget();
 }
 
 /// Put that hidden input of Slint's where the field being typed in is.
@@ -137,7 +185,7 @@ pub fn follow_field(canvas: &web_sys::HtmlCanvasElement, field: impl Fn() -> (f3
         else {
             return;
         };
-        let density = web_sys::window().map_or(1.0, |w| w.device_pixel_ratio());
+        let density = density();
         let at = canvas.get_bounding_client_rect();
         let (x, y, w, h) = field();
         let place = [

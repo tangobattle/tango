@@ -484,7 +484,7 @@ component GameButton inherits Rectangle {
     property <bool> paired: PlayView.game-second-logo.width > 0;
     property <float> fade: game.has-hover ? 0.55 : 0.42;
     // (Clear of the key, which would hide where a pair's two meet.)
-    property <length> free: tiles.x - (Theme.phone ? 10px : 44px);
+    property <length> free: caret.x - (Theme.phone ? 10px : 44px);
     if !self.paired: Image {
         x: parent.free - self.width;
         y: 3px;
@@ -555,13 +555,9 @@ component GameButton inherits Rectangle {
             }
         }
 
-        tiles := VerticalLayout {
+        caret := VerticalLayout {
             alignment: center;
-            Icon {
-                sign: Sign.tiles;
-                ink: game.has-hover ? Theme.text : Theme.action;
-                size: 16px;
-            }
+            Caret { }
         }
     }
 }
