@@ -317,52 +317,62 @@ component Missing inherits VerticalLayout {
 
 // The save chosen: its game, its navi, and the navi's figures.
 component Who inherits HorizontalLayout {
+    // (A phone's save button says the version beside the name, and has room
+    // for only so much: what doesn't fit whole isn't shown.)
+    in property <bool> version-shown: true;
+    in property <length> room: 100000px;
     width: self.preferred-width;
     x: 0;
     spacing: 14px;
     alignment: start;
-    if PlayView.version != "": Text {
+    if PlayView.version != "" && root.version-shown: Text {
         text: PlayView.version;
         color: Theme.muted;
         font-size: 13px;
         vertical-alignment: center;
     }
 
-    if PlayView.navi != "": HorizontalLayout {
-        spacing: 6px;
-        VerticalLayout {
-            alignment: center;
-            Image {
-                width: 15px;
-                height: 15px;
-                source: PlayView.emblem;
-                image-rendering: pixelated;
+    if PlayView.navi != "": Rectangle {
+        visible: self.x + self.width <= root.room;
+        HorizontalLayout {
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 15px;
+                    height: 15px;
+                    source: PlayView.emblem;
+                    image-rendering: pixelated;
+                }
+            }
+
+            Text {
+                text: PlayView.navi;
+                color: Theme.soft;
+                font-size: 13px;
+                font-weight: 700;
+                vertical-alignment: center;
             }
         }
-
-        Text {
-            text: PlayView.navi;
-            color: Theme.soft;
-            font-size: 13px;
-            font-weight: 700;
-            vertical-alignment: center;
-        }
     }
-    for stat in PlayView.stats: HorizontalLayout {
-        spacing: 5px;
-        Text {
-            text: stat.label;
-            color: Theme.muted;
-            font-size: 13px;
-            vertical-alignment: center;
-        }
+    for stat in PlayView.stats: Rectangle {
+        visible: self.x + self.width <= root.room;
+        HorizontalLayout {
+            spacing: 5px;
+            Text {
+                text: stat.label;
+                color: Theme.muted;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
 
-        Text {
-            text: stat.value;
-            color: Theme.soft;
-            font-size: 13px;
-            font-weight: 700;
-            vertical-alignment: center;
+            Text {
+                text: stat.value;
+                color: Theme.soft;
+                font-size: 13px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
         }
     }
 }
@@ -691,7 +701,7 @@ component SaveButton inherits Rectangle {
     Text {
         x: 14px;
         y: root.ready ? 9px : (parent.height - self.height) / 2;
-        width: parent.width - 52px;
+        width: parent.width - 52px - (version.width > 0 ? version.width + 10px : 0);
         height: 20px;
         text: root.ready ? PlayView.name : "—";
         color: Theme.text;
@@ -701,13 +711,27 @@ component SaveButton inherits Rectangle {
         overflow: elide;
     }
 
+    version := Text {
+        x: parent.width - 38px - self.width;
+        y: 9px;
+        width: self.text == "" ? 0 : self.preferred-width;
+        height: 20px;
+        text: root.ready ? PlayView.version : "";
+        color: Theme.muted;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+
     if root.ready: Rectangle {
         x: 14px;
         y: 29px;
         width: parent.width - 52px;
         height: 20px;
         clip: true;
-        Who { }
+        Who {
+            version-shown: false;
+            room: parent.width;
+        }
     }
 
     Caret {
