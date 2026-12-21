@@ -185,12 +185,50 @@ component BindingLine inherits Rectangle {
     }
 }
 
-export component SettingsScreen inherits Rectangle {
-    // Where the controls begin in a row, and how wide they are.
-    property <length> column: 300px;
-    property <length> control: 420px;
+// A setting: its name, and its control beside it; on a phone, a control that
+// takes any width is under the name instead.
+component Setting inherits Rectangle {
+    in property <string> name;
+    // Its control is as wide as it is itself, whatever the room.
+    in property <bool> narrow;
+    // Its name takes two lines.
+    in property <bool> long;
+    // Where the controls begin, and how wide they are.
+    out property <length> column: !Theme.phone ? 300px : root.narrow ? root.width - control.preferred-width : 0px;
+    property <bool> under: Theme.phone && !root.narrow;
+    height: root.under ? 78px : root.long && !Theme.phone ? 56px : 48px;
+    Name {
+        x: 0;
+        y: 0;
+        width: root.under ? parent.width : root.column - 16px;
+        height: root.under ? 30px : parent.height;
+        text: root.name;
+        color: root.under ? Theme.soft : Theme.text;
+        wrap: root.under ? no-wrap : word-wrap;
+    }
 
-    sections := ListView {
+    control := HorizontalLayout {
+        x: root.column;
+        y: root.under ? 30px : (parent.height - 40px) / 2;
+        width: root.narrow ? self.preferred-width : Theme.phone ? parent.width : 420px;
+        height: 40px;
+        @children
+    }
+}
+
+// (A switch, in a setting's row: the row has its name.)
+component Switch inherits VerticalLayout {
+    in property <bool> checked;
+    in property <string> nav;
+    alignment: center;
+    Check {
+        checked: root.checked;
+        nav: root.nav;
+    }
+}
+
+export component SettingsScreen inherits Rectangle {
+    if !Theme.phone: sections := ListView {
         x: 32px;
         y: 24px;
         width: 220px;
@@ -212,7 +250,7 @@ export component SettingsScreen inherits Rectangle {
         }
     }
 
-    Rectangle {
+    if !Theme.phone: Rectangle {
         x: 268px;
         y: 24px;
         width: 1px;
@@ -221,9 +259,9 @@ export component SettingsScreen inherits Rectangle {
     }
 
     page := ScrollPage {
-        x: 292px;
+        x: Theme.phone ? Theme.margin : 292px;
         y: 0;
-        width: parent.width - 292px - 32px;
+        width: parent.width - self.x - (Theme.phone ? 4px : 32px);
         height: parent.height;
         nav: "settings.";
         content-height: rows.preferred-height;
@@ -231,107 +269,81 @@ export component SettingsScreen inherits Rectangle {
         rows := VerticalLayout {
             // (The scroll bar's room is always kept: the credits' height
             // depends on this width.)
-            width: page.width - 28px;
+            width: page.width - (Theme.phone ? 12px : 28px);
             padding-bottom: 32px;
             spacing: 4px;
 
             SectionTitle { text: Tr.up("settings-section-general"); }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-language"); }
+            Setting {
+                name: Tr.t("settings-language");
                 Picker {
-                    x: root.column;
-                    width: root.control;
                     text: SettingsView.language;
                     label: Tr.t("settings-language");
                     nav: "settings.language";
                 }
             }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-theme"); }
+            Setting {
+                name: Tr.t("settings-theme");
                 Picker {
-                    x: root.column;
-                    width: root.control;
                     text: SettingsView.theme;
                     label: Tr.t("settings-theme");
                     nav: "settings.theme";
                 }
             }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-accent"); }
+            Setting {
+                name: Tr.t("settings-accent");
                 Picker {
-                    x: root.column;
-                    width: root.control;
                     text: SettingsView.accent;
                     label: Tr.t("settings-accent");
                     nav: "settings.accent";
                 }
             }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-nickname"); }
+            Setting {
+                name: Tr.t("settings-nickname");
                 Field {
-                    x: root.column;
-                    width: root.control;
                     text: SettingsView.nickname;
                     placeholder: Tr.t("settings-nickname");
                     nav: "settings.nickname";
                 }
             }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-streamer-mode"); }
-                Check {
-                    x: root.column;
-                    width: 24px;
+            Setting {
+                name: Tr.t("settings-streamer-mode");
+                narrow: true;
+                Switch {
                     checked: SettingsView.streamer-mode;
                     nav: "settings.streamer-mode";
                 }
             }
-            if !Host.web: Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-data-folder"); }
+            if !Host.web: Setting {
+                name: Tr.t("settings-data-folder");
                 Picker {
-                    x: root.column;
-                    width: root.control;
                     text: SettingsView.data-folder;
                     label: Tr.t("settings-data-folder");
                     nav: "settings.data-folder";
                 }
             }
             // (A browser keeps the files itself: they come in from here.)
-            if Host.web: Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-files"); }
-                HorizontalLayout {
-                    x: root.column;
-                    alignment: start;
-                    Button {
-                        text: Tr.up("files-add");
-                        nav: "settings.add-files";
-                    }
+            if Host.web: Setting {
+                name: Tr.t("settings-files");
+                narrow: true;
+                Button {
+                    text: Tr.up("files-add");
+                    nav: "settings.add-files";
                 }
             }
 
             SectionTitle { text: Tr.up("settings-group-patches"); }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-enable-patch-autoupdate"); }
-                Check {
-                    x: root.column;
-                    width: 24px;
+            Setting {
+                name: Tr.t("settings-enable-patch-autoupdate");
+                narrow: true;
+                Switch {
                     checked: SettingsView.patch-updates;
                     nav: "settings.patch-updates";
                 }
             }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-patch-repo"); }
+            Setting {
+                name: Tr.t("settings-patch-repo");
                 Field {
-                    x: root.column;
-                    width: root.control;
                     text: SettingsView.patch-repo;
                     placeholder: Tr.t("settings-patch-repo");
                     nav: "settings.patch-repo";
@@ -339,12 +351,9 @@ export component SettingsScreen inherits Rectangle {
             }
 
             SectionTitle { text: Tr.up("settings-section-graphics"); }
-            if !Host.web: Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-window-size"); }
+            if !Host.web: Setting {
+                name: Tr.t("settings-window-size");
                 Picker {
-                    x: root.column;
-                    width: root.control;
                     text: SettingsView.window-size;
                     label: Tr.t("settings-window-size");
                     // (A size means nothing while the screen is filled.)
@@ -352,64 +361,49 @@ export component SettingsScreen inherits Rectangle {
                     nav: "settings.window-size";
                 }
             }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-fullscreen"); }
-                Check {
-                    x: root.column;
-                    width: 24px;
+            Setting {
+                name: Tr.t("settings-fullscreen");
+                narrow: true;
+                Switch {
                     checked: SettingsView.fullscreen;
                     nav: "settings.fullscreen";
                 }
             }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-fractional-scaling"); }
-                Check {
-                    x: root.column;
-                    width: 24px;
+            Setting {
+                name: Tr.t("settings-fractional-scaling");
+                narrow: true;
+                Switch {
                     checked: SettingsView.fractional-scaling;
                     nav: "settings.fractional-scaling";
                 }
             }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-video-filter"); }
+            Setting {
+                name: Tr.t("settings-video-filter");
                 Picker {
-                    x: root.column;
-                    width: root.control;
                     text: SettingsView.video-filter;
                     label: Tr.t("settings-video-filter");
                     nav: "settings.video-filter";
                 }
             }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-hide-emulator-border"); }
-                Check {
-                    x: root.column;
-                    width: 24px;
+            Setting {
+                name: Tr.t("settings-hide-emulator-border");
+                narrow: true;
+                Switch {
                     checked: SettingsView.hide-border;
                     nav: "settings.hide-border";
                 }
             }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-ds-screen-stacking"); }
+            Setting {
+                name: Tr.t("settings-ds-screen-stacking");
                 Picker {
-                    x: root.column;
-                    width: root.control;
                     text: SettingsView.ds-stacking;
                     label: Tr.t("settings-ds-screen-stacking");
                     nav: "settings.ds-stacking";
                 }
             }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-ds-primary-screen"); }
+            Setting {
+                name: Tr.t("settings-ds-primary-screen");
                 Picker {
-                    x: root.column;
-                    width: root.control;
                     text: SettingsView.ds-primary;
                     label: Tr.t("settings-ds-primary-screen");
                     nav: "settings.ds-primary";
@@ -417,12 +411,9 @@ export component SettingsScreen inherits Rectangle {
             }
 
             SectionTitle { text: Tr.up("settings-section-audio"); }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-volume"); }
+            Setting {
+                name: Tr.t("settings-volume");
                 Slider {
-                    x: root.column;
-                    width: root.control;
                     value: SettingsView.volume;
                     nav: "settings.volume";
                 }
@@ -432,13 +423,13 @@ export component SettingsScreen inherits Rectangle {
             for line[i] in SettingsView.bindings: BindingLine {
                 binding: line;
                 index: i;
-                column: root.column;
+                column: Theme.phone ? 130px : 300px;
                 asking: SettingsView.capturing == i;
             }
             Rectangle {
                 height: 56px;
                 Button {
-                    x: root.column;
+                    x: Theme.phone ? 0px : 300px;
                     y: 8px;
                     text: Tr.up("settings-input-reset");
                     nav: "settings.bindings-reset";
@@ -446,52 +437,38 @@ export component SettingsScreen inherits Rectangle {
             }
 
             SectionTitle { text: Tr.up("settings-section-netplay"); }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-matchmaking-endpoint"); }
+            Setting {
+                name: Tr.t("settings-matchmaking-endpoint");
                 Field {
-                    x: root.column;
-                    width: root.control;
                     text: SettingsView.matchmaking;
                     placeholder: Tr.t("settings-matchmaking-endpoint");
                     nav: "settings.matchmaking";
                 }
             }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-use-relay"); }
+            Setting {
+                name: Tr.t("settings-use-relay");
                 Picker {
-                    x: root.column;
-                    width: root.control;
                     text: SettingsView.relay;
                     label: Tr.t("settings-use-relay");
                     nav: "settings.relay";
                 }
             }
-            Rectangle {
-                height: 48px;
-                Name { x: 0; width: root.column; text: Tr.t("settings-show-opponent-setup"); }
-                Check {
-                    x: root.column;
-                    width: 24px;
+            Setting {
+                name: Tr.t("settings-show-opponent-setup");
+                narrow: true;
+                Switch {
                     checked: SettingsView.show-opponent-setup;
                     nav: "settings.show-opponent-setup";
                 }
             }
 
             SectionTitle { text: Tr.up("settings-section-about"); }
-            if !Host.web: Rectangle {
+            if !Host.web: Setting {
+                name: Tr.t("settings-allow-prerelease-upgrades");
                 // (A long name, in two lines.)
-                height: 56px;
-                Name {
-                    x: 0;
-                    width: root.column - 16px;
-                    text: Tr.t("settings-allow-prerelease-upgrades");
-                    wrap: word-wrap;
-                }
-                Check {
-                    x: root.column;
-                    width: 24px;
+                long: true;
+                narrow: true;
+                Switch {
                     checked: SettingsView.prerelease;
                     nav: "settings.prerelease";
                 }

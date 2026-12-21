@@ -4,9 +4,9 @@
 import { Theme } from "@tango-ui/theme.slint";
 import { Focusable, Nav } from "@tango-ui/nav.slint";
 import { Sign } from "@tango-ui/sign.slint";
-import { Facts } from "@tango-ui/widgets.slint";
+import { Facts, ScrollPage } from "@tango-ui/widgets.slint";
 import { BuildData, LineKind, LineRow } from "@tango-gamesupport-common-ui/build.slint";
-import { EditRow, EditView, HeldPane, Pane, RemoveButton, RowAct, RowDrag } from "@tango-gamesupport-common-ui/edit.slint";
+import { EditRow, EditView, HeldPane, Pane, RemoveButton, RowAct, RowDrag, WrongText } from "@tango-gamesupport-common-ui/edit.slint";
 
 // Where a card of the deck sits: its column (the navi's first, with R
 // over it and L under it) and how far down the board.
@@ -253,6 +253,7 @@ component DeckBoard inherits Rectangle {
 // In a build view: what the save has, only shown.
 export component DeckBuild inherits Rectangle {
     in property <BuildData> data;
+    in property <string> nav;
     // (Too narrow for the board, as a match's drawer can be: a list, in
     // the order the battle takes them.)
     property <bool> narrow: root.width < 560px;
@@ -274,13 +275,17 @@ export component DeckBuild inherits Rectangle {
             face: root.data.face;
         }
     }
-    for card[i] in root.narrow ? root.data.left : []: LineRow {
-        x: 0;
-        y: i * 22px;
-        width: root.width;
-        face: root.data.face;
-        mark: i == 0 ? Sign.target : Sign.none;
-        line: card;
+    if root.narrow: list := ScrollPage {
+        nav: root.nav + ".page";
+        content-height: root.data.left.length * 22px;
+        for card[i] in root.data.left: LineRow {
+            x: 0;
+            y: i * 22px;
+            width: list.view-width - (list.view-width < root.width ? 6px : 0px);
+            face: root.data.face;
+            mark: i == 0 ? Sign.target : Sign.none;
+            line: card;
+        }
     }
 }
 
@@ -365,6 +370,8 @@ export component DeckEdit inherits Rectangle {
                     font-size: 13px;
                     wrap: word-wrap;
                 }
+
+                if EditView.detail-wrong != "": WrongText { }
             }
 
             VerticalLayout {

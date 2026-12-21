@@ -377,6 +377,9 @@ impl App {
         let view = self.ui.global::<LobbyView>();
         view.set_on(on);
         if !on {
+            view.set_page(0);
+        }
+        if !on {
             return;
         }
         let phase = &state.phase;

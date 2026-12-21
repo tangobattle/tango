@@ -90,6 +90,71 @@ pub fn defer_canvas_focus(canvas: &web_sys::HtmlCanvasElement) {
     }
 }
 
+/// Give winit the number of a touch as one Slint can take.
+///
+/// Safari numbers touches below zero, which winit hands on as a number too
+/// large for Slint: it panics, at the first tap on an iPhone. The number
+/// only has to tell one finger from another, so it goes in without its
+/// sign, before winit's listeners read it.
+pub fn number_touches(canvas: &web_sys::HtmlCanvasElement) {
+    let number = Closure::<dyn Fn(web_sys::PointerEvent)>::new(|event: web_sys::PointerEvent| {
+        let id = event.pointer_id();
+        if id >= 0 || event.pointer_type() != "touch" {
+            return;
+        }
+        let property = js_sys::Object::new();
+        let _ = js_sys::Reflect::set(&property, &"value".into(), &(id & i32::MAX).into());
+        let _ = js_sys::Reflect::define_property(&event, &"pointerId".into(), &property);
+    });
+    let options = web_sys::AddEventListenerOptions::new();
+    options.set_capture(true);
+    for kind in ["pointerdown", "pointermove", "pointerup", "pointercancel"] {
+        let _ = canvas.add_event_listener_with_callback_and_add_event_listener_options(
+            kind,
+            number.as_ref().unchecked_ref(),
+            &options,
+        );
+    }
+    // (For as long as the page is.)
+    number.forget();
+}
+
+/// Put that hidden input of Slint's where the field being typed in is.
+///
+/// Slint lays it over the whole canvas. Where it is, is where the browser
+/// shows the words an input method offers, and what the page keeps above a
+/// phone's keyboard (`web/index.html`). `field` says where the field is, in
+/// the canvas's pixels (x, y, width, height).
+pub fn follow_field(canvas: &web_sys::HtmlCanvasElement, field: impl Fn() -> (f32, f32, f32, f32) + 'static) {
+    let Some(document) = canvas.owner_document() else {
+        return;
+    };
+    let canvas = canvas.clone();
+    let follow = Closure::<dyn Fn(web_sys::FocusEvent)>::new(move |event: web_sys::FocusEvent| {
+        let Some(input) = event
+            .target()
+            .and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok())
+        else {
+            return;
+        };
+        let density = web_sys::window().map_or(1.0, |w| w.device_pixel_ratio());
+        let at = canvas.get_bounding_client_rect();
+        let (x, y, w, h) = field();
+        let place = [
+            ("left", at.left() + f64::from(x) / density),
+            ("top", at.top() + f64::from(y) / density),
+            ("width", f64::from(w) / density),
+            ("height", f64::from(h) / density),
+        ];
+        for (side, to) in place {
+            let _ = input.style().set_property(side, &format!("{to}px"));
+        }
+    });
+    let _ = document.add_event_listener_with_callback("focusin", follow.as_ref().unchecked_ref());
+    // (For as long as the page is.)
+    follow.forget();
+}
+
 /// Open `url` in a new tab.
 pub fn open_url(url: &str) -> Result<(), String> {
     let window = web_sys::window().ok_or("no window")?;

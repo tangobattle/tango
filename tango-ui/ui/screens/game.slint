@@ -69,6 +69,8 @@ export global Game {
     in property <bool> training;
     // Its bar shows, as it does unless the pad on the screen is there.
     in property <bool> training-bar;
+    // That pad is there, in a browser on a phone or a tablet.
+    in property <bool> touch;
     in property <TrainingKeys> training-keys;
     // A replay: where it is, how much of it is ready to jump to, how
     // fast it goes, and whether its bar shows.
@@ -227,6 +229,8 @@ component PadView inherits Rectangle {
     in property <[bool]> keys;
     in property <bool> ds;
     in property <string> name;
+    // (Narrower on a phone, so that both fit, its right half is nearer.)
+    property <length> less: 212px - self.width;
     width: 212px;
     height: 150px;
     background: Theme.shade;
@@ -240,16 +244,16 @@ component PadView inherits Rectangle {
     PadKey { x: 38px; y: 60px; width: 24px; height: 24px; }
     PadKey { x: 62px; y: 60px; width: 24px; height: 24px; sign: Sign.pad-right; lit: root.keys[4]; }
     PadKey { x: 38px; y: 84px; width: 24px; height: 24px; sign: Sign.pad-down; lit: root.keys[7]; }
-    if !root.ds: PadKey { x: 128px; y: 66px; width: 30px; height: 30px; border-radius: 15px; text: "B"; lit: root.keys[1]; }
-    if !root.ds: PadKey { x: 166px; y: 46px; width: 30px; height: 30px; border-radius: 15px; text: "A"; lit: root.keys[0]; }
-    if root.ds: PadKey { x: 150px; y: 34px; width: 26px; height: 26px; border-radius: 13px; text: "X"; lit: root.keys[10]; }
-    if root.ds: PadKey { x: 124px; y: 58px; width: 26px; height: 26px; border-radius: 13px; text: "Y"; lit: root.keys[11]; }
-    if root.ds: PadKey { x: 176px; y: 58px; width: 26px; height: 26px; border-radius: 13px; text: "A"; lit: root.keys[0]; }
-    if root.ds: PadKey { x: 150px; y: 82px; width: 26px; height: 26px; border-radius: 13px; text: "B"; lit: root.keys[1]; }
-    PadKey { x: 56px; y: 114px; width: 48px; height: 12px; border-radius: 6px; lit: root.keys[2]; }
-    PadKey { x: 112px; y: 114px; width: 48px; height: 12px; border-radius: 6px; lit: root.keys[3]; }
-    Text { x: 56px; y: 126px; width: 48px; text: "SELECT"; color: Theme.dim; font-size: 8px; horizontal-alignment: center; }
-    Text { x: 112px; y: 126px; width: 48px; text: "START"; color: Theme.dim; font-size: 8px; horizontal-alignment: center; }
+    if !root.ds: PadKey { x: 128px - root.less; y: 66px; width: 30px; height: 30px; border-radius: 15px; text: "B"; lit: root.keys[1]; }
+    if !root.ds: PadKey { x: 166px - root.less; y: 46px; width: 30px; height: 30px; border-radius: 15px; text: "A"; lit: root.keys[0]; }
+    if root.ds: PadKey { x: 150px - root.less; y: 34px; width: 26px; height: 26px; border-radius: 13px; text: "X"; lit: root.keys[10]; }
+    if root.ds: PadKey { x: 124px - root.less; y: 58px; width: 26px; height: 26px; border-radius: 13px; text: "Y"; lit: root.keys[11]; }
+    if root.ds: PadKey { x: 176px - root.less; y: 58px; width: 26px; height: 26px; border-radius: 13px; text: "A"; lit: root.keys[0]; }
+    if root.ds: PadKey { x: 150px - root.less; y: 82px; width: 26px; height: 26px; border-radius: 13px; text: "B"; lit: root.keys[1]; }
+    PadKey { x: 56px - root.less / 2; y: 114px; width: 48px; height: 12px; border-radius: 6px; lit: root.keys[2]; }
+    PadKey { x: 112px - root.less / 2; y: 114px; width: 48px; height: 12px; border-radius: 6px; lit: root.keys[3]; }
+    Text { x: 56px - root.less / 2; y: 126px; width: 48px; text: "SELECT"; color: Theme.dim; font-size: 8px; horizontal-alignment: center; }
+    Text { x: 112px - root.less / 2; y: 126px; width: 48px; text: "START"; color: Theme.dim; font-size: 8px; horizontal-alignment: center; }
     Text {
         x: 8px;
         y: parent.height + 4px;
@@ -265,7 +269,6 @@ component PadView inherits Rectangle {
 component MenuItem inherits Button {
     height: 52px;
     font-size: 16px;
-    least: 424px;
 }
 
 // One of the controls on a replay's bar, drawn as a sign. What it is (and
@@ -294,11 +297,178 @@ component BarButton inherits IconButton {
 
 // Between the bar's controls that go together and the next.
 component BarGap inherits Rectangle {
-    width: 17px;
+    width: Theme.phone ? 9px : 17px;
     Rectangle {
         width: 1px;
         height: 18px;
         background: Theme.line;
+    }
+}
+
+// The parts of a replay's bar. What the control pointed at is goes in
+// `caption`.
+//
+// Play, the time and the speed.
+component BarTime inherits HorizontalLayout {
+    in-out property <string> caption;
+    BarButton {
+        icon: Game.paused ? @image-url("../icons/play.svg") : @image-url("../icons/pause.svg");
+        label: Game.paused ? Tr.t("playback-play") : Tr.t("playback-pause");
+        key: Tr.t("replay-key-space");
+        on: true;
+        caption <=> root.caption;
+        nav: "bar.play";
+    }
+
+    Rectangle {
+        width: 8px;
+    }
+
+    Text {
+        text: Game.time;
+        color: Theme.text;
+        font-size: 14px;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+
+    BarGap { }
+
+    StepArrow {
+        nav: "bar.speed";
+        by: -1;
+    }
+
+    Text {
+        width: 44px;
+        text: Game.speed;
+        color: Theme.soft;
+        font-size: 14px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    StepArrow {
+        nav: "bar.speed";
+        by: 1;
+    }
+}
+
+// How it shows.
+component BarLooks inherits HorizontalLayout {
+    in-out property <string> caption;
+    BarButton {
+        icon: @image-url("../icons/swap.svg");
+        label: Tr.t("training-swap");
+        key: "Tab";
+        on: Game.swapped;
+        caption <=> root.caption;
+        nav: "bar.swap";
+    }
+
+    BarButton {
+        icon: @image-url("../icons/views.svg");
+        label: Tr.t("training-opponent-view") + ": " + Game.opponent-view;
+        key: "V";
+        on: Game.other-shown;
+        caption <=> root.caption;
+        nav: "bar.view";
+    }
+
+    BarButton {
+        icon: @image-url("../icons/pad.svg");
+        label: Tr.t("playback-input-display");
+        on: Game.inputs;
+        caption <=> root.caption;
+        nav: "bar.inputs";
+    }
+
+    BarButton {
+        icon: @image-url("../icons/gauge.svg");
+        label: Tr.t("playback-speed-custom-screen");
+        key: "C";
+        on: Game.speedup;
+        caption <=> root.caption;
+        nav: "bar.speedup";
+    }
+}
+
+// The clip.
+component BarClip inherits HorizontalLayout {
+    in-out property <string> caption;
+    VerticalLayout {
+        alignment: center;
+        padding-right: 4px;
+        Image {
+            width: 16px;
+            height: 16px;
+            source: @image-url("../icons/scissors.svg");
+            colorize: Theme.dim;
+        }
+    }
+
+    BarButton {
+        icon: @image-url("../icons/clip-in.svg");
+        label: Tr.t("playback-clip-start");
+        key: "[";
+        on: Game.clip-in >= 0;
+        caption <=> root.caption;
+        nav: "bar.clip-in";
+    }
+
+    BarButton {
+        icon: @image-url("../icons/clip-out.svg");
+        label: Tr.t("playback-clip-end");
+        key: "]";
+        on: Game.clip-out >= 0;
+        caption <=> root.caption;
+        nav: "bar.clip-out";
+    }
+
+    BarButton {
+        icon: @image-url("../icons/film.svg");
+        label: Tr.t("playback-clip-export");
+        key: "E";
+        enabled: Game.clip-in >= 0 && Game.clip-out >= 0;
+        caption <=> root.caption;
+        nav: "bar.clip-export";
+    }
+
+    BarButton {
+        icon: @image-url("../icons/close.svg");
+        label: Tr.t("playback-clip-clear");
+        key: "X";
+        enabled: Game.clip-in >= 0 || Game.clip-out >= 0;
+        caption <=> root.caption;
+        nav: "bar.clip-clear";
+    }
+}
+
+// What is next in the queue, and the menu.
+component BarNext inherits HorizontalLayout {
+    in-out property <string> caption;
+    if Game.up-next != "": BarButton {
+        icon: @image-url("../icons/next.svg");
+        label: Game.up-next;
+        key: "N";
+        caption <=> root.caption;
+        nav: "bar.next";
+    }
+    if Game.up-next != "": BarButton {
+        icon: @image-url("../icons/queue.svg");
+        label: Tr.t("playback-queue-autoplay");
+        on: Game.autoplay;
+        caption <=> root.caption;
+        nav: "bar.autoplay";
+    }
+    if Game.up-next != "": BarGap { }
+    BarButton {
+        icon: @image-url("../icons/menu.svg");
+        label: Tr.t("hint-menu");
+        key: "Esc";
+        caption <=> root.caption;
+        nav: "bar.menu";
     }
 }
 
@@ -341,7 +511,7 @@ component BarTool inherits Rectangle {
             font-weight: 700;
             vertical-alignment: center;
         }
-        if root.key != "" && !Nav.pad: VerticalLayout {
+        if root.key != "" && !Nav.pad && !Theme.phone: VerticalLayout {
             alignment: center;
             KeyCap {
                 text: root.key;
@@ -416,7 +586,7 @@ component TrainingBar inherits Rectangle {
 
         BarGap { }
 
-        if Game.training-keys.slower != "" && !Nav.pad: VerticalLayout {
+        if Game.training-keys.slower != "" && !Nav.pad && !Theme.phone: VerticalLayout {
             alignment: center;
             KeyCap {
                 text: Game.training-keys.slower;
@@ -442,7 +612,7 @@ component TrainingBar inherits Rectangle {
             by: 1;
         }
 
-        if Game.training-keys.faster != "" && !Nav.pad: VerticalLayout {
+        if Game.training-keys.faster != "" && !Nav.pad && !Theme.phone: VerticalLayout {
             alignment: center;
             KeyCap {
                 text: Game.training-keys.faster;
@@ -805,9 +975,9 @@ component Drawer inherits Rectangle {
     }
 
     HorizontalLayout {
-        x: 24px;
+        x: Theme.phone ? 16px : 24px;
         y: 20px;
-        width: parent.width - 48px;
+        width: parent.width - 2 * self.x;
         height: 36px;
         spacing: 8px;
         Text {
@@ -841,17 +1011,17 @@ component Drawer inherits Rectangle {
     }
 
     if root.note == "": BuildView {
-        x: 24px;
+        x: Theme.phone ? 16px : 24px;
         y: 72px;
-        width: parent.width - 48px;
+        width: parent.width - 2 * self.x;
         height: parent.height - self.y - 20px;
         data: root.data;
         nav: root.name;
     }
     if root.note != "": Text {
-        x: 24px;
+        x: Theme.phone ? 16px : 24px;
         y: 72px;
-        width: parent.width - 48px;
+        width: parent.width - 2 * self.x;
         text: root.note;
         color: Theme.muted;
         font-size: 14px;
@@ -859,7 +1029,7 @@ component Drawer inherits Rectangle {
     }
 
     // (Its inner edge, to drag.)
-    TouchArea {
+    if !Theme.phone: TouchArea {
         x: root.side == 0 ? parent.width - 6px : 0px;
         width: 6px;
         mouse-cursor: ew-resize;
@@ -877,9 +1047,20 @@ component Drawer inherits Rectangle {
 }
 
 export component GameScreen inherits Rectangle {
-    // (The drawers' widths: two leave the game more room than one does.)
-    property <length> mine-w: clamp(Game.mine-width, 280px, self.width * (Game.theirs-shown ? 0.35 : 0.45));
-    property <length> theirs-w: clamp(Game.theirs-width, 280px, self.width * (Game.mine-shown ? 0.35 : 0.45));
+    // (The drawers' widths: two leave the game more room than one does. On a
+    // phone one is over the game, as wide as the window.)
+    property <length> mine-w: Theme.phone ? self.width : clamp(Game.mine-width, 280px, self.width * (Game.theirs-shown ? 0.35 : 0.45));
+    property <length> theirs-w: Theme.phone ? self.width : clamp(Game.theirs-width, 280px, self.width * (Game.mine-shown ? 0.35 : 0.45));
+    property <length> below-game: Theme.phone ? 0px : 48px;
+    property <length> menu-width: min(480px, root.width - 24px);
+    property <length> item: root.menu-width - (Theme.phone ? 40px : 56px);
+    property <length> bar-height: Theme.phone ? 124px : 84px;
+    property <length> pad-width: min(212px, (root.width - 40px) / 2);
+    // Where a match's link is: in the corner of the room the game has (above
+    // the key hints while they show); or, with a pad on the screen, at the
+    // top, clear of its buttons.
+    property <length> link-right: Game.touch ? (Theme.phone ? 8px : 104px) : 16px + (Game.theirs-shown ? root.theirs-w : 0px);
+    property <length> link-y: Game.touch ? 5px : root.height - 30px - 16px - (Game.menu || Game.setup-focus >= 0 ? Theme.hints : 0px);
     // What the control of a replay's bar pointed at is.
     property <string> bar-caption;
     property <bool> bar-up: Game.replay && (Game.transport || Game.paused || Game.hover >= 0) && !Game.menu;
@@ -1052,6 +1233,7 @@ export component GameScreen inherits Rectangle {
             font-size: 18px;
             font-weight: 700;
             horizontal-alignment: center;
+            wrap: word-wrap;
         }
 
         Text {
@@ -1093,29 +1275,30 @@ export component GameScreen inherits Rectangle {
         }
     }
 
-    // A match's link, in the corner of the room the game has; its panel
-    // over it. (Above the key hints while they show.)
-    if Game.fight && Game.link-shown: corner := Connection {
-        x: parent.width - self.width - 16px - (Game.theirs-shown ? root.theirs-w : 0px);
-        y: parent.height - self.height - 16px - (Game.menu || Game.setup-focus >= 0 ? 44px : 0px);
+    // A match's link; its panel over it, or under.
+    if Game.fight && Game.link-shown: Connection {
+        x: parent.width - self.width - root.link-right;
+        y: root.link-y;
     }
     if Game.fight && Game.link-shown && Game.link-open: LinkPanel {
         width: 360px;
-        x: parent.width - self.width - 16px - (Game.theirs-shown ? root.theirs-w : 0px);
-        y: max(8px, parent.height - 30px - 16px - (Game.menu || Game.setup-focus >= 0 ? 44px : 0px) - self.height - 8px);
+        x: parent.width - self.width - root.link-right;
+        y: Game.touch ? root.link-y + 38px : max(8px, root.link-y - self.height - 8px);
     }
 
     // Each side's buttons, over a replay, above its bar when it shows.
     if Game.replay && Game.inputs && !Game.menu: PadView {
         x: 16px;
-        y: parent.height - self.height - 24px - (root.bar-up ? 84px : 0px);
+        y: parent.height - self.height - 24px - (root.bar-up ? root.bar-height : 0px);
+        width: root.pad-width;
         keys: Game.keys-left;
         name: Game.name-left;
         ds: Game.inputs-ds;
     }
     if Game.replay && Game.inputs && !Game.menu: PadView {
         x: parent.width - self.width - 16px;
-        y: parent.height - self.height - 24px - (root.bar-up ? 84px : 0px);
+        y: parent.height - self.height - 24px - (root.bar-up ? root.bar-height : 0px);
+        width: root.pad-width;
         keys: Game.keys-right;
         name: Game.name-right;
         ds: Game.inputs-ds;
@@ -1131,7 +1314,7 @@ export component GameScreen inherits Rectangle {
         x: 0;
         y: parent.height - self.height;
         width: parent.width;
-        height: 84px;
+        height: root.bar-height;
         background: Theme.shade;
         // (A click between the controls isn't the picture's.)
         plate := TouchArea { }
@@ -1272,60 +1455,56 @@ export component GameScreen inherits Rectangle {
             }
         }
 
-        HorizontalLayout {
-            x: 18px;
+        // (On a phone in two rows, and there is no pointer to say what a
+        // control is to.)
+        time := BarTime {
+            x: Theme.phone ? 8px : 18px;
             y: 40px;
             width: self.preferred-width;
             height: 34px;
-            BarButton {
-                icon: Game.paused ? @image-url("../icons/play.svg") : @image-url("../icons/pause.svg");
-                label: Game.paused ? Tr.t("playback-play") : Tr.t("playback-pause");
-                key: Tr.t("replay-key-space");
-                on: true;
-                caption <=> root.bar-caption;
-                nav: "bar.play";
-            }
+            caption <=> root.bar-caption;
+        }
 
-            Rectangle {
-                width: 8px;
-            }
+        next := BarNext {
+            x: parent.width - self.width - time.x;
+            y: 40px;
+            width: self.preferred-width;
+            height: 34px;
+            caption <=> root.bar-caption;
+        }
 
-            Text {
-                text: Game.time;
-                color: Theme.text;
-                font-size: 14px;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
+        clip := BarClip {
+            x: Theme.phone ? parent.width - self.width - 8px : next.x - 17px - self.width;
+            y: Theme.phone ? 80px : 40px;
+            width: self.preferred-width;
+            height: 34px;
+            caption <=> root.bar-caption;
+        }
 
-            BarGap { }
+        looks := BarLooks {
+            x: Theme.phone ? 8px : clip.x - 17px - self.width;
+            y: clip.y;
+            width: self.preferred-width;
+            height: 34px;
+            caption <=> root.bar-caption;
+        }
 
-            StepArrow {
-                nav: "bar.speed";
-                by: -1;
-            }
-
-            Text {
-                width: 44px;
-                text: Game.speed;
-                color: Theme.soft;
-                font-size: 14px;
-                font-weight: 700;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-
-            StepArrow {
-                nav: "bar.speed";
-                by: 1;
-            }
+        if !Theme.phone: BarGap {
+            x: clip.x - 17px;
+            y: 40px;
+            height: 34px;
+        }
+        if !Theme.phone: BarGap {
+            x: next.x - 17px;
+            y: 40px;
+            height: 34px;
         }
 
         // (What the control pointed at is; else the keys.)
-        Rectangle {
+        if !Theme.phone: Rectangle {
             x: 330px;
             y: 40px;
-            width: controls.x - self.x - 12px;
+            width: looks.x - self.x - 12px;
             height: 34px;
             clip: true;
             if root.bar-caption != "": Text {
@@ -1367,121 +1546,6 @@ export component GameScreen inherits Rectangle {
                         vertical-alignment: center;
                     }
                 }
-            }
-        }
-
-        controls := HorizontalLayout {
-            x: parent.width - self.width - 18px;
-            y: 40px;
-            width: self.preferred-width;
-            height: 34px;
-            BarButton {
-                icon: @image-url("../icons/swap.svg");
-                label: Tr.t("training-swap");
-                key: "Tab";
-                on: Game.swapped;
-                caption <=> root.bar-caption;
-                nav: "bar.swap";
-            }
-
-            BarButton {
-                icon: @image-url("../icons/views.svg");
-                label: Tr.t("training-opponent-view") + ": " + Game.opponent-view;
-                key: "V";
-                on: Game.other-shown;
-                caption <=> root.bar-caption;
-                nav: "bar.view";
-            }
-
-            BarButton {
-                icon: @image-url("../icons/pad.svg");
-                label: Tr.t("playback-input-display");
-                on: Game.inputs;
-                caption <=> root.bar-caption;
-                nav: "bar.inputs";
-            }
-
-            BarButton {
-                icon: @image-url("../icons/gauge.svg");
-                label: Tr.t("playback-speed-custom-screen");
-                key: "C";
-                on: Game.speedup;
-                caption <=> root.bar-caption;
-                nav: "bar.speedup";
-            }
-
-            BarGap { }
-
-            VerticalLayout {
-                alignment: center;
-                padding-right: 4px;
-                Image {
-                    width: 16px;
-                    height: 16px;
-                    source: @image-url("../icons/scissors.svg");
-                    colorize: Theme.dim;
-                }
-            }
-
-            BarButton {
-                icon: @image-url("../icons/clip-in.svg");
-                label: Tr.t("playback-clip-start");
-                key: "[";
-                on: Game.clip-in >= 0;
-                caption <=> root.bar-caption;
-                nav: "bar.clip-in";
-            }
-
-            BarButton {
-                icon: @image-url("../icons/clip-out.svg");
-                label: Tr.t("playback-clip-end");
-                key: "]";
-                on: Game.clip-out >= 0;
-                caption <=> root.bar-caption;
-                nav: "bar.clip-out";
-            }
-
-            BarButton {
-                icon: @image-url("../icons/film.svg");
-                label: Tr.t("playback-clip-export");
-                key: "E";
-                enabled: Game.clip-in >= 0 && Game.clip-out >= 0;
-                caption <=> root.bar-caption;
-                nav: "bar.clip-export";
-            }
-
-            BarButton {
-                icon: @image-url("../icons/close.svg");
-                label: Tr.t("playback-clip-clear");
-                key: "X";
-                enabled: Game.clip-in >= 0 || Game.clip-out >= 0;
-                caption <=> root.bar-caption;
-                nav: "bar.clip-clear";
-            }
-
-            BarGap { }
-
-            if Game.up-next != "": BarButton {
-                icon: @image-url("../icons/next.svg");
-                label: Game.up-next;
-                key: "N";
-                caption <=> root.bar-caption;
-                nav: "bar.next";
-            }
-            if Game.up-next != "": BarButton {
-                icon: @image-url("../icons/queue.svg");
-                label: Tr.t("playback-queue-autoplay");
-                on: Game.autoplay;
-                caption <=> root.bar-caption;
-                nav: "bar.autoplay";
-            }
-            if Game.up-next != "": BarGap { }
-            BarButton {
-                icon: @image-url("../icons/menu.svg");
-                label: Tr.t("hint-menu");
-                key: "Esc";
-                caption <=> root.bar-caption;
-                nav: "bar.menu";
             }
         }
     }
@@ -1573,9 +1637,9 @@ export component GameScreen inherits Rectangle {
         panel := VerticalLayout {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            width: 480px;
+            width: root.menu-width;
             height: self.preferred-height;
-            padding: 28px;
+            padding: Theme.phone ? 20px : 28px;
             spacing: 12px;
             Label {
                 text: Game.replay ? Tr.up("tab-replays") : Game.fight ? Tr.up("play-fight") : Game.training ? Tr.up("play-training") : Tr.up("play-solo");
@@ -1592,6 +1656,7 @@ export component GameScreen inherits Rectangle {
             }
 
             MenuItem {
+                least: root.item;
                 text: Tr.up("session-resume");
                 kind: ButtonKind.main;
                 nav: "menu.resume";
@@ -1599,17 +1664,21 @@ export component GameScreen inherits Rectangle {
 
             // (Where they aren't on its bar.)
             if Game.training && !Game.training-bar: MenuItem {
+                least: root.item;
                 text: Tr.up("training-swap");
                 nav: "menu.swap";
             }
             if Game.training && !Game.training-bar: MenuItem {
+                least: root.item;
                 text: Tr.t("training-opponent-view").to-uppercase() + ": " + Game.opponent-view.to-uppercase();
                 nav: "menu.view";
             }
             if Game.fight: HorizontalLayout {
                 spacing: 8px;
                 MenuItem {
-                    least: 206px;
+                    least: (root.item - 8px) / 2;
+                    pad: 10px;
+                    font-size: Theme.phone ? 13px : 16px;
                     text: Tr.up("session-self");
                     sign: Game.mine-shown ? Sign.on : Sign.off;
                     nav: "menu.setup";
@@ -1617,7 +1686,9 @@ export component GameScreen inherits Rectangle {
                 }
 
                 MenuItem {
-                    least: 206px;
+                    least: (root.item - 8px) / 2;
+                    pad: 10px;
+                    font-size: Theme.phone ? 13px : 16px;
                     text: Tr.up("session-opponent");
                     sign: Game.theirs-shown ? Sign.on : Sign.off;
                     nav: "menu.setup";
@@ -1625,6 +1696,7 @@ export component GameScreen inherits Rectangle {
                 }
             }
             if Game.fight: MenuItem {
+                least: root.item;
                 text: Tr.up("link-connection");
                 sign: Game.link-open ? Sign.on : Sign.off;
                 nav: "menu.link";
@@ -1657,10 +1729,12 @@ export component GameScreen inherits Rectangle {
                 }
             }
             MenuItem {
+                least: root.item;
                 text: Tr.up("tab-settings");
                 nav: "menu.settings";
             }
             MenuItem {
+                least: root.item;
                 text: Game.replay ? Tr.up("replay-stop") : Game.fight ? Tr.up("playback-disconnect") : Tr.up("session-quit");
                 kind: ButtonKind.danger;
                 nav: "menu.quit";
@@ -1671,7 +1745,7 @@ export component GameScreen inherits Rectangle {
     if Game.mine-shown: Drawer {
         x: 0;
         y: 0;
-        height: parent.height - 48px;
+        height: parent.height - root.below-game;
         width: root.mine-w;
         side: 0;
         name: "setup.mine";
@@ -1683,7 +1757,7 @@ export component GameScreen inherits Rectangle {
     if Game.theirs-shown: Drawer {
         x: parent.width - self.width;
         y: 0;
-        height: parent.height - 48px;
+        height: parent.height - root.below-game;
         width: root.theirs-w;
         side: 1;
         name: "setup.theirs";

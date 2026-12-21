@@ -49,7 +49,7 @@ export component Cut inherits Path {
     Close { }
 }
 
-component Caret inherits Path {
+export component Caret inherits Path {
     width: 12px;
     height: 7px;
     stroke: Theme.muted;
@@ -277,6 +277,28 @@ export component IconButton inherits Rectangle {
         nav: root.nav;
         nav-index: root.nav-index;
         enabled: root.enabled;
+    }
+}
+
+// On a phone, over what was chosen in a list: what it is, and the way back to
+// the list.
+export component BackTitle inherits Rectangle {
+    in property <string> text;
+    height: 44px;
+    IconButton {
+        x: -10px;
+        icon: @image-url("icons/arrow-left.svg");
+        label: Tr.t("hint-back");
+        nav: "back";
+    }
+
+    Title {
+        x: 38px;
+        width: parent.width - self.x;
+        height: parent.height;
+        text: root.text;
+        font-size: 18px;
+        vertical-alignment: center;
     }
 }
 

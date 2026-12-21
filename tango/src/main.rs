@@ -117,16 +117,32 @@ fn run_page() -> Result<(), Error> {
     if config.host.nickname.is_none() {
         config.host.nickname = web::storage::earlier_nickname();
     }
-    if let Some(canvas) = web_sys::window()
+    let canvas = web_sys::window()
         .and_then(|w| w.document())
         .and_then(|d| d.get_element_by_id("canvas"))
-        .and_then(|c| c.dyn_into::<web_sys::HtmlCanvasElement>().ok())
-    {
-        web::defer_canvas_focus(&canvas);
+        .and_then(|c| c.dyn_into::<web_sys::HtmlCanvasElement>().ok());
+    if let Some(canvas) = &canvas {
+        web::defer_canvas_focus(canvas);
+        web::number_touches(canvas);
     }
     let window = open(config, None)?;
     window.ui.show()?;
     fit(&window.ui);
+    if let Some(canvas) = &canvas {
+        let ui = window.ui.as_weak();
+        web::follow_field(canvas, move || {
+            let Some(ui) = ui.upgrade() else {
+                return Default::default();
+            };
+            let (nav, scale) = (ui.global::<tango_ui::Nav>(), ui.window().scale_factor());
+            (
+                nav.get_x() * scale,
+                nav.get_y() * scale,
+                nav.get_w() * scale,
+                nav.get_h() * scale,
+            )
+        });
+    }
     // A page going away ends the game as a closed window does: a match
     // tells its opponent, a replay being recorded is written.
     let state = Rc::downgrade(&window.app);
@@ -180,9 +196,10 @@ fn open(config: config::Config, link_code: Option<String>) -> Result<Window, Err
             WindowEvent::ModifiersChanged(held) => app.modifiers(held.state()),
             WindowEvent::Ime(winit::event::Ime::Preedit(text, _)) => app.composing(!text.is_empty()),
             WindowEvent::Ime(winit::event::Ime::Commit(_) | winit::event::Ime::Disabled) => app.composing(false),
-            WindowEvent::CursorMoved { .. } | WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } => {
-                app.pointer()
-            }
+            WindowEvent::CursorMoved { .. }
+            | WindowEvent::MouseInput { .. }
+            | WindowEvent::MouseWheel { .. }
+            | WindowEvent::Touch(_) => app.pointer(),
             WindowEvent::Focused(front) => app.front(*front),
             WindowEvent::Moved(_) => app.moved(),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
@@ -307,6 +324,14 @@ fn run_app() -> Result<(), Error> {
 /// The size every screen is laid out at.
 const REFERENCE: (f32, f32) = (1280.0, 800.0);
 
+/// The least size of a screen on a phone held upright.
+const UPRIGHT: (f32, f32) = (400.0, 720.0);
+
+/// The widest an upright window is a phone's (logical pixels): wider, the
+/// reference size still fits it large enough to read. (No window of a
+/// computer's is as narrow: `MINIMUM_SIZE`.)
+const PHONE_WIDTH: f64 = 900.0;
+
 /// Set the window's scale so the reference size fits it whole: a larger
 /// window is the same screen larger.
 fn fit(ui: &AppWindow) {
@@ -315,7 +340,11 @@ fn fit(ui: &AppWindow) {
     if size.width == 0 || size.height == 0 {
         return;
     }
-    let scale = (size.width as f32 / REFERENCE.0).min(size.height as f32 / REFERENCE.1);
+    let logical = window.with_winit_window(|w| w.scale_factor()).unwrap_or(1.0);
+    let phone = size.height > size.width && f64::from(size.width) / logical < PHONE_WIDTH;
+    ui.global::<tango_ui::Theme>().set_phone(phone);
+    let least = if phone { UPRIGHT } else { REFERENCE };
+    let scale = (size.width as f32 / least.0).min(size.height as f32 / least.1);
     if (window.scale_factor() - scale).abs() < 0.001 {
         return;
     }

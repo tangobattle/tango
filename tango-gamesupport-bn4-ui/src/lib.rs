@@ -43,6 +43,28 @@ fn name_of(info: &PatchCard4Info, id: usize) -> String {
     }
 }
 
+/// Why the card in slot `slot` breaks the rules.
+fn reason(lang: &LanguageIdentifier, slot: usize, kind: PatchCard4ViolationKind) -> String {
+    let label = |slot: usize| {
+        SLOTS
+            .get(slot)
+            .map_or_else(|| format!("#{}", slot + 1), |label| label.to_string())
+    };
+    match kind {
+        PatchCard4ViolationKind::WrongSlot { expected_slot } => t!(
+            lang,
+            "build-violation-patch-card4-wrong-slot-reason",
+            actual_slot = label(slot),
+            expected_slot = label(expected_slot)
+        ),
+        PatchCard4ViolationKind::NotInCatalog => t!(
+            lang,
+            "build-violation-patch-card4-not-in-catalog-reason",
+            actual_slot = label(slot)
+        ),
+    }
+}
+
 impl ModCards<'_> {
     fn name(&self, id: usize) -> String {
         let info = self.assets.patch_card4(id);
@@ -101,30 +123,9 @@ impl GameUi for ModCards<'_> {
     }
 
     fn problems(&self, lang: &LanguageIdentifier) -> Vec<String> {
-        let label = |slot: usize| {
-            SLOTS
-                .get(slot)
-                .map_or_else(|| format!("#{}", slot + 1), |label| label.to_string())
-        };
         patch_card4_violations(self.save, self.assets)
             .into_iter()
-            .map(|v| {
-                let actual_slot = label(v.slot);
-                let reason = match v.kind {
-                    PatchCard4ViolationKind::WrongSlot { expected_slot } => t!(
-                        lang,
-                        "build-violation-patch-card4-wrong-slot-reason",
-                        actual_slot = actual_slot,
-                        expected_slot = label(expected_slot)
-                    ),
-                    PatchCard4ViolationKind::NotInCatalog => t!(
-                        lang,
-                        "build-violation-patch-card4-not-in-catalog-reason",
-                        actual_slot = actual_slot
-                    ),
-                };
-                words::said(lang, &self.name(v.id), reason)
-            })
+            .map(|v| words::said(lang, &self.name(v.id), reason(lang, v.slot, v.kind)))
             .collect()
     }
 
@@ -217,6 +218,11 @@ impl GameUi for ModCards<'_> {
             detail.text = lines.join("\n");
             let slot = SLOTS.get(info.slot as usize).copied().unwrap_or("?");
             detail.facts = vec![(t!(lang, "edit-slot"), slot.to_string())];
+        }
+        if let Row::Left(slot) = row {
+            let bad = patch_card4_violations(self.save, self.assets).into_iter();
+            let bad = bad.filter(|v| v.slot == slot);
+            detail.wrong = bad.map(|v| reason(lang, slot, v.kind)).collect();
         }
         detail
     }

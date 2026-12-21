@@ -10,7 +10,8 @@ import { PartyEdit } from "@tango-gamesupport-bn5ds-ui/party.slint";
 // In a build view.
 export component OwnBuild inherits Rectangle {
     in property <BuildData> data;
-    if root.data.own == "deck": DeckBuild { data: root.data; }
+    in property <string> nav;
+    if root.data.own == "deck": DeckBuild { data: root.data; nav: root.nav; }
 }
 
 // In the editor, at the left of the list of what there is to choose from.

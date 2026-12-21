@@ -207,6 +207,7 @@ impl App {
             "patches.list" => {
                 self.patches.chosen = self.patches.names.get(at).cloned();
                 self.patches.version = None;
+                self.show_chosen();
             }
             "patches.filter" => {
                 self.patches.filter = [Filter::All, Filter::Here, Filter::ToGet][at.min(2)];

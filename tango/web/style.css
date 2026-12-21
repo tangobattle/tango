@@ -31,6 +31,16 @@ body {
     touch-action: none;
 }
 
+/* The hidden input Slint takes a field's typing from. (A phone zooms in on
+ * one with smaller letters.) */
+input {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-sizing: border-box;
+    font-size: 16px;
+}
+
 .boot {
     position: fixed;
     inset: 0;
@@ -181,5 +191,52 @@ body {
     .pad-menu svg {
         width: 20px;
         height: 20px;
+    }
+}
+
+/* A phone held upright: the picture is at the top, and all of the pad under
+ * it, where the thumbs are (`FOOT` in `src/web/pad.rs` is its height, up to
+ * the shoulders). */
+@media (pointer: coarse) and (orientation: portrait) {
+    .pad-directions {
+        bottom: 68px;
+    }
+
+    .pad-a {
+        bottom: 132px;
+    }
+
+    .pad-b {
+        bottom: 74px;
+    }
+
+    .pad-x {
+        bottom: 190px;
+    }
+
+    .pad-y {
+        bottom: 132px;
+    }
+
+    .pad-select,
+    .pad-start {
+        bottom: 18px;
+    }
+
+    .pad-l,
+    .pad-r {
+        top: auto;
+        bottom: 262px;
+        height: 44px;
+    }
+
+    .pad-l {
+        border-radius: 0 14px 14px 0;
+        border-width: 1px 1px 1px 0;
+    }
+
+    .pad-r {
+        border-radius: 14px 0 0 14px;
+        border-width: 1px 0 1px 1px;
     }
 }

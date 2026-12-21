@@ -3,8 +3,8 @@
 
 import { Host, Theme, Tr } from "theme.slint";
 import { Nav, NavKind } from "nav.slint";
-import { Shell, Screen, Ground, TopBar, GameSettingsBar, Footer, PickLayer, AskLayer, Cursor } from "shell.slint";
-import { PlayScreen, Chooser, PlayView } from "screens/play.slint";
+import { Shell, Screen, Ground, TopBar, GameSettingsBar, TabBar, Footer, PickLayer, AskLayer, Cursor } from "shell.slint";
+import { PlayScreen, Chooser, PlayView, SavesSheet } from "screens/play.slint";
 import { GameScreen, Game, LinkFigures, TrainingKeys } from "screens/game.slint";
 import { SettingsScreen, SettingsView } from "screens/settings.slint";
 import { PatchesScreen, PatchesView, PatchRow } from "screens/patches.slint";
@@ -40,12 +40,17 @@ export component AppWindow inherits Window {
     Ground { }
 
     // The layout is 1280 by 800 units; the app scales the window to fit,
-    // and what is left over at the sides stays ground.
+    // and what is left over at the sides stays ground. (On a phone it is the
+    // window's width, over the tabs; what is over a game or a save has no
+    // tabs.)
+    property <bool> tabbed: Shell.screen != Screen.game && Shell.screen != Screen.welcome && !Shell.in-game;
+    property <length> above: Theme.phone && !Shell.in-game ? 0px : 64px;
+    property <length> below: !Theme.phone ? 44px : root.tabbed && Shell.screen != Screen.edit ? 56px : 0px;
     Rectangle {
-        y: 64px;
-        x: (parent.width - 1280px) / 2;
-        width: 1280px;
-        height: parent.height - 108px;
+        y: root.above;
+        x: (parent.width - self.width) / 2;
+        width: Theme.phone ? parent.width : 1280px;
+        height: parent.height - root.above - root.below;
         if Nav.ready && Shell.screen == Screen.play: PlayScreen { }
         if Nav.ready && Shell.screen == Screen.settings: SettingsScreen { }
         if Nav.ready && Shell.screen == Screen.patches: PatchesScreen { }
@@ -60,12 +65,17 @@ export component AppWindow inherits Window {
 
     if Nav.ready && Shell.screen == Screen.welcome: WelcomeScreen {
         width: 100%;
-        height: parent.height - 44px;
+        height: parent.height - Theme.hints;
     }
 
-    if Nav.ready && Shell.screen != Screen.game && Shell.screen != Screen.welcome && !Shell.in-game: TopBar {
+    if Nav.ready && root.tabbed && !Theme.phone: TopBar {
         x: 0;
         y: 0;
+        width: 100%;
+    }
+    if Nav.ready && root.tabbed && Theme.phone && Shell.screen != Screen.edit: TabBar {
+        x: 0;
+        y: parent.height - self.height;
         width: 100%;
     }
     if Nav.ready && Shell.in-game: GameSettingsBar {
@@ -74,21 +84,22 @@ export component AppWindow inherits Window {
         width: 100%;
     }
 
+    if PlayView.choosing-save && Theme.phone: SavesSheet { }
     if PlayView.choosing: Chooser {
         width: 100%;
-        height: parent.height - 44px;
+        height: parent.height - Theme.hints;
         y: 0;
     }
     if EditView.choosing-navi: NaviLayer {
         width: 100%;
-        height: parent.height - 44px;
+        height: parent.height - Theme.hints;
         y: 0;
     }
     if ReplaysView.rendering: RenderLayer { }
     if Shell.picking: PickLayer { }
     if Shell.asking: AskLayer { }
     Footer {
-        visible: Shell.screen != Screen.game || Game.menu || Game.setup-focus >= 0 || ReplaysView.rendering;
+        visible: !Theme.phone && (Shell.screen != Screen.game || Game.menu || Game.setup-focus >= 0 || ReplaysView.rendering);
         x: 0;
         y: parent.height - self.height;
         width: 100%;

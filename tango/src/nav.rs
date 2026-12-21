@@ -579,6 +579,11 @@ impl Nav {
         self.focus.as_ref()
     }
 
+    /// Where the focus is going, or else where it is.
+    pub fn going(&self) -> Option<&Key> {
+        self.wanted.as_ref().or(self.focus.as_ref())
+    }
+
     /// Where the focused control is.
     pub fn focused_rect(&self) -> Option<Rect> {
         self.focus.as_ref().and_then(|k| self.registry.borrow().rect(k))

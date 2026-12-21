@@ -50,10 +50,11 @@ component Step inherits VerticalLayout {
 export component WelcomeScreen inherits Rectangle {
     property <bool> has-roms: WelcomeView.roms > 0;
     property <bool> named: WelcomeView.nickname != "";
-    Rectangle {
+    property <length> pad: Theme.phone ? 20px : 32px;
+    panel := Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        width: 640px;
+        width: min(640px, parent.width - 2 * Theme.margin);
         height: body.preferred-height;
         Cut {
             width: 100%;
@@ -61,18 +62,20 @@ export component WelcomeScreen inherits Rectangle {
         }
 
         body := VerticalLayout {
-            padding: 32px;
+            padding: root.pad;
             spacing: 10px;
             HorizontalLayout {
                 spacing: 16px;
                 Title {
+                    horizontal-stretch: 1;
                     text: Tr.t("welcome-title");
-                    font-size: 30px;
+                    font-size: Theme.phone ? 22px : 30px;
                     vertical-alignment: center;
+                    wrap: word-wrap;
                 }
 
                 Picker {
-                    width: 200px;
+                    width: Theme.phone ? 130px : 200px;
                     text: WelcomeView.language;
                     label: Tr.t("settings-language");
                     nav: "welcome.language";
@@ -133,12 +136,12 @@ export component WelcomeScreen inherits Rectangle {
                     alignment: start;
                     padding-top: 4px;
                     spacing: 12px;
-                    Label {
+                    called := Label {
                         text: Tr.up("settings-nickname");
                     }
 
                     Field {
-                        width: 300px;
+                        width: min(300px, panel.width - 2 * root.pad - called.preferred-width - 12px);
                         text: WelcomeView.nickname;
                         placeholder: Tr.t("settings-nickname");
                         nav: "welcome.nickname";

@@ -234,25 +234,28 @@ export component LineRow inherits Rectangle {
     }
 }
 
+// In two columns, or, as narrow as a phone, one under the other.
 component LinesBody inherits Rectangle {
     in property <BuildData> data;
     in property <string> nav;
-    property <int> most: max(root.data.left.length, root.data.right.length);
+    property <bool> narrow: root.width < 440px;
+    property <int> most: root.narrow ? root.data.left.length + root.data.right.length : max(root.data.left.length, root.data.right.length);
     page := ScrollPage {
+        property <length> column: root.narrow ? self.view-width - (self.view-width < root.width ? 6px : 0px) : (self.view-width - 32px) / 2;
         nav: root.nav + ".page";
         content-height: root.most * 22px;
         for line[i] in root.data.left: LineRow {
             face: root.data.face;
             x: 0;
             y: i * 22px;
-            width: (page.view-width - 32px) / 2;
+            width: page.column;
             line: line;
         }
         for line[i] in root.data.right: LineRow {
             face: root.data.face;
-            x: (page.view-width + 32px) / 2;
-            y: i * 22px;
-            width: (page.view-width - 32px) / 2;
+            x: root.narrow ? 0px : page.column + 32px;
+            y: (root.narrow ? root.data.left.length + i : i) * 22px;
+            width: page.column;
             line: line;
         }
     }
@@ -338,45 +341,114 @@ export component NaviGrid inherits Rectangle {
     }
 }
 
-component GridBody inherits Rectangle {
+// The colors the parts are in, over the board; and a BN3 save's style.
+component GridBar inherits HorizontalLayout {
     in property <BuildData> data;
-    in property <string> nav;
-    // (No room for the parts beside the board at its widest: under it,
-    // the board a little over half the height.)
-    property <length> widest: min(50px, 350px / max(1, root.data.columns));
-    property <bool> under: root.width < root.widest * root.data.columns + 4px + 24px + 240px;
-    property <length> cell: min(root.widest, ((root.under ? root.height * 0.55 : root.height) - 34px) / max(1, root.data.rows));
-    property <length> grid-width: root.cell * root.data.columns + 4px;
+    height: 22px;
+    spacing: 6px;
+    alignment: start;
+    for color in root.data.bar: Rectangle {
+        width: 34px;
+        background: #202020;
+        border-width: 1px;
+        border-color: #000000;
+        Rectangle {
+            width: parent.width - 4px;
+            height: parent.height - 4px;
+            background: color;
+        }
+    }
+    if root.data.style-name != "": Text {
+        text: "  " + root.data.style-name;
+        color: Theme.text;
+        font-family: root.data.face;
+        font-size: 13px;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+}
 
-    // The colors the parts are in, over the board; and a BN3 save's style.
-    HorizontalLayout {
+// The parts installed: each one's name, and what it does.
+component GridParts inherits Rectangle {
+    in property <BuildData> data;
+    height: 24px + root.data.parts.length * 30px;
+    Label {
         x: 0;
         y: 0;
-        height: 22px;
-        spacing: 6px;
-        alignment: start;
-        for color in root.data.bar: Rectangle {
-            width: 34px;
-            background: #202020;
-            border-width: 1px;
-            border-color: #000000;
+        height: 20px;
+        text: Tr.up("navicust-parts");
+    }
+
+    for part[i] in root.data.parts: HorizontalLayout {
+        x: 0;
+        y: 24px + i * 30px;
+        width: parent.width;
+        height: 30px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
             Rectangle {
-                width: parent.width - 4px;
-                height: parent.height - 4px;
-                background: color;
+                width: 12px;
+                height: 12px;
+                background: part.color;
+                if part.plus: Rectangle {
+                    Rectangle {
+                        width: 2px;
+                        background: #00000059;
+                    }
+
+                    Rectangle {
+                        height: 2px;
+                        background: #00000059;
+                    }
+                }
             }
         }
-        if root.data.style-name != "": Text {
-            text: "  " + root.data.style-name;
+
+        Text {
+            width: 96px;
+            text: part.name;
             color: Theme.text;
             font-family: root.data.face;
             font-size: 13px;
             font-weight: 700;
             vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: part.text;
+            color: Theme.muted;
+            font-family: root.data.face;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
         }
     }
+}
 
-    NaviGrid {
+component GridBody inherits Rectangle {
+    in property <BuildData> data;
+    in property <string> nav;
+    // As narrow as a phone, the board is as wide as there is room for, and
+    // it all scrolls.
+    property <bool> narrow: root.width < 440px;
+    // (No room for the parts beside the board at its widest: under it,
+    // the board a little over half the height.)
+    property <length> widest: min(50px, 350px / max(1, root.data.columns));
+    property <bool> under: root.width < root.widest * root.data.columns + 4px + 24px + 240px;
+    property <length> cell: root.narrow
+        ? min(50px, (root.width - 12px) / max(1, root.data.columns))
+        : min(root.widest, ((root.under ? root.height * 0.55 : root.height) - 34px) / max(1, root.data.rows));
+    property <length> grid-width: root.cell * root.data.columns + 4px;
+    property <length> grid-height: root.cell * root.data.rows + 4px;
+    if !root.narrow: GridBar {
+        x: 0;
+        y: 0;
+        data: root.data;
+    }
+    if !root.narrow: NaviGrid {
         x: 0;
         y: 34px;
         cells: root.data.cells;
@@ -385,68 +457,45 @@ component GridBody inherits Rectangle {
         command-line: root.data.command-line;
         pitch: root.cell;
     }
-
-    list := ScrollPage {
+    if !root.narrow: list := ScrollPage {
         property <length> column: 24px + root.grid-width;
         x: root.under ? 0px : self.column;
-        y: root.under ? 34px + root.cell * root.data.rows + 4px + 16px : 0px;
+        y: root.under ? 34px + root.grid-height + 16px : 0px;
         width: root.under ? root.width : root.width - self.column;
         height: root.height - self.y;
         nav: root.nav + ".page";
         content-height: 24px + root.data.parts.length * 30px;
-        Label {
+        GridParts {
             x: 0;
             y: 0;
-            height: 20px;
-            text: Tr.up("navicust-parts");
+            width: list.view-width;
+            data: root.data;
+        }
+    }
+    if root.narrow: all := ScrollPage {
+        nav: root.nav + ".page";
+        content-height: 34px + root.grid-height + 16px + 24px + root.data.parts.length * 30px;
+        GridBar {
+            x: 0;
+            y: 0;
+            data: root.data;
         }
 
-        for part[i] in root.data.parts: HorizontalLayout {
+        NaviGrid {
+            x: (all.view-width - self.width) / 2;
+            y: 34px;
+            cells: root.data.cells;
+            columns: root.data.columns;
+            rows: root.data.rows;
+            command-line: root.data.command-line;
+            pitch: root.cell;
+        }
+
+        GridParts {
             x: 0;
-            y: 24px + i * 30px;
-            width: list.view-width;
-            height: 30px;
-            spacing: 10px;
-            VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 12px;
-                    height: 12px;
-                    background: part.color;
-                    if part.plus: Rectangle {
-                        Rectangle {
-                            width: 2px;
-                            background: #00000059;
-                        }
-
-                        Rectangle {
-                            height: 2px;
-                            background: #00000059;
-                        }
-                    }
-                }
-            }
-
-            Text {
-                width: 96px;
-                text: part.name;
-                color: Theme.text;
-                font-family: root.data.face;
-                font-size: 13px;
-                font-weight: 700;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-
-            Text {
-                horizontal-stretch: 1;
-                text: part.text;
-                color: Theme.muted;
-                font-family: root.data.face;
-                font-size: 13px;
-                vertical-alignment: center;
-                overflow: elide;
-            }
+            y: 34px + root.grid-height + 16px;
+            width: all.view-width;
+            data: root.data;
         }
     }
 }
@@ -464,10 +513,80 @@ component EffectText inherits Text {
     overflow: elide;
 }
 
+// Its cards, what each does beside its name; or, as narrow as a phone,
+// under it.
 component CardsBody inherits Rectangle {
     in property <BuildData> data;
     in property <string> nav;
-    page := ScrollPage {
+    if root.width < 440px: narrow := ScrollPage {
+        nav: root.nav + ".page";
+        content-height: cards.preferred-height;
+        cards := VerticalLayout {
+            x: 0;
+            y: 0;
+            width: narrow.view-width;
+            height: self.preferred-height;
+            for card in root.data.cards: Rectangle {
+                height: 34px + (card.parameters.length + card.abilities.length) * 18px;
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: #ffffff12;
+                }
+
+                HorizontalLayout {
+                    x: 0;
+                    y: 6px;
+                    height: 20px;
+                    padding-right: 8px;
+                    spacing: 4px;
+                    Text {
+                        width: 24px;
+                        text: card.place;
+                        color: Theme.dim;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: card.name;
+                        color: card.over ? Theme.bad : card.off ? Theme.dim : Theme.text;
+                        font-family: root.data.face;
+                        font-size: 13px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        text: card.mb;
+                        color: card.over ? Theme.bad : Theme.muted;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                for effect[j] in card.parameters: EffectText {
+                    x: 28px;
+                    y: 27px + j * 18px;
+                    width: parent.width - 28px;
+                    face: root.data.face;
+                    effect: effect;
+                    off: card.off;
+                }
+                for effect[j] in card.abilities: EffectText {
+                    x: 28px;
+                    y: 27px + (card.parameters.length + j) * 18px;
+                    width: parent.width - 28px;
+                    face: root.data.face;
+                    effect: effect;
+                    off: card.off;
+                }
+            }
+        }
+    }
+    if root.width >= 440px: page := ScrollPage {
         nav: root.nav + ".page";
         content-height: root.data.cards-height;
         for card[i] in root.data.cards: Rectangle {
@@ -558,7 +677,7 @@ export component BuildHead inherits Rectangle {
     // narrow, as a match's drawer can be, the copy buttons get a row of
     // their own.)
     property <bool> tight: root.data.tabs.length > 3;
-    property <bool> narrow: root.width < 560px;
+    property <bool> narrow: Theme.phone || root.width < 560px;
     property <length> copy-row: root.narrow && (root.data.can-copy || root.data.can-copy-image || root.data.can-group) ? 40px : 0px;
     height: problems.y + problems.height;
     // (In some languages the words for a picture are too long to stand
@@ -583,7 +702,30 @@ export component BuildHead inherits Rectangle {
         font-size: 13px;
     }
 
+    // (On a phone they scroll, where a language has them wider than it.)
+    if Theme.phone: Flickable {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 32px;
+        viewport-width: max(self.width, all.preferred-width);
+        viewport-height: self.height;
+        all := HorizontalLayout {
+            x: 0;
+            width: self.preferred-width;
+            height: parent.height;
+            for tab[i] in root.data.tabs: Tab {
+                text: tab.text.to-uppercase();
+                on: i == root.data.tab;
+                bad: tab.bad;
+                nav: root.nav + ".tab";
+                nav-index: i;
+            }
+        }
+    }
+
     HorizontalLayout {
+        visible: !Theme.phone;
         x: 0;
         y: 0;
         width: parent.width;
@@ -592,13 +734,13 @@ export component BuildHead inherits Rectangle {
         tabs := HorizontalLayout {
             horizontal-stretch: 0;
             spacing: parent.spacing;
-            if root.data.tabs.length > 1: VerticalLayout {
+            if !Theme.phone && root.data.tabs.length > 1: VerticalLayout {
                 alignment: center;
                 KeyCap {
                     text: Nav.pad ? "L" : "Q";
                 }
             }
-            for tab[i] in root.data.tabs: Tab {
+            for tab[i] in Theme.phone ? [] : root.data.tabs: Tab {
                 text: tab.text.to-uppercase();
                 pad: root.tight ? 7px : 12px;
                 font-size: root.tight ? 12px : 13px;
@@ -607,7 +749,7 @@ export component BuildHead inherits Rectangle {
                 nav: root.nav + ".tab";
                 nav-index: i;
             }
-            if root.data.tabs.length > 1: VerticalLayout {
+            if !Theme.phone && root.data.tabs.length > 1: VerticalLayout {
                 alignment: center;
                 KeyCap {
                     text: Nav.pad ? "R" : "W";

@@ -192,6 +192,8 @@ pub struct Detail {
     pub name: String,
     pub code: String,
     pub text: String,
+    /// Why it breaks the game's rules, or can't be put in: a line each.
+    pub wrong: Vec<String>,
     pub image: Image,
     pub facts: Vec<(String, String)>,
     /// A bar of blocks, those with no color empty.

@@ -25,7 +25,7 @@ export component BuildView inherits Rectangle {
             width: parent.width;
             height: parent.height - self.y;
             if root.data.page != BuildPage.own: BuildBody { data: root.data; nav: root.nav; }
-            if root.data.page == BuildPage.own: OwnBuild { data: root.data; }
+            if root.data.page == BuildPage.own: OwnBuild { data: root.data; nav: root.nav; }
         }
     }
     if root.data.covered: BuildCover {

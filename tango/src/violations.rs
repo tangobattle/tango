@@ -23,6 +23,35 @@ pub fn on_tab(lang: &LanguageIdentifier, model: &SaveModel, tab: Tab) -> Vec<Str
         .collect()
 }
 
+/// Why what is in slot `slot` of tab `tab` breaks the rules, a line each. (A
+/// game's own tab says so itself, by its row.)
+pub fn on_slot(lang: &LanguageIdentifier, model: &SaveModel, tab: Tab, slot: usize) -> Vec<String> {
+    if !model.save.uses_common_rules() {
+        return vec![];
+    }
+    build::violations(model.save.as_ref(), model.assets.as_ref())
+        .into_iter()
+        .filter_map(|v| match (v, tab) {
+            (BuildViolation::Chip { slot: at, kind, .. }, Tab::Folder) if at == slot => Some(reason(lang, kind)),
+            (BuildViolation::PatchCard { slot: at, kind, .. }, Tab::PatchCards) if at == slot => {
+                Some(card_reason(lang, kind))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn card_reason(lang: &LanguageIdentifier, kind: PatchCardViolationKind) -> String {
+    match kind {
+        PatchCardViolationKind::TotalMbExceeded { used, limit } => t!(
+            lang,
+            "build-violation-patch-cards-exceed-memory",
+            used = used as i64,
+            limit = limit as i64
+        ),
+    }
+}
+
 /// Every rule broken, with the tab it's broken on.
 fn found(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<(Tab, String)> {
     let mut out = common(lang, model);
@@ -148,15 +177,7 @@ fn common(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<(Tab, String)> {
                 .unwrap_or_else(|| t!(lang, "build-patch-card-unknown", id = id as i64));
             format!("{name} ({mb}MB)")
         }));
-        let reason = match kind {
-            PatchCardViolationKind::TotalMbExceeded { used, limit } => t!(
-                lang,
-                "build-violation-patch-cards-exceed-memory",
-                used = used as i64,
-                limit = limit as i64
-            ),
-        };
-        out.push((Tab::PatchCards, said(lang, &subject, reason)));
+        out.push((Tab::PatchCards, said(lang, &subject, card_reason(lang, kind))));
     }
 
     // (NaviCust parts.)

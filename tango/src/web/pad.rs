@@ -23,8 +23,13 @@ const DEAD: f64 = 0.27;
 /// (22.5°): straight lines are easy to hold, and diagonals are meant.
 const STRAIGHT: f64 = 0.414;
 
-/// The shoulders' height (`style.css`).
+/// The shoulders' height, at the top of the page (`style.css`); or, held
+/// upright, the menu button's.
 const SHOULDERS: f64 = 40.0;
+
+/// The height of what is under a game's picture on a phone held upright, up
+/// to the top of the shoulders (`style.css`).
+const FOOT: f64 = 306.0;
 
 thread_local! {
     static HELD: Cell<u32> = const { Cell::new(0) };
@@ -69,17 +74,23 @@ pub fn held() -> u32 {
     HELD.get()
 }
 
-/// The room its shoulders take at the top of the page, in the screen's
-/// pixels.
-pub fn shoulders() -> f32 {
+/// The room it takes at the top of the page and at the bottom, in the
+/// screen's pixels. (None at the bottom on its side: the thumbs are at the
+/// picture's sides there.)
+pub fn room() -> (f32, f32) {
     let density = web_sys::window().map_or(1.0, |w| w.device_pixel_ratio());
-    (SHOULDERS * density) as f32
+    let foot = if matches("(orientation: portrait)") { FOOT } else { 0.0 };
+    ((SHOULDERS * density) as f32, (foot * density) as f32)
 }
 
 /// Whether this is a page the pad shows on.
 pub fn wanted() -> bool {
+    matches("(pointer: coarse)")
+}
+
+fn matches(query: &str) -> bool {
     web_sys::window()
-        .and_then(|w| w.match_media("(pointer: coarse)").ok().flatten())
+        .and_then(|w| w.match_media(query).ok().flatten())
         .is_some_and(|m| m.matches())
 }
 

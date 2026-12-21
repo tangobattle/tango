@@ -46,6 +46,27 @@
                 addEventListener(event, () => (touched = true), { capture: true, once: true });
             }
 
+            // A phone's keyboard comes up over the page: while a field is
+            // typed in, the page is raised until the field is clear of it.
+            // (Safari does that itself only for an input it can see, and
+            // the one typed in is hidden: `follow_field` in src/web/mod.rs.)
+            const view = window.visualViewport;
+            let raised = 0;
+            const raise = () => {
+                const input = document.activeElement;
+                let by = 0;
+                if (input instanceof HTMLInputElement) {
+                    const bottom = input.getBoundingClientRect().bottom + raised + 16;
+                    by = Math.max(0, Math.round(bottom - view.offsetTop - view.height));
+                }
+                if (by === raised) return;
+                raised = by;
+                document.body.style.transform = by ? `translateY(${-by}px)` : "";
+            };
+            for (const event of ["resize", "scroll"]) view?.addEventListener(event, raise);
+            // (Once the focus has settled, and the input is where the field is.)
+            for (const event of ["focusin", "focusout"]) addEventListener(event, () => view && setTimeout(raise));
+
             // Registered after boot, so fetching the worker never
             // competes with fetching the module it exists to make
             // instant next time. Failure costs offline, not the app.

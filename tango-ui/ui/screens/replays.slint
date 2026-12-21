@@ -6,7 +6,8 @@
 
 import { Host, Theme, Tr } from "../theme.slint";
 import { Nav, Focusable } from "../nav.slint";
-import { Button, ButtonKind, Check, Cut, Field, Label, ListView, Picker, Title } from "../widgets.slint";
+import { Shell } from "../shell.slint";
+import { BackTitle, Button, ButtonKind, Check, Cut, Field, Label, ListView, Picker, Title } from "../widgets.slint";
 import { BuildView } from "../build.slint";
 import { ChartRound, MatchChart } from "../chart.slint";
 
@@ -166,9 +167,9 @@ export component RenderLayer inherits Rectangle {
     box := VerticalLayout {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        width: 560px;
+        width: min(560px, parent.width - 32px);
         height: self.preferred-height;
-        padding: 28px;
+        padding: Theme.phone ? 20px : 28px;
         spacing: 16px;
         Label {
             text: Tr.up("replays-export");
@@ -420,139 +421,147 @@ component ReplayItem inherits Rectangle {
     }
 }
 
+// (On a phone the list has the whole width, and what is chosen in it takes its
+// place.)
 export component ReplaysScreen inherits Rectangle {
-    property <length> left: 420px;
-
-    HorizontalLayout {
-        x: 32px;
-        y: 20px;
-        width: root.left;
-        height: 40px;
-        spacing: 8px;
-        Picker {
-            width: 250px;
-            text: ReplaysView.game;
-            label: Tr.t("replays-filter-all-games");
-            nav: "replays.game";
-        }
-        Picker {
-            text: ReplaysView.when;
-            label: Tr.t("replays-filter-any-time");
-            nav: "replays.when";
-        }
-    }
-
-    Field {
-        x: 32px;
-        y: 68px;
-        width: root.left;
-        text: ReplaysView.search;
-        placeholder: Tr.t("replays-filter-search-placeholder");
-        nav: "replays.search";
-    }
-
-    Check {
-        x: 32px;
-        y: 118px;
-        text: Tr.t("replays-show-incomplete");
-        checked: ReplaysView.incomplete;
-        nav: "replays.incomplete";
-    }
-
+    property <bool> phone: Theme.phone;
+    property <bool> listed: !root.phone || !(Shell.detail && ReplaysView.shown);
+    property <bool> detailed: !root.phone || !root.listed;
+    property <length> left: root.phone ? self.width - 2 * Theme.margin : 420px;
+    property <length> foot: root.phone ? 16px : 32px;
     property <length> queue-height: ReplaysView.queue.length > 0 ? 196px : 0px;
-    list := ListView {
-        x: 32px;
-        y: 152px;
-        width: root.left;
-        height: parent.height - 152px - 32px - root.queue-height;
-        nav: "replays.list";
-        count: ReplaysView.rows.length;
-        row-height: 52px;
-        gap: 2px;
-        for row[i] in ReplaysView.rows: ReplayItem {
-            y: i * list.pitch;
-            width: list.row-width;
-            height: list.row-height;
-            replay: row;
-            index: i;
-            on: i == ReplaysView.selected;
-        }
-    }
 
-    if ReplaysView.queue.length > 0: Rectangle {
-        x: 32px;
-        y: parent.height - 32px - root.queue-height + 12px;
-        width: root.left;
-        height: root.queue-height - 12px;
-        Rectangle {
-            x: 0;
-            y: 0;
-            height: 1px;
-            background: Theme.line;
-        }
-
+    if root.listed: Rectangle {
         HorizontalLayout {
-            x: 0;
-            y: 10px;
-            height: 32px;
+            x: Theme.margin;
+            y: root.phone ? 16px : 20px;
+            width: root.left;
+            height: 40px;
             spacing: 8px;
-            Label {
-                text: ReplaysView.queue-title;
-                vertical-alignment: center;
+            Picker {
+                width: root.phone ? root.left * 0.58 : 250px;
+                text: ReplaysView.game;
+                label: Tr.t("replays-filter-all-games");
+                nav: "replays.game";
             }
-
-            Rectangle { horizontal-stretch: 1; }
-
-            Button {
-                height: 32px;
-                font-size: 12px;
-                pad: 14px;
-                kind: ButtonKind.main;
-                text: Tr.up("replays-queue-play");
-                enabled: ReplaysView.queue[0].gone == false;
-                nav: "replays.queue-play";
-            }
-
-            Button {
-                height: 32px;
-                font-size: 12px;
-                pad: 14px;
-                text: Tr.up("replays-queue-clear");
-                nav: "replays.queue-clear";
+            Picker {
+                text: ReplaysView.when;
+                label: Tr.t("replays-filter-any-time");
+                nav: "replays.when";
             }
         }
 
-        queue := ListView {
-            x: 0;
-            y: 50px;
-            width: parent.width;
-            height: parent.height - 50px;
-            nav: "replays.queue";
-            count: ReplaysView.queue.length;
-            row-height: 34px;
+        Field {
+            x: Theme.margin;
+            y: 68px;
+            width: root.left;
+            text: ReplaysView.search;
+            placeholder: Tr.t("replays-filter-search-placeholder");
+            nav: "replays.search";
+        }
+
+        Check {
+            x: Theme.margin;
+            y: 118px;
+            text: Tr.t("replays-show-incomplete");
+            checked: ReplaysView.incomplete;
+            nav: "replays.incomplete";
+        }
+
+        list := ListView {
+            x: Theme.margin;
+            y: 152px;
+            width: root.left;
+            height: parent.height - 152px - root.foot - root.queue-height;
+            nav: "replays.list";
+            count: ReplaysView.rows.length;
+            row-height: 52px;
             gap: 2px;
-            for row[i] in ReplaysView.queue: QueueItem {
-                y: i * queue.pitch;
-                width: queue.row-width;
-                height: queue.row-height;
-                entry: row;
+            for row[i] in ReplaysView.rows: ReplayItem {
+                y: i * list.pitch;
+                width: list.row-width;
+                height: list.row-height;
+                replay: row;
                 index: i;
+                on: i == ReplaysView.selected;
             }
+        }
+
+        if ReplaysView.queue.length > 0: Rectangle {
+            x: Theme.margin;
+            y: parent.height - root.foot - root.queue-height + 12px;
+            width: root.left;
+            height: root.queue-height - 12px;
+            Rectangle {
+                x: 0;
+                y: 0;
+                height: 1px;
+                background: Theme.line;
+            }
+
+            HorizontalLayout {
+                x: 0;
+                y: 10px;
+                height: 32px;
+                spacing: 8px;
+                Label {
+                    text: ReplaysView.queue-title;
+                    vertical-alignment: center;
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Button {
+                    height: 32px;
+                    font-size: 12px;
+                    pad: 14px;
+                    kind: ButtonKind.main;
+                    text: Tr.up("replays-queue-play");
+                    enabled: ReplaysView.queue[0].gone == false;
+                    nav: "replays.queue-play";
+                }
+
+                Button {
+                    height: 32px;
+                    font-size: 12px;
+                    pad: 14px;
+                    text: Tr.up("replays-queue-clear");
+                    nav: "replays.queue-clear";
+                }
+            }
+
+            queue := ListView {
+                x: 0;
+                y: 50px;
+                width: parent.width;
+                height: parent.height - 50px;
+                nav: "replays.queue";
+                count: ReplaysView.queue.length;
+                row-height: 34px;
+                gap: 2px;
+                for row[i] in ReplaysView.queue: QueueItem {
+                    y: i * queue.pitch;
+                    width: queue.row-width;
+                    height: queue.row-height;
+                    entry: row;
+                    index: i;
+                }
+            }
+        }
+
+        if ReplaysView.note != "": Text {
+            x: Theme.margin;
+            y: parent.height - (root.phone ? 18px : 28px);
+            width: root.left;
+            height: root.phone ? 16px : 20px;
+            text: ReplaysView.note;
+            color: Theme.muted;
+            font-size: 12px;
+            overflow: elide;
         }
     }
 
-    if ReplaysView.note != "": Text {
-        x: 32px;
-        y: parent.height - 28px;
-        width: root.left;
-        height: 20px;
-        text: ReplaysView.note;
-        color: Theme.muted;
-        font-size: 12px;
-        overflow: elide;
-    }
-
-    Rectangle {
+    if !root.phone: Rectangle {
         x: 32px + root.left + 24px;
         y: 20px;
         width: 1px;
@@ -560,7 +569,7 @@ export component ReplaysScreen inherits Rectangle {
         background: Theme.line;
     }
 
-    if !ReplaysView.shown: Text {
+    if !root.phone && !ReplaysView.shown: Text {
         x: 32px + root.left + 48px;
         y: 20px;
         text: Tr.t("replays-select-prompt");
@@ -568,13 +577,17 @@ export component ReplaysScreen inherits Rectangle {
         font-size: 15px;
     }
 
-    if ReplaysView.shown: Rectangle {
-        x: 32px + root.left + 48px;
-        y: 20px;
-        width: parent.width - self.x - 32px;
-        height: parent.height - 52px;
+    if root.detailed && ReplaysView.shown: Rectangle {
+        x: root.phone ? Theme.margin : 32px + root.left + 48px;
+        y: root.phone ? 8px : 20px;
+        width: parent.width - self.x - Theme.margin;
+        height: parent.height - self.y - root.foot;
 
-        Title {
+        if root.phone: BackTitle {
+            y: 0;
+            text: ReplaysView.title;
+        }
+        if !root.phone: Title {
             x: 0;
             y: 0;
             width: parent.width;
@@ -586,7 +599,7 @@ export component ReplaysScreen inherits Rectangle {
 
         Text {
             x: 0;
-            y: 38px;
+            y: root.phone ? 44px : 38px;
             width: parent.width;
             height: 20px;
             text: ReplaysView.meta;
@@ -595,7 +608,7 @@ export component ReplaysScreen inherits Rectangle {
             overflow: elide;
         }
 
-        Text {
+        if !root.phone: Text {
             x: 0;
             y: 58px;
             width: parent.width;
@@ -606,8 +619,75 @@ export component ReplaysScreen inherits Rectangle {
             overflow: elide;
         }
 
-        // What to do with it.
-        actions := HorizontalLayout {
+        // What to do with it. (On a phone in rows of two, and what there is
+        // to say of it under them.)
+        if root.phone: VerticalLayout {
+            x: 0;
+            y: 72px;
+            width: parent.width;
+            height: self.preferred-height;
+            spacing: 8px;
+            HorizontalLayout {
+                height: 44px;
+                spacing: 8px;
+                Button {
+                    width: (parent.width - 8px) / 2;
+                    height: 44px;
+                    pad: 8px;
+                    kind: ButtonKind.main;
+                    text: Tr.up("replays-watch");
+                    enabled: ReplaysView.can-watch;
+                    nav: "replays.watch";
+                }
+                if ReplaysView.watch-fetch == 0: Button {
+                    width: (parent.width - 8px) / 2;
+                    height: 44px;
+                    pad: 8px;
+                    text: Tr.up("replays-queue-add");
+                    enabled: ReplaysView.can-watch;
+                    nav: "replays.enqueue";
+                }
+                if ReplaysView.watch-fetch > 0: Button {
+                    width: (parent.width - 8px) / 2;
+                    height: 44px;
+                    pad: 8px;
+                    text: ReplaysView.watch-fetch == 1 ? Tr.up("patches-cancel") : Tr.up("patches-retry");
+                    nav: "replays.fetch";
+                }
+            }
+            HorizontalLayout {
+                height: 44px;
+                spacing: 8px;
+                Button {
+                    width: (parent.width - 8px) / 2;
+                    height: 44px;
+                    pad: 8px;
+                    text: Tr.up("replays-export");
+                    enabled: ReplaysView.can-watch;
+                    nav: "replays.render";
+                }
+                Button {
+                    width: (parent.width - 8px) / 2;
+                    height: 44px;
+                    pad: 8px;
+                    text: Host.web ? Tr.up("files-download") : Tr.up("patches-open-folder");
+                    nav: "replays.reveal";
+                }
+            }
+        }
+        if root.phone && ReplaysView.watch-note != "": Text {
+            x: 0;
+            y: 172px;
+            width: parent.width;
+            height: 32px;
+            text: ReplaysView.watch-note;
+            color: ReplaysView.watch-fetch == 2 ? Theme.bad : Theme.muted;
+            font-size: 12px;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if !root.phone: HorizontalLayout {
             x: 0;
             y: 88px;
             width: parent.width;
@@ -649,8 +729,8 @@ export component ReplaysScreen inherits Rectangle {
         }
 
         // How it went, round by round.
-        property <length> chart-y: actions.y + actions.height + 16px;
-        property <length> chart-height: 110px;
+        property <length> chart-y: root.phone ? (ReplaysView.watch-note != "" ? 208px : 180px) : 144px;
+        property <length> chart-height: root.phone ? 84px : 110px;
         if !ReplaysView.chart-masked: MatchChart {
             rounds: ReplaysView.chart;
             note: ReplaysView.chart-note;
@@ -696,10 +776,10 @@ export component ReplaysScreen inherits Rectangle {
         // Who played: the one chosen has their build under them.
         sides := HorizontalLayout {
             x: 0;
-            y: parent.chart-y + parent.chart-height + 16px;
+            y: parent.chart-y + parent.chart-height + (root.phone ? 10px : 16px);
             width: parent.width;
             height: 56px;
-            spacing: 12px;
+            spacing: root.phone ? 8px : 12px;
             PlayerBox {
                 mine: true;
                 on: ReplaysView.side == 0;
@@ -721,7 +801,7 @@ export component ReplaysScreen inherits Rectangle {
 
         if ReplaysView.has-build: BuildView {
             x: 0;
-            y: sides.y + sides.height + 14px;
+            y: sides.y + sides.height + (root.phone ? 10px : 14px);
             width: parent.width;
             height: parent.height - self.y;
         }

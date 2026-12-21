@@ -415,14 +415,10 @@ impl GameUi for Party<'_> {
         match left {
             Some(Left::Program { slot, at, program }) => {
                 let mut detail = self.program_detail(lang, program);
-                // (What is wrong with it, under what it does.)
                 let bad = partycust_violations(self.save, self.cart).into_iter();
-                for violation in bad.filter(|v| v.slot == slot && v.at == at) {
-                    detail.text.push_str("\n\n");
-                    let cost = self.cost(program).unwrap_or_default();
-                    detail.text.push_str(&reason(lang, Some(cost), violation.kind));
-                }
-                detail.text = detail.text.trim_start().to_string();
+                let bad = bad.filter(|v| v.slot == slot && v.at == at);
+                let cost = self.cost(program).unwrap_or_default();
+                detail.wrong = bad.map(|v| reason(lang, Some(cost), v.kind)).collect();
                 detail
             }
             Some(Left::Member(slot) | Left::End(slot)) => self.member_detail(lang, slot),

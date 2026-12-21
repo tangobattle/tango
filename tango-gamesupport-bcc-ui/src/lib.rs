@@ -147,6 +147,17 @@ impl ProgramDeck<'_> {
         ]
     }
 
+    /// What is wrong with the chip in a slot.
+    fn wrong(&self, slot: usize) -> Vec<DeckViolationKind> {
+        build::violations(self.save, self.assets)
+            .into_iter()
+            .filter_map(|v| match v {
+                DeckViolation::Chip { slot: at, kind, .. } if at == slot => Some(kind),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The deck's cards, as `deck.slint` lays them out: the navi's, then
     /// those of the run's nine slots, R's and L's.
     fn cards(&self, lang: &LanguageIdentifier) -> Vec<BuildLine> {
@@ -315,11 +326,25 @@ impl GameUi for ProgramDeck<'_> {
     }
 
     fn detail(&self, lang: &LanguageIdentifier, row: Row, state: &State) -> Detail {
-        let id = match row {
-            Row::Left(at) => self.slots().nth(at).and_then(|(_, chip)| chip).map(|(id, _)| id),
-            Row::Right(at) => state.offered.get(at).copied(),
+        let (id, wrong) = match row {
+            Row::Left(at) => {
+                let Some((slot, chip)) = self.slots().nth(at) else {
+                    return Detail::default();
+                };
+                (chip.map(|(id, _)| id), self.wrong(slot))
+            }
+            Row::Right(at) => {
+                let id = state.offered.get(at).copied();
+                let put = self.target(state).zip(id);
+                let wrong = put.map(|(slot, id)| build::candidate_violations(self.save, self.assets, slot, id));
+                (id, wrong.unwrap_or_default())
+            }
         };
-        id.map(|id| chip_detail(lang, self.model, id)).unwrap_or_default()
+        id.map(|id| Detail {
+            wrong: wrong.into_iter().map(|kind| reason(lang, kind)).collect(),
+            ..chip_detail(lang, self.model, id)
+        })
+        .unwrap_or_default()
     }
 
     fn enter(&self, lang: &LanguageIdentifier, row: Row, state: &mut State) -> Then {

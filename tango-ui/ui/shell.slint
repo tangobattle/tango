@@ -47,6 +47,9 @@ export global Shell {
     in property <bool> fullscreen;
     // A lobby is up: the Play tab says so from the others.
     in property <bool> lobby-up;
+    // On a phone a screen's list and what is chosen in it take turns: what is
+    // chosen shows.
+    in property <bool> detail;
     in property <[Hint]> hints;
     in property <string> note;
 
@@ -107,8 +110,8 @@ export component GameSettingsBar inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 32px;
-        padding-right: 20px;
+        padding-left: Theme.margin;
+        padding-right: Theme.phone ? 16px : 20px;
         spacing: 14px;
         VerticalLayout {
             alignment: center;
@@ -240,6 +243,158 @@ export component TopBar inherits Rectangle {
     }
 }
 
+// A screen's tab on a phone: its icon over its name.
+component PhoneTab inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> on;
+    // Something is going on in it.
+    in property <bool> live;
+    in property <int> index;
+    horizontal-stretch: 1;
+    accessible-role: tab;
+    accessible-label: root.label;
+    Rectangle {
+        y: 0;
+        height: 3px;
+        background: root.on ? Theme.gold : transparent;
+    }
+
+    Image {
+        y: 10px;
+        width: 22px;
+        height: 22px;
+        source: root.icon;
+        colorize: word.color;
+    }
+
+    if root.live: Rectangle {
+        x: parent.width / 2 + 12px;
+        y: 9px;
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: Theme.action;
+    }
+
+    word := Text {
+        x: 2px;
+        y: 34px;
+        width: parent.width - 4px;
+        height: 16px;
+        text: root.label;
+        color: root.on ? Theme.gold : Theme.muted;
+        font-size: 11px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Focusable {
+        nav: "tab";
+        nav-index: root.index;
+    }
+}
+
+// The tabs on a phone, along the bottom, where a thumb is.
+export component TabBar inherits Rectangle {
+    height: 56px;
+    background: Theme.bar;
+    HorizontalLayout {
+        PhoneTab {
+            icon: @image-url("icons/pad.svg");
+            label: Tr.t("tab-play");
+            live: Shell.lobby-up && Shell.screen != Screen.play;
+            on: Shell.screen == Screen.play;
+            index: 0;
+        }
+
+        PhoneTab {
+            icon: @image-url("icons/film.svg");
+            label: Tr.t("tab-replays");
+            on: Shell.screen == Screen.replays;
+            index: 1;
+        }
+
+        PhoneTab {
+            icon: @image-url("icons/puzzle.svg");
+            label: Tr.t("tab-patches");
+            on: Shell.screen == Screen.patches;
+            index: 2;
+        }
+
+        PhoneTab {
+            icon: @image-url("icons/gear.svg");
+            label: Tr.t("tab-settings");
+            on: Shell.screen == Screen.settings;
+            index: 3;
+        }
+    }
+
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.line;
+    }
+}
+
+// On a phone, over the screen: a panel from the bottom, with its name and a
+// way to close it, as a click over it does (`close`). What it holds goes
+// under its name.
+export component Sheet inherits Rectangle {
+    in property <string> title;
+    in property <string> close;
+    // As tall as what it holds, or as there is room for.
+    in property <length> content: 100000px;
+    out property <length> room: panel.height - 56px;
+    background: Theme.shade;
+    TouchArea {
+        clicked => {
+            Nav.activate(root.close, 0);
+        }
+    }
+
+    panel := Rectangle {
+        y: parent.height - self.height;
+        height: min(parent.height - 72px, 56px + root.content);
+        background: Theme.panel;
+        // (A click on the panel isn't one beside it.)
+        TouchArea { }
+
+        Rectangle {
+            y: 0;
+            height: 1px;
+            background: Theme.control;
+        }
+
+        Title {
+            x: 16px;
+            y: 0;
+            width: parent.width - 80px;
+            height: 56px;
+            text: root.title;
+            font-size: 18px;
+            vertical-alignment: center;
+        }
+
+        IconButton {
+            x: parent.width - self.width - 6px;
+            y: 6px;
+            icon: @image-url("icons/close.svg");
+            icon-size: 18px;
+            label: Tr.t("playback-close");
+            nav: root.close;
+        }
+
+        Rectangle {
+            y: 56px;
+            height: root.room;
+            @children
+        }
+    }
+}
+
 export component Footer inherits Rectangle {
     height: 44px;
     background: Theme.bar;
@@ -280,7 +435,9 @@ export component Footer inherits Rectangle {
 }
 
 // The list: a click beside it closes it.
+// (On a phone it comes from the bottom, as wide as the window.)
 export component PickLayer inherits Rectangle {
+    background: Theme.phone ? Theme.shade : transparent;
     TouchArea {
         clicked => {
             Nav.activate("pick.close", 0);
@@ -288,10 +445,11 @@ export component PickLayer inherits Rectangle {
     }
 
     Rectangle {
-        x: Shell.pick-x;
-        y: Shell.pick-y;
-        width: Shell.pick-w;
-        height: Shell.pick-h;
+        property <length> all: rows.count * rows.pitch - rows.gap + 12px;
+        x: Theme.phone ? 0px : Shell.pick-x;
+        y: Theme.phone ? parent.height - self.height : Shell.pick-y;
+        width: Theme.phone ? parent.width : Shell.pick-w;
+        height: Theme.phone ? min(self.all, parent.height * 0.75) : Shell.pick-h;
         drop-shadow-blur: 24px;
         drop-shadow-color: #000000b0;
         background: Theme.panel;
@@ -307,7 +465,7 @@ export component PickLayer inherits Rectangle {
             height: parent.height - 12px;
             nav: "pick.rows";
             count: Shell.pick-rows.length;
-            row-height: 38px;
+            row-height: Theme.phone ? 44px : 38px;
             gap: 2px;
             for row[i] in Shell.pick-rows: Row {
                 y: i * rows.pitch;
@@ -344,9 +502,9 @@ export component AskLayer inherits Rectangle {
     box := VerticalLayout {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        width: 520px;
+        width: min(520px, parent.width - 32px);
         height: self.preferred-height;
-        padding: 28px;
+        padding: Theme.phone ? 20px : 28px;
         spacing: 18px;
         Title {
             text: Shell.ask-title;

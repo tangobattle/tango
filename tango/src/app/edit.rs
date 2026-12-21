@@ -17,12 +17,13 @@ use tango_gamesupport_common_dataview::model::{
     self, ChipEdit, Edit, NaviEdit, NavicustEdit, PatchCard56Edit, SaveModel,
 };
 use tango_gamesupport_common_dataview::rom::{self, ChipClass};
-use tango_gamesupport_common_dataview::save::{ChipCode, NavicustPart};
+use tango_gamesupport_common_dataview::save::{ChipCode, FolderLimits, NavicustPart};
 use tango_gamesupport_common_ui::rows::{chip_detail, emblem, emblem_tint, navi_name};
 use tango_gamesupport_common_ui::{Choices, Detail, Lists, Row, State, Tab, Then};
 use tango_library::storage::Storage as _;
 use tango_ui::{
-    BuildCount, EditPage, EditRow, EditView, Fact, GhostCell, NaviPlate, RowAct, RowActs, RowDrag, Screen, Shell,
+    BuildCount, BuildTab, EditPage, EditRow, EditView, Fact, GhostCell, NaviPlate, RowAct, RowActs, RowDrag, Screen,
+    Shell, Theme,
 };
 use unic_langid::LanguageIdentifier;
 
@@ -52,9 +53,11 @@ impl Page {
         }
     }
 
-    /// Where the focus begins on it.
-    fn main(self) -> &'static str {
+    /// Where the focus begins on it, and goes back to: a phone has no room
+    /// for the parts beside the NaviCust.
+    fn main(self, phone: bool) -> &'static str {
         match self {
+            Page::Navicust if phone => "edit.grid",
             Page::Navicust => "edit.right",
             _ => "edit.left",
         }
@@ -113,6 +116,8 @@ pub(super) struct Editing {
     own: State,
     /// The chip whose uses are being counted, and its row in the list.
     counting: Option<(usize, usize)>,
+    /// On a phone: what can go in it shows, in place of what is in it.
+    adding: bool,
     message: String,
     changed: bool,
 }
@@ -151,6 +156,12 @@ impl Editing {
             // (It has its own: `GameUi::sorts`.)
             Page::Own(_) => &[],
         }
+    }
+
+    /// The library's row that counts chip `id`'s uses.
+    fn row_counting(&self, id: usize) -> Option<usize> {
+        let counts = |entry: &Entry| matches!(entry, Entry::Counted(c) if *c == id);
+        self.entries.iter().position(counts)
     }
 
     fn sort(&self) -> Sort {
@@ -202,7 +213,8 @@ impl App {
         let pages = pages(model);
         let page_of = |tab| pages.iter().position(|p| Some(p.tab()) == tab);
         let page = page_of(shown).or_else(|| page_of(Some(Tab::Folder))).unwrap_or(0);
-        let main = pages.get(page).map_or("edit.left", |p| p.main());
+        let phone = self.ui.global::<Theme>().get_phone();
+        let main = pages.get(page).map_or("edit.left", |p| p.main(phone));
         let tags = model
             .save
             .view_chips()
@@ -224,6 +236,7 @@ impl App {
             hovered: None,
             own: State::default(),
             counting: None,
+            adding: false,
             message: String::new(),
             changed: false,
         });
@@ -251,10 +264,27 @@ impl App {
         }
         let model = &*model;
         let view = self.ui.global::<EditView>();
+        // (Whichever of the lists the focus is in, or on its way to.)
+        let adding = match self.nav.going().map(|key| key.id.as_str()) {
+            _ if !self.ui.global::<Theme>().get_phone() => false,
+            Some("edit.right" | "edit.search" | "edit.sort") => true,
+            Some("edit.left" | "edit.grid" | "edit.installed") => false,
+            _ => editing.adding,
+        };
+        if adding != editing.adding {
+            // (The row the finger was on goes with its list.)
+            editing.hovered = None;
+            editing.adding = adding;
+        }
+        view.set_adding(adding);
         view.set_title(crate::library::save_name(&self.config, &model.save_path).into());
         view.set_face(fonts_of(model).into());
-        let titles = editing.pages.iter().map(|p| page_name(&lang, *p).into()).collect();
-        view.set_tabs(list(titles));
+        let broken = build_view::broken(model);
+        let tabs = editing.pages.iter().map(|p| BuildTab {
+            text: page_name(&lang, *p).into(),
+            bad: broken.contains(&p.tab()),
+        });
+        view.set_tabs(list(tabs.collect()));
         view.set_tab(editing.page as i32);
         let own = own::of(model);
         let navis = own.as_ref().and_then(|own| own.navis());
@@ -275,16 +305,12 @@ impl App {
         view.set_file(files.map(|files| files.now()).unwrap_or_default().into());
         view.set_changed(editing.changed);
         view.set_message(editing.message.as_str().into());
-        let broken = !build_view::broken(model).is_empty();
-        view.set_state(
-            if broken {
-                t!(&lang, "edit-not-legal")
-            } else {
-                String::new()
-            }
-            .into(),
-        );
-        view.set_state_bad(broken);
+        // (What is wrong on the tab shown; or that something is on another.)
+        let mut problems = crate::violations::on_tab(&lang, model, editing.page().tab());
+        if problems.is_empty() && !broken.is_empty() {
+            problems.push(t!(&lang, "edit-not-legal"));
+        }
+        view.set_problems(problems.join("\n").into());
         let sorts = sort_names(&lang, model, editing);
         view.set_sort(sorts.get(editing.sort).cloned().unwrap_or_default().into());
         view.set_search(editing.search.as_str().into());
@@ -332,6 +358,12 @@ impl App {
             (Page::AutoBattleData, "edit.right") => {
                 if let Some(Entry::Counted(id)) = editing.entries.get(at) {
                     editing.counting = Some((*id, at));
+                }
+            }
+            // (Its counts show for a chip of the deck too, and can be typed.)
+            (Page::AutoBattleData, "edit.left") => {
+                if let Some(id) = editing.dealt.get(at).copied().flatten() {
+                    editing.counting = Some((id, editing.row_counting(id).unwrap_or(0)));
                 }
             }
             (Page::Own(_), "edit.left") => {
@@ -397,6 +429,11 @@ impl App {
             _ => focus,
         };
         view.set_acts(focus.map(|key| self.acts(key)).unwrap_or_else(no_acts));
+        // (A count is typed in the fields beside it.)
+        let does = focus
+            .filter(|_| page != Page::AutoBattleData)
+            .and_then(|key| self.does(key));
+        view.set_does(does.unwrap_or_default().into());
         let at = focus.map(|k| k.index.max(0) as usize).unwrap_or(at);
         let detail = match (page, focus.map(|k| k.id.as_str())) {
             (Page::Own(_), _) => focus
@@ -412,24 +449,38 @@ impl App {
             }
             (Page::Folder, Some("edit.left")) => model.save.view_chips().and_then(|v| {
                 let chip = v.chip(v.equipped_folder_index(), at)?;
-                Some(folder_chip_detail(lang, model, chip.id, chip.code))
+                Some(Detail {
+                    wrong: crate::violations::on_slot(lang, model, page.tab(), at),
+                    ..folder_chip_detail(lang, model, chip.id, chip.code)
+                })
             }),
             (Page::Cards, Some("edit.left")) => {
                 let card = model.save.view_patch_card56s().and_then(|v| v.patch_card(at));
-                card.map(|card| card_detail(lang, model, card.id))
+                card.map(|card| Detail {
+                    wrong: crate::violations::on_slot(lang, model, page.tab(), at),
+                    ..card_detail(lang, model, card.id)
+                })
             }
             (_, Some("edit.right")) => editing.entries.get(at).map(|entry| match entry {
-                Entry::Chip(id, code) => folder_chip_detail(lang, model, *id, *code),
+                Entry::Chip(id, code) => Detail {
+                    wrong: Adding::to(model, editing.replacing)
+                        .and_then(|adding| adding.breaks(lang, model, *id))
+                        .into_iter()
+                        .collect(),
+                    ..folder_chip_detail(lang, model, *id, *code)
+                },
                 Entry::Card(id) => card_detail(lang, model, *id),
                 Entry::Part(id) => part_detail(model, *id),
                 Entry::Counted(id) => chip_detail(lang, model, *id),
             }),
+            (Page::Navicust, _) => editing.held.as_ref().map(|held| part_detail(model, held.id)),
             _ => None,
         };
         let detail = detail.unwrap_or_default();
         view.set_detail_name(detail.name.into());
         view.set_detail_code(detail.code.into());
         view.set_detail_text(detail.text.into());
+        view.set_detail_wrong(detail.wrong.join("\n").into());
         view.set_detail_image(detail.image);
         let facts = detail.facts.into_iter().map(|(label, value)| Fact {
             label: label.into(),
@@ -471,6 +522,18 @@ impl App {
                 self.nav.focus("edit.grid", 0);
             }
             "edit.put-away" => self.off_press(2),
+            "edit.add" => {
+                let Some(editing) = &mut self.editing else { return };
+                editing.replacing = None;
+                editing.message.clear();
+                self.nav.focus("edit.right", 0);
+            }
+            "edit.close" => {
+                self.edit_back();
+            }
+            // (On a phone a tap says what it is: what can be done with it is
+            // under the list.)
+            "edit.left" | "edit.right" if self.on_phone() && !self.nav.by_keys() => {}
             "edit.left" => self.left_chosen(at),
             "edit.installed" => self.pick_up(at),
             "edit.right" => self.right_chosen(at),
@@ -494,7 +557,7 @@ impl App {
         editing.moving = None;
         editing.own = State::default();
         editing.message.clear();
-        let main = editing.page().main();
+        let main = editing.page().main(self.ui.global::<Theme>().get_phone());
         self.nav.focus(main, 0);
     }
 
@@ -542,20 +605,15 @@ impl App {
             // The keys go on to the library, for what to put there. The
             // pointer goes there by itself: the chip clicked stays the one
             // shown, and another click lets go of it.
-            Page::Folder if self.nav.by_keys() => {
+            Page::Folder if self.nav.by_keys() || self.ui.global::<Theme>().get_phone() => {
                 editing.replacing = Some(slot);
                 self.nav.focus("edit.right", 0);
             }
             Page::Folder => editing.replacing = Some(slot).filter(|_| editing.replacing != Some(slot)),
             Page::AutoBattleData => {
-                if let Some(Some(id)) = editing.dealt.get(slot) {
-                    let row = editing
-                        .entries
-                        .iter()
-                        .position(|e| matches!(e, Entry::Counted(c) if c == id));
-                    if let Some(row) = row {
-                        self.nav.focus("edit.right", row as i32);
-                    }
+                let row = editing.dealt.get(slot).copied().flatten();
+                if let Some(row) = row.and_then(|id| editing.row_counting(id)) {
+                    self.nav.focus("edit.right", row as i32);
                 }
             }
             Page::Own(_) => self.own_does(Row::Left(slot), None),
@@ -594,6 +652,7 @@ impl App {
     /// Enter on a row of the game's own page; or the row let go `onto`
     /// another of the left list.
     fn own_does(&mut self, row: Row, onto: Option<usize>) {
+        let goes = self.nav.by_keys() || self.on_phone();
         let (Some(editing), Some(model)) = (&mut self.editing, &self.library.model) else {
             return;
         };
@@ -607,7 +666,7 @@ impl App {
         editing.message.clear();
         match then {
             Then::Nothing => {}
-            Then::Right(row) if self.nav.by_keys() => self.nav.focus("edit.right", row as i32),
+            Then::Right(row) if goes => self.nav.focus("edit.right", row as i32),
             // (The pointer goes there by itself.)
             Then::Right(_) => {}
             Then::Edit(edits, to) => {
@@ -630,47 +689,14 @@ impl App {
         let (Some(editing), Some(model)) = (&mut self.editing, &self.library.model) else {
             return false;
         };
-        let Some(view) = model.save.view_chips() else {
+        let Some(adding) = Adding::to(model, editing.replacing) else {
             return false;
         };
-        let folder = view.equipped_folder_index();
-        let size = view.folder_size();
-        let filled = (0..size).filter(|&s| view.chip(folder, s).is_some()).count();
-        let replacing = editing.replacing.filter(|&s| view.chip(folder, s).is_some());
-        drop(view);
-        if replacing.is_none() && filled >= size {
-            editing.message = t!(&lang, "edit-folder-full");
+        if let Some(why_not) = adding.why_not(&lang, model, id) {
+            editing.message = why_not;
             return false;
         }
-        let limits = model
-            .save
-            .view_navi()
-            .map(|n| n.folder_limits(&*model.assets))
-            .unwrap_or_default();
-        let mut usage = FolderUsage::scan(model.save.as_ref(), model.assets.as_ref(), folder);
-        if let Some(slot) = replacing {
-            // (The chip replaced doesn't count against the one put in.)
-            let gone = model.save.view_chips().and_then(|v| v.chip(folder, slot));
-            if let Some(gone) = gone {
-                if let Some(n) = usage.copies.get_mut(&gone.id) {
-                    *n = n.saturating_sub(1);
-                }
-                if let Some(info) = model.assets.chip(gone.id) {
-                    match (info.dark(), info.class()) {
-                        (true, _) => usage.dark = usage.dark.saturating_sub(1),
-                        (false, ChipClass::Navi) => usage.navi = usage.navi.saturating_sub(1),
-                        (false, ChipClass::Mega) => usage.mega = usage.mega.saturating_sub(1),
-                        (false, ChipClass::Giga) => usage.giga = usage.giga.saturating_sub(1),
-                        _ => {}
-                    }
-                }
-            }
-        }
-        let issues = usage.chip_issues(model.assets.as_ref(), id, &limits, 1);
-        if let Some(issue) = issues.first() {
-            editing.message = reason(&lang, *issue);
-            return false;
-        }
+        let replacing = adding.replacing;
         editing.message.clear();
         editing.replacing = None;
         let chip = tango_gamesupport_common_dataview::save::Chip { id, code };
@@ -835,10 +861,37 @@ impl App {
         let did = self.nav.pointed(id, index);
         self.did(did);
         self.edit_key(match act {
+            RowAct::Enter => {
+                match id {
+                    "edit.left" => self.left_chosen(index.max(0) as usize),
+                    _ => self.right_chosen(index.max(0) as usize),
+                }
+                self.show_edit();
+                return;
+            }
             RowAct::Regular | RowAct::Switch => EditKey::Regular,
             RowAct::Tag => EditKey::Tag,
             RowAct::Remove => EditKey::Remove,
         });
+    }
+
+    /// What Enter does on a row, in a word; nothing, if it does nothing.
+    fn does(&self, key: &Key) -> Option<String> {
+        let (Some(editing), Some(model)) = (&self.editing, &self.library.model) else {
+            return None;
+        };
+        let lang = &self.config.language;
+        Some(match (editing.page(), key.id.as_str()) {
+            (Page::Folder, "edit.left") if (key.index.max(0) as usize) < self.movable() => t!(lang, "hint-replace"),
+            (Page::Folder, "edit.left") => t!(lang, "hint-add"),
+            (Page::Folder, "edit.right") if editing.replacing.is_some() => t!(lang, "hint-put-in"),
+            (Page::Folder | Page::Cards, "edit.right") => t!(lang, "hint-add"),
+            (Page::Navicust, "edit.installed") => t!(lang, "hint-pick-up"),
+            (Page::Navicust, "edit.right") => t!(lang, "hint-take"),
+            (Page::AutoBattleData, "edit.right") => t!(lang, "hint-type-count"),
+            (Page::Own(_), "edit.left" | "edit.right") => own::of(model)?.enter_hint(lang, row_of(key)?, &editing.own),
+            _ => return None,
+        })
     }
 
     /// Where row `from` of list `id`, being dragged, would go, let go at
@@ -1125,9 +1178,15 @@ impl App {
             self.show_edit();
             return true;
         }
+        let main = editing.page().main(self.ui.global::<Theme>().get_phone());
         if editing.held.is_some() {
             self.drop_held();
-            self.nav.focus("edit.right", 0);
+            self.nav.focus(main, 0);
+            self.show_edit();
+            return true;
+        }
+        if editing.adding && editing.page() == Page::Navicust {
+            self.nav.focus(main, 0);
             self.show_edit();
             return true;
         }
@@ -1136,8 +1195,15 @@ impl App {
             .focused()
             .is_some_and(|k| k.id == "edit.used" || k.id == "edit.second")
         {
-            let row = editing.counting.map_or(0, |(_, row)| row);
-            self.nav.focus("edit.right", row as i32);
+            // (On a phone they are under either list.)
+            let (id, row) = editing.counting.unzip();
+            match self.ui.global::<Theme>().get_phone() && !editing.adding {
+                true => {
+                    let row = editing.dealt.iter().position(|dealt| *dealt == id);
+                    self.nav.focus("edit.left", row.unwrap_or(0) as i32);
+                }
+                false => self.nav.focus("edit.right", row.unwrap_or(0) as i32),
+            }
             self.show_edit();
             return true;
         }
@@ -1376,7 +1442,7 @@ impl App {
             2 => self.put_away(),
             _ => self.drop_held(),
         }
-        self.nav.focus("edit.right", 0);
+        self.nav.focus(Page::Navicust.main(self.on_phone()), 0);
         self.show_edit();
     }
 
@@ -1435,7 +1501,7 @@ impl App {
             editing.message.clear();
         }
         self.apply(Edit::Navicust(NavicustEdit::AddPart(part)));
-        self.nav.focus("edit.right", 0);
+        self.nav.focus(Page::Navicust.main(self.on_phone()), 0);
     }
 
     // ---- The navi ----
@@ -1447,9 +1513,15 @@ impl App {
             return;
         }
         // By their emblems, in the rows the game's own order has.
+        // (As many as go in a row on a phone.)
         let current = model.save.view_navi().map(|n| n.navi());
         let mut ids = vec![];
-        let rows = model.assets.navi_order().iter().map(|row| {
+        let all = model.assets.navi_order().concat();
+        let order = match self.on_phone() {
+            true => all.chunks(4).collect(),
+            false => model.assets.navi_order().to_vec(),
+        };
+        let rows = order.iter().map(|row| {
             let plates = row.iter().map(|&id| {
                 ids.push(id);
                 NaviPlate {
@@ -1545,7 +1617,8 @@ impl App {
         self.editing = None;
         self.screen = Screen::Play;
         self.ui.global::<Shell>().set_screen(Screen::Play);
-        self.nav.enter("play", "saves");
+        self.nav
+            .enter("play", if self.on_phone() { "save.choose" } else { "saves" });
         self.show_build();
         self.show_hints();
     }
@@ -1616,59 +1689,40 @@ impl App {
             t!(lang, "hint-move"),
         ));
         let acts = self.nav.focused().map(|key| self.acts(key)).unwrap_or_else(no_acts);
+        // (On a button, or a field, Enter is that.)
+        let does = self.nav.focused().and_then(|key| self.does(key));
+        let on_row = matches!(focus, "edit.left" | "edit.right" | "edit.installed");
+        let does = does.or_else(|| (!on_row).then(|| t!(lang, "hint-choose")));
+        let remove = (if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove"));
         match (editing.page(), focus) {
-            (Page::Folder, "edit.left") => {
-                hints.push((enter, t!(lang, "hint-replace")));
-                if acts.regular {
-                    hints.push((if pad { vec!["Y"] } else { vec!["R"] }, t!(lang, "hint-regular")));
-                }
-                if acts.tag {
-                    hints.push((if pad { vec!["SELECT"] } else { vec!["T"] }, t!(lang, "hint-tag")));
-                }
-                if acts.remove {
-                    hints.push((if pad { vec!["START"] } else { vec!["M"] }, t!(lang, "hint-reorder")));
-                    hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove")));
-                }
-            }
-            (Page::Cards, "edit.left") if acts.remove => {
-                hints.push((if pad { vec!["START"] } else { vec!["M"] }, t!(lang, "hint-reorder")));
-                hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove")));
-            }
-            (Page::Navicust, "edit.installed") => {
-                hints.push((enter, t!(lang, "hint-pick-up")));
-                hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove")));
-            }
-            (Page::Own(_), "edit.left" | "edit.right") => {
-                let row = self.nav.focused().and_then(row_of);
-                let own = self.library.model.as_ref().and_then(own::of);
-                if let Some((row, own)) = row.zip(own) {
-                    hints.push((enter, own.enter_hint(lang, row, &editing.own)));
-                    let left = match row {
-                        Row::Left(at) => Some(at),
-                        Row::Right(_) => None,
-                    };
-                    if left.is_some_and(|at| own.switch(at).is_some()) {
-                        hints.push((if pad { vec!["Y"] } else { vec!["R"] }, t!(lang, "hint-switch")));
-                    }
-                    if left.is_some_and(|at| own.remove(at).is_some()) {
-                        hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove")));
-                    }
-                }
-            }
             (Page::AutoBattleData, "edit.right" | "edit.used" | "edit.second") => {
                 hints.push((
                     if pad { vec!["◀", "▶"] } else { vec!["←", "→"] },
                     t!(lang, "hint-count"),
                 ));
                 if focus == "edit.right" {
-                    hints.push((enter, t!(lang, "hint-type-count")));
+                    hints.extend(does.map(|does| (enter, does)));
                 }
                 hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-zero")));
             }
-            (Page::Folder, "edit.right") if editing.replacing.is_some() => hints.push((enter, t!(lang, "hint-put-in"))),
-            (Page::Navicust, "edit.right") => hints.push((enter, t!(lang, "hint-take"))),
-            (Page::Cards, "edit.right") => hints.push((enter, t!(lang, "hint-add"))),
-            _ => hints.push((enter, t!(lang, "hint-choose"))),
+            (page, _) => {
+                hints.extend(does.map(|does| (enter, does)));
+                if acts.regular {
+                    hints.push((if pad { vec!["Y"] } else { vec!["R"] }, t!(lang, "hint-regular")));
+                }
+                if acts.switch {
+                    hints.push((if pad { vec!["Y"] } else { vec!["R"] }, t!(lang, "hint-switch")));
+                }
+                if acts.tag {
+                    hints.push((if pad { vec!["SELECT"] } else { vec!["T"] }, t!(lang, "hint-tag")));
+                }
+                if acts.remove {
+                    if matches!(page, Page::Folder | Page::Cards) {
+                        hints.push((if pad { vec!["START"] } else { vec!["M"] }, t!(lang, "hint-reorder")));
+                    }
+                    hints.push(remove);
+                }
+            }
         }
         if editing.pages.len() > 1 {
             hints.push((if pad { vec!["L", "R"] } else { vec!["Q", "W"] }, t!(lang, "hint-tab")));
@@ -1755,17 +1809,82 @@ fn show_lists(view: &EditView, lists: Lists) {
     view.set_right_title(lists.right_title.into());
 }
 
+/// The folder, as a chip put in it from the library finds it.
+struct Adding {
+    /// The slot whose chip it replaces.
+    replacing: Option<usize>,
+    /// What there is of each kind besides the chip replaced, which doesn't
+    /// count against the one put in.
+    usage: FolderUsage,
+    limits: FolderLimits,
+    full: bool,
+}
+
+impl Adding {
+    fn to(model: &SaveModel, replacing: Option<usize>) -> Option<Adding> {
+        let view = model.save.view_chips()?;
+        let folder = view.equipped_folder_index();
+        let size = view.folder_size();
+        let filled = (0..size).filter(|&s| view.chip(folder, s).is_some()).count();
+        let gone = replacing.and_then(|slot| Some((slot, view.chip(folder, slot)?)));
+        let mut usage = FolderUsage::scan(model.save.as_ref(), model.assets.as_ref(), folder);
+        if let Some((_, gone)) = &gone {
+            if let Some(n) = usage.copies.get_mut(&gone.id) {
+                *n = n.saturating_sub(1);
+            }
+            if let Some(info) = model.assets.chip(gone.id) {
+                match (info.dark(), info.class()) {
+                    (true, _) => usage.dark = usage.dark.saturating_sub(1),
+                    (false, ChipClass::Navi) => usage.navi = usage.navi.saturating_sub(1),
+                    (false, ChipClass::Mega) => usage.mega = usage.mega.saturating_sub(1),
+                    (false, ChipClass::Giga) => usage.giga = usage.giga.saturating_sub(1),
+                    _ => {}
+                }
+            }
+        }
+        Some(Adding {
+            replacing: gone.as_ref().map(|(slot, _)| *slot),
+            usage,
+            limits: folder_limits(model),
+            full: gone.is_none() && filled >= size,
+        })
+    }
+
+    fn takes(&self, model: &SaveModel, id: usize) -> bool {
+        !self.full
+            && self
+                .usage
+                .chip_issues(model.assets.as_ref(), id, &self.limits, 1)
+                .is_empty()
+    }
+
+    /// Why chip `id` can't be put in; nothing, if it can.
+    fn why_not(&self, lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> Option<String> {
+        if self.full {
+            return Some(t!(lang, "edit-folder-full"));
+        }
+        self.breaks(lang, model, id)
+    }
+
+    /// The rule that chip `id` put in would break, if one.
+    fn breaks(&self, lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> Option<String> {
+        let issues = self.usage.chip_issues(model.assets.as_ref(), id, &self.limits, 1);
+        issues.first().map(|issue| reason(lang, *issue))
+    }
+}
+
+fn folder_limits(model: &SaveModel) -> FolderLimits {
+    let navi = model.save.view_navi();
+    navi.map(|n| n.folder_limits(&*model.assets)).unwrap_or_default()
+}
+
 fn show_folder(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, editing: &mut Editing) {
     let Some(chips) = model.save.view_chips() else { return };
     let folder = chips.equipped_folder_index();
     let size = chips.folder_size();
     let regular = chips.regular_chip_index(folder).flatten();
     let tags: Vec<usize> = editing.tags.clone();
-    let limits = model
-        .save
-        .view_navi()
-        .map(|n| n.folder_limits(&*model.assets))
-        .unwrap_or_default();
+    let limits = folder_limits(model);
     let usage = FolderUsage::scan(model.save.as_ref(), model.assets.as_ref(), folder);
     let selections = FolderSelections {
         regular,
@@ -1786,19 +1905,13 @@ fn show_folder(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, ed
             &limits,
             selections,
         );
-        let mut note = vec![];
-        if regular == Some(slot) {
-            note.push("REG");
-        }
-        if tags.contains(&slot) {
-            note.push("TAG");
-        }
         EditRow {
             place: (slot + 1).to_string().into(),
             icon: line.icon,
             name: line.name,
             kind: line.kind,
-            note: note.join(" ").into(),
+            regular: regular == Some(slot),
+            tag: tags.contains(&slot),
             code: chip.map(|c| c.code.to_string()).unwrap_or_default().into(),
             off: line.off,
             bad: !issues.is_empty(),
@@ -1853,14 +1966,13 @@ fn show_folder(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, ed
     let search = editing.search.to_lowercase();
     let mut entries = chip_entries(model, editing.sort());
     entries.retain(|(_, name, _)| search.is_empty() || name.to_lowercase().contains(&search));
-    let full = filled >= size && editing.replacing.is_none();
+    let adding = Adding::to(model, editing.replacing);
     let have_mb = model.assets.chips_have_mb();
     let rows: Vec<EditRow> = entries
         .iter()
         .map(|(id, _, code)| {
             let line = build_view::chip_line(lang, model, Some(*id));
             let info = model.assets.chip(*id);
-            let addable = !full && usage.chip_issues(model.assets.as_ref(), *id, &limits, 1).is_empty();
             let mut side = vec![];
             if let Some(info) = &info {
                 if info.attack_power() > 0 {
@@ -1876,7 +1988,7 @@ fn show_folder(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, ed
                 kind: line.kind,
                 code: code.to_string().into(),
                 side: side.join("  ").into(),
-                off: !addable,
+                off: !adding.as_ref().is_some_and(|adding| adding.takes(model, *id)),
                 ..Default::default()
             }
         })

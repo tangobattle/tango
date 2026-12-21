@@ -69,6 +69,8 @@ const PATCH_CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(15
 enum Over {
     Nothing,
     Games,
+    /// On a phone, the game's saves.
+    Saves,
     Pick(Pick),
     Ask(Ask),
 }
@@ -748,7 +750,7 @@ impl App {
         }
         match self.over {
             _ if self.capturing.is_some() => {}
-            Over::Games | Over::Pick(_) => hints.push(hint(escape, t!(lang, "hint-close"))),
+            Over::Games | Over::Saves | Over::Pick(_) => hints.push(hint(escape, t!(lang, "hint-close"))),
             // (Nothing stops an update that is going in.)
             Over::Ask(Ask::Update) if !self.update_asked() => hints.clear(),
             Over::Ask(_) => hints.push(hint(escape, t!(lang, "hint-cancel"))),
@@ -906,6 +908,14 @@ impl App {
 
     /// The window's size changed (and the scale with it).
     pub fn resized(&mut self) {
+        // (Turned on its side, a phone has the saves on the screen itself.)
+        if matches!(self.over, Over::Saves) && !self.on_phone() {
+            self.close();
+        }
+        // (And its editor both lists.)
+        if self.screen == Screen::Edit {
+            self.show_edit();
+        }
         self.place_pictures();
         self.remember_window_size();
     }
@@ -1159,6 +1169,9 @@ impl App {
             self.close_render();
             return;
         }
+        if matches!(self.over, Over::Nothing) && self.close_detail() {
+            return;
+        }
         match self.over {
             Over::Nothing if matches!(self.screen, Screen::Game | Screen::Welcome) => {}
             Over::Nothing if self.screen == Screen::Play && self.in_lobby() => self.leave(),
@@ -1176,11 +1189,14 @@ impl App {
         let prefix = match std::mem::replace(&mut self.over, Over::Nothing) {
             Over::Nothing => return,
             Over::Games => "games.",
+            Over::Saves => "saves",
             Over::Pick(_) => "pick.",
             Over::Ask(_) => "dialog.",
         };
         self.nav.close(prefix);
-        self.ui.global::<PlayView>().set_choosing(false);
+        let play = self.ui.global::<PlayView>();
+        play.set_choosing(false);
+        play.set_choosing_save(false);
         self.ui.global::<EditView>().set_choosing_navi(false);
         let shell = self.ui.global::<Shell>();
         shell.set_picking(false);
@@ -1199,6 +1215,7 @@ impl App {
         if self.replays.render.open {
             self.close_render();
         }
+        self.ui.global::<Shell>().set_detail(false);
         if self.screen == screen {
             // (Its tab chosen again: what it shows is read again.)
             match screen {
@@ -1246,8 +1263,19 @@ impl App {
             "game" => self.choose_game(),
             "games.tile" => self.pick_game(at),
             "dialog.cancel" if matches!(self.over, Over::Ask(Ask::Update)) => self.skip_update(),
-            "games.close" | "pick.close" | "dialog.cancel" => self.close(),
-            "saves" => self.pick_save(at),
+            "games.close" | "saves.close" | "pick.close" | "dialog.cancel" => self.close(),
+            "back" => self.back(),
+            "save.choose" => self.choose_save(),
+            "saves" => {
+                self.pick_save(at);
+                if matches!(self.over, Over::Saves) {
+                    self.close();
+                }
+            }
+            "saves.new" => {
+                self.close();
+                self.new_save();
+            }
             "save.new" => self.new_save(),
             "save.menu" => self.save_menu(),
             "patch" => self.pick_patch(),
@@ -1271,6 +1299,7 @@ impl App {
             "fight" => self.start_fight(),
             "save.edit" => self.edit_save(),
             id if id.starts_with("edit.") => self.activate_edit(id, at),
+            "lobby.page" => self.ui.global::<LobbyView>().set_page(at as i32),
             id if id.starts_with("lobby.") => self.activate_lobby(id),
             "solo" => self.play(Kind::Solo),
             "training" => self.play(Kind::Training),
@@ -1299,7 +1328,10 @@ impl App {
     /// Put the focus on the save chosen, in its list.
     fn focus_save(&mut self) {
         let at = self.ui.global::<PlayView>().get_save().max(0);
-        self.nav.focus("saves", at);
+        match self.on_phone() {
+            true => self.nav.focus("save.choose", 0),
+            false => self.nav.focus("saves", at),
+        }
     }
 
     /// Put the focus on the replay chosen, in its list.
@@ -1318,6 +1350,46 @@ impl App {
         self.show_games();
         self.show_seen();
         self.show_hints();
+    }
+
+    /// On a phone, the saves over the screen, the one chosen marked.
+    fn choose_save(&mut self) {
+        let view = self.ui.global::<PlayView>();
+        let at = view.get_save().max(0);
+        self.over = Over::Saves;
+        self.nav.open("saves", Key::new("saves", at));
+        view.set_choosing_save(true);
+        self.show_hints();
+    }
+
+    /// Whether the window is a phone's, held upright.
+    fn on_phone(&self) -> bool {
+        self.ui.global::<Theme>().get_phone()
+    }
+
+    /// Something was chosen in the screen's list: on a phone it takes the
+    /// list's place.
+    fn show_chosen(&mut self) {
+        if self.on_phone() {
+            self.ui.global::<Shell>().set_detail(true);
+        }
+    }
+
+    /// The list again, if what is chosen in it has its place.
+    fn close_detail(&mut self) -> bool {
+        if !self.on_phone() || !self.ui.global::<Shell>().get_detail() {
+            return false;
+        }
+        match self.screen {
+            Screen::Replays => self.focus_replay(),
+            Screen::Patches => {
+                let at = self.ui.global::<tango_ui::PatchesView>().get_selected().max(0);
+                self.nav.focus("patches.list", at);
+            }
+            _ => return false,
+        }
+        self.ui.global::<Shell>().set_detail(false);
+        true
     }
 
     fn pick_game(&mut self, at: usize) {

@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::time::Duration;
 use tango_match::screens::{Arrangement, Stacking};
 use tango_session::Priming;
-use tango_ui::{Game, PickRow, Screen, Shell};
+use tango_ui::{Game, PickRow, Screen, Shell, Theme};
 use web_time::Instant;
 
 /// How long the word on reaching the menu stays as a game starts.
@@ -223,6 +223,7 @@ impl App {
         let touch = crate::web::pad::wanted();
         ui.set_tip(matches!(running.kind, Kind::Solo | Kind::Fight) && !touch);
         ui.set_training_bar(running.kind == Kind::Training && !touch);
+        ui.set_touch(touch);
         self.playing = Some(Playing {
             running,
             seq,
@@ -446,13 +447,14 @@ impl App {
         let size = window.size();
         let (mut w, h) = (size.width as f32, size.height as f32);
         // (The build drawers take the sides of the window: the game goes
-        // between them, as the window draws them.)
-        // (Two leave the game more room than one does.)
+        // between them, as the window draws them. Two leave the game more
+        // room than one does; and on a phone they are over it.)
+        let phone = self.ui.global::<Theme>().get_phone();
         let most = if playing.shown == [true; 2] { 0.35 } else { 0.45 };
         let drawer = |width: f32| width.clamp(280.0, w / factor * most) * factor;
         let [mine, theirs] = self.config.host.pvp_setup_pane_widths;
-        let left = if playing.shown[0] { drawer(mine) } else { 0.0 };
-        if playing.shown[1] {
+        let left = if playing.shown[0] && !phone { drawer(mine) } else { 0.0 };
+        if playing.shown[1] && !phone {
             w -= drawer(theirs);
         }
         w -= left;
@@ -467,6 +469,16 @@ impl App {
         let bar = self.ui.global::<Game>().get_training_bar();
         let whole = h;
         let h = if bar { h - (TRAINING_BAR * factor).round() } else { h };
+        // (The pad on the screen, where there is one; under the picture, on
+        // a phone held upright. A replay has none.)
+        #[cfg(not(target_arch = "wasm32"))]
+        let pad: Option<(f32, f32)> = None;
+        #[cfg(target_arch = "wasm32")]
+        let pad = (crate::web::pad::wanted() && playing.running.kind != Kind::Replay).then(crate::web::pad::room);
+        let (top, h) = match pad {
+            Some((top, foot)) if foot > 0.0 => (top, h - top - foot),
+            _ => (0.0, h),
+        };
         let view = match playing.running.kind {
             Kind::Training | Kind::Replay => self.config.host.opponent_view,
             Kind::Solo | Kind::Fight => OpponentView::Off,
@@ -481,30 +493,26 @@ impl App {
         let steps = |h: f32| (w / columns / native.0 as f32).min(h / rows / native.1 as f32).floor();
         let fractional = fractional || (steps(h) < 2.0 && steps(h) < steps(whole));
         let (main, other) = match view {
-            OpponentView::Off => (fit((left, 0.0, w, h), native, fractional, (0.5, 0.5)), None),
+            OpponentView::Off => (fit((left, top, w, h), native, fractional, (0.5, 0.5)), None),
             OpponentView::StackHorizontally => (
-                fit((0.0, 0.0, w / 2.0, h), native, fractional, (1.0, 0.5)),
-                Some(fit((w / 2.0, 0.0, w / 2.0, h), native, fractional, (0.0, 0.5))),
+                fit((0.0, top, w / 2.0, h), native, fractional, (1.0, 0.5)),
+                Some(fit((w / 2.0, top, w / 2.0, h), native, fractional, (0.0, 0.5))),
             ),
             OpponentView::StackVertically => (
-                fit((0.0, 0.0, w, h / 2.0), native, fractional, (0.5, 1.0)),
-                Some(fit((0.0, h / 2.0, w, h / 2.0), native, fractional, (0.5, 0.0))),
+                fit((0.0, top, w, h / 2.0), native, fractional, (0.5, 1.0)),
+                Some(fit((0.0, top + h / 2.0, w, h / 2.0), native, fractional, (0.5, 0.0))),
             ),
             OpponentView::PictureInPicture => {
-                let main = fit((0.0, 0.0, w, h), native, fractional, (0.5, 0.5));
+                let main = fit((0.0, top, w, h), native, fractional, (0.5, 0.5));
                 let scale = main.2 / native.0 as f32 / 3.0;
                 let scale = if fractional { scale } else { scale.floor().max(1.0) };
                 let (pw, ph) = (native.0 as f32 * scale, native.1 as f32 * scale);
                 let margin = (16.0 * factor).round();
                 // (A replay's bar and buttons are along the bottom, and so is
                 // most of the pad on the screen.)
-                #[cfg(not(target_arch = "wasm32"))]
-                let pad: Option<f32> = None;
-                #[cfg(target_arch = "wasm32")]
-                let pad = crate::web::pad::wanted().then(crate::web::pad::shoulders);
                 let y = match (playing.running.kind, pad) {
                     (Kind::Replay, _) => margin,
-                    (_, Some(shoulders)) => (shoulders + margin).round(),
+                    (_, Some((top, _))) => (top + margin).round(),
                     (_, None) => (h - ph - margin).round(),
                 };
                 (main, Some(((w - pw - margin).round(), y, pw, ph)))
@@ -732,6 +740,10 @@ impl App {
         let Some(playing) = &mut self.playing else { return };
         let had = playing.setup.is_some();
         playing.menu = true;
+        // (On a phone each is as wide as the window: one at a time.)
+        if self.ui.global::<Theme>().get_phone() {
+            playing.shown = [false; 2];
+        }
         playing.shown[side] = true;
         playing.setup = Some(side);
         playing.held.clear();
@@ -799,8 +811,9 @@ impl App {
     /// A control of a drawer, by click or by key: `side`'s, called `what`.
     pub(super) fn activate_drawer(&mut self, side: usize, what: &str, at: usize) {
         match what {
-            "resume" => self.resume_beside_setups(),
-            "close" => self.close_drawer(side),
+            // (On a phone it is over the game.)
+            "resume" if !self.on_phone() => self.resume_beside_setups(),
+            "resume" | "close" => self.close_drawer(side),
             "tab" => {
                 let Some(model) = &self.fight.setups[side] else { return };
                 let tab = build_view::tabs(model).get(at).copied();

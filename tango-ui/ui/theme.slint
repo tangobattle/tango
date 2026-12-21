@@ -3,7 +3,9 @@
 //
 // Lengths are in units of the 1280 by 800 reference window: the app sets
 // the window's scale so one `px` here is one unit, whatever the window's
-// size, so nothing in these files multiplies by a scale.
+// size, so nothing in these files multiplies by a scale. A phone held
+// upright (`Theme.phone`) is at least 400 by 720 of them, and a screen there
+// is one column, as wide as it is.
 
 import "../fonts/chakra-petch/ChakraPetch-SemiBold.ttf";
 import "../fonts/chakra-petch/ChakraPetch-Bold.ttf";
@@ -76,6 +78,13 @@ export global Theme {
     in property <string> body: "Noto Sans";
     // Tracking spreads Latin capitals; it only gaps other scripts.
     in property <bool> tracked: true;
+
+    // The window is a phone's, held upright.
+    in property <bool> phone;
+    // The room between the window's edge and what is on it; and what the key
+    // hints take of its height.
+    out property <length> margin: root.phone ? 16px : 32px;
+    out property <length> hints: root.phone ? 0px : 44px;
 
     out property <duration> quick: 90ms;
     out property <duration> brisk: 160ms;

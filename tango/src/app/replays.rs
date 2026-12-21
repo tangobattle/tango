@@ -1207,6 +1207,7 @@ impl App {
         match id {
             "replays.list" => {
                 self.replays.chosen = self.replays.paths.get(at).cloned();
+                self.show_chosen();
             }
             "replays.side" => {
                 self.replays.side = at.min(1);

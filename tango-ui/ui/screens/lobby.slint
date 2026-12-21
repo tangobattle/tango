@@ -42,6 +42,8 @@ export global LobbyView {
     in property <string> ready-text;
     in property <bool> can-ready;
     in property <bool> ready-on;
+    // On a phone, what of it shows: the match (0), or this side's setup (1).
+    in property <int> page;
 }
 
 // READY or NOT READY, as a mark at the right of a side's box.
@@ -69,12 +71,12 @@ component SideBox inherits Rectangle {
     background: root.mine ? @linear-gradient(100deg, Theme.you-deep 0%, Theme.you-fade 75%) : @linear-gradient(260deg, Theme.them-deep 0%, Theme.them-fade 75%);
     border-width: 1px;
     border-color: root.mine ? Theme.you-line : Theme.them-line;
-    min-height: 140px;
+    min-height: Theme.phone ? 104px : 140px;
     HorizontalLayout {
-        padding-left: 18px;
-        padding-right: 18px;
-        padding-top: 14px;
-        padding-bottom: 14px;
+        padding-left: Theme.phone ? 14px : 18px;
+        padding-right: self.padding-left;
+        padding-top: Theme.phone ? 8px : 14px;
+        padding-bottom: self.padding-top;
         spacing: 12px;
         @children
     }
@@ -107,7 +109,7 @@ component Side inherits SideBox {
             text: root.name;
             color: Theme.text;
             font-family: Theme.display;
-            font-size: 30px;
+            font-size: Theme.phone ? 24px : 30px;
             font-weight: 700;
             overflow: elide;
         }
@@ -196,7 +198,7 @@ component Stepper inherits Rectangle {
 // once they are here; then this side, then the match's terms.
 export component LobbyColumn inherits Rectangle {
     VerticalLayout {
-        spacing: 12px;
+        spacing: Theme.phone ? 8px : 12px;
         if !LobbyView.here: SideBox {
             mine: false;
             VerticalLayout {
@@ -280,8 +282,8 @@ export component LobbyColumn inherits Rectangle {
             }
 
             VerticalLayout {
-                padding: 20px;
-                padding-top: 16px;
+                padding: Theme.phone ? 14px : 20px;
+                padding-top: Theme.phone ? 10px : 16px;
         VerticalLayout {
             spacing: 2px;
             Label {
@@ -353,7 +355,7 @@ export component LobbyActions inherits HorizontalLayout {
     spacing: 12px;
     Button {
         height: 52px;
-        least: 180px;
+        least: Theme.phone ? 160px : 180px;
         kind: LobbyView.ready-on ? ButtonKind.plain : ButtonKind.main;
         font-size: 20px;
         text: LobbyView.ready-text;
@@ -361,7 +363,11 @@ export component LobbyActions inherits HorizontalLayout {
         nav: "lobby.ready";
     }
 
-    Text {
+    // (On a phone it is over them.)
+    if Theme.phone: Rectangle {
+        horizontal-stretch: 1;
+    }
+    if !Theme.phone: Text {
         horizontal-stretch: 1;
         text: LobbyView.verdict;
         color: LobbyView.verdict-bad ? Theme.bad : Theme.soft;
