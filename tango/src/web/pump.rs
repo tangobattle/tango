@@ -21,6 +21,7 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
 use crate::audio::LateBinder;
+use crate::pace::Cadence;
 
 /// A game's driver, as the pump ticks it.
 pub trait Driven {
@@ -73,9 +74,6 @@ impl Driven for Replay {
     }
 }
 
-/// How much lost time one pump makes up: a stall longer than this is
-/// dropped, not raced through.
-const MAX_CATCHUP_MS: f64 = 250.0;
 /// Ticks one pump may run.
 const MAX_TICKS_PER_PUMP: u32 = 8;
 /// Nor does it start another tick once it has taken this long: a game too
@@ -95,9 +93,7 @@ const PREFETCH_MOST_OWED_MS: f64 = 100.0;
 
 struct Game {
     driver: Box<dyn Driven>,
-    last_ms: f64,
-    /// Ticks owed.
-    debt: f64,
+    cadence: Cadence,
     /// The time the keyframes have in this frame; below zero, what they
     /// took of the frames to come.
     prefetch_ms: f64,
@@ -134,8 +130,7 @@ pub fn start(driver: Box<dyn Driven>) {
     PUMP.with(|p| {
         *p.game.borrow_mut() = Some(Game {
             driver,
-            last_ms: now_ms(),
-            debt: 0.0,
+            cadence: Cadence::new(now_ms()),
             prefetch_ms: 0.0,
             over: false,
         });
@@ -191,16 +186,18 @@ fn open_sound() {
 pub fn pump_now() {
     let late = PUMP.with(|p| now_ms() - p.last_frame_ms.get() >= FALLBACK_AFTER_MS);
     if late {
-        pump(false);
+        pump(None);
     }
 }
 
-fn pump(on_frame: bool) {
-    let now = now_ms();
+/// Advance the game: to an animation frame's time, or with none to now.
+/// (A frame's own time, not when its callback came round: that is late, and
+/// each time by another bit.)
+fn pump(frame: Option<f64>) {
     PUMP.with(|p| {
         let mut slot = p.game.borrow_mut();
         let Some(game) = slot.as_mut() else { return };
-        if !game.over && !game.step(now, on_frame) {
+        if !game.over && !game.step(frame) {
             game.over = true;
             // Wound down now, at its end, as a desktop thread's loop does
             // as it leaves: the session tells the app it's over.
@@ -220,15 +217,14 @@ fn pump(on_frame: bool) {
 
 impl Game {
     /// One pump's worth. `false` once the game is over.
-    fn step(&mut self, now: f64, on_frame: bool) -> bool {
-        let elapsed = (now - self.last_ms).clamp(0.0, MAX_CATCHUP_MS);
-        self.last_ms = now;
+    fn step(&mut self, frame: Option<f64>) -> bool {
+        let now = now_ms();
         let fps = self.driver.fps_target().max(1.0) as f64;
-        self.debt += elapsed * fps / 1000.0;
-        let mut budget = MAX_TICKS_PER_PUMP;
-        while self.debt >= 1.0 && budget > 0 {
-            self.debt -= 1.0;
-            budget -= 1;
+        let elapsed = self.cadence.frame(frame.unwrap_or(now), fps);
+        for _ in 0..MAX_TICKS_PER_PUMP {
+            if !self.cadence.take() {
+                break;
+            }
             if !self.driver.tick() {
                 return false;
             }
@@ -236,15 +232,12 @@ impl Game {
                 break;
             }
         }
-        // (What couldn't be run isn't owed forever: one long stall would
-        // be a fast-forward for good.)
-        self.debt = self.debt.min(1.0);
 
         // What the frame has left over goes to the keyframes, judged
         // against this frame's own interval. A slice may run past it, and
         // the frames after make up for it: a DS pair's never fits in one,
         // and has to come round all the same.
-        if on_frame {
+        if frame.is_some() {
             let interval = elapsed.clamp(8.0, 33.0);
             let until = now + PREFETCH_UNTIL_MS.min(interval * PREFETCH_FRAME_SHARE);
             let left = (until - now_ms()).max(PREFETCH_LEAST_MS);
@@ -289,12 +282,12 @@ fn schedule_frame() {
         }
         let mut slot = p.raf.borrow_mut();
         let callback = slot.get_or_insert_with(|| {
-            Closure::new(|_: f64| {
+            Closure::new(|at: f64| {
                 PUMP.with(|p| {
                     p.raf_pending.set(false);
                     p.last_frame_ms.set(now_ms());
                 });
-                pump(true);
+                pump(Some(at));
                 if running() {
                     schedule_frame();
                 }

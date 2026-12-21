@@ -202,8 +202,10 @@ embed-resource = "1"
 windows-core.workspace = true
 
 # macOS: the app menu's Quit (⌘Q) goes through the window's close (see
-# `platform::mac_quit`); the objc2 generation winit uses.
+# `platform::mac_quit`); the objc2 generation winit uses. And a game's
+# thread is woken on time (`platform::wake_on_time`).
 [target.'cfg(target_os = "macos")'.dependencies]
+mach2 = "0.6"
 objc2 = "0.5"
 
 # Enables the browser's randomness for the crates that use it.

@@ -20,6 +20,7 @@ mod markdown;
 mod nav;
 mod navicust;
 mod own;
+mod pace;
 #[cfg(not(target_arch = "wasm32"))]
 mod platform;
 mod session;

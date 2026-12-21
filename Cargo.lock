@@ -7203,6 +7203,7 @@ dependencies = [
  "js-sys",
  "libc",
  "log",
+ "mach2 0.6.0",
  "minidumper",
  "mmpx",
  "objc2 0.5.2",

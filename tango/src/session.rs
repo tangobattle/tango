@@ -8,6 +8,8 @@
 
 use crate::audio;
 use crate::library::STORAGE;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::pace::Pacer;
 use std::path::PathBuf;
 use std::time::Duration;
 use tango_library::loadout::Selection;
@@ -194,34 +196,6 @@ impl SaveBackup {
             return;
         }
         self.writeback.mark_written(file);
-    }
-}
-
-/// The pace of a thread that runs a game: a frame each `1/fps`, by
-/// deadlines that don't drift. Fallen far behind (a debugger, a laptop's
-/// lid), it starts again from now rather than run to catch up.
-#[cfg(not(target_arch = "wasm32"))]
-struct Pacer {
-    next: Instant,
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl Pacer {
-    const RESYNC_AFTER: Duration = Duration::from_millis(250);
-
-    fn new() -> Pacer {
-        Pacer { next: Instant::now() }
-    }
-
-    fn wait(&mut self, fps: f32) {
-        let fps = if fps > 0.0 { fps } else { 60.0 };
-        self.next += Duration::from_secs_f64(1.0 / fps as f64);
-        let now = Instant::now();
-        if self.next > now {
-            std::thread::sleep(self.next - now);
-        } else if now - self.next > Pacer::RESYNC_AFTER {
-            self.next = now;
-        }
     }
 }
 
