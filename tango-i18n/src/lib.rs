@@ -76,7 +76,9 @@ mod tests {
 
     fn sources(dir: &str, extension: &str) -> Vec<String> {
         let mut out = vec![];
-        let mut dirs = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(dir)];
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(dir);
+        // (Not every game's UI has markup of its own.)
+        let mut dirs: Vec<_> = dir.exists().then_some(dir).into_iter().collect();
         while let Some(dir) = dirs.pop() {
             for entry in std::fs::read_dir(dir).unwrap() {
                 let path = entry.unwrap().path();
@@ -105,12 +107,16 @@ mod tests {
     #[test]
     fn every_key_used_exists() {
         let mut keys = vec![];
-        for text in &sources("../tango-ui/ui", "slint") {
-            keys.extend(literals(text, "Tr.t(").iter().map(|k| k.to_string()));
-            keys.extend(literals(text, "Tr.up(").iter().map(|k| k.to_string()));
-        }
         let speakers = speakers();
         assert!(speakers.len() > 1, "found only {speakers:?}");
+        for text in speakers
+            .iter()
+            .chain([&"tango-ui".to_string()])
+            .flat_map(|name| sources(&format!("../{name}/ui"), "slint"))
+        {
+            keys.extend(literals(&text, "Tr.t(").iter().map(|k| k.to_string()));
+            keys.extend(literals(&text, "Tr.up(").iter().map(|k| k.to_string()));
+        }
         for text in speakers
             .iter()
             .flat_map(|name| sources(&format!("../{name}/src"), "rs"))

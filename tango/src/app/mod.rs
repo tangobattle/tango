@@ -57,8 +57,8 @@ use tango_library::patch::{Download, Downloads};
 use tango_library::rom::GameRef;
 use tango_library::{game, save};
 use tango_ui::{
-    AppWindow, Build, Copied, GameTile, Hint, LobbyView, PickRow, PlayState, PlayView, SaveRow, Screen, Shell, Sign,
-    Stat, Theme, Tr,
+    AppWindow, Build, Copied, EditView, GameTile, Hint, LobbyView, PickRow, PlayState, PlayView, SaveRow, Screen,
+    Shell, Sign, Stat, Theme, Tr,
 };
 use web_time::Instant;
 
@@ -1181,6 +1181,7 @@ impl App {
         };
         self.nav.close(prefix);
         self.ui.global::<PlayView>().set_choosing(false);
+        self.ui.global::<EditView>().set_choosing_navi(false);
         let shell = self.ui.global::<Shell>();
         shell.set_picking(false);
         shell.set_asking(false);
@@ -1252,7 +1253,7 @@ impl App {
             "patch" => self.pick_patch(),
             "patch.version" => self.pick_version(),
             "patch.fetch" => self.patch_fetch(),
-            "pick.rows" => self.picked(at),
+            "pick.rows" | "pick.navi" => self.picked(at),
             "dialog.confirm" => self.confirm(),
             "build.tab" => self.show_tab(at),
             "build.group" => {
@@ -1380,8 +1381,14 @@ impl App {
         shell.set_pick_h(height);
         shell.set_pick_rows(build_view::list(rows));
         shell.set_picking(true);
+        self.open_over(pick, Key::new("pick.rows", on as i32));
+    }
+
+    /// What is picked from is over the screen: the focus goes to `main`,
+    /// what is picked now.
+    fn open_over(&mut self, pick: Pick, main: Key) {
         self.over = Over::Pick(pick);
-        self.nav.open("pick.", Key::new("pick.rows", on as i32));
+        self.nav.open("pick.", main);
         self.show_hints();
     }
 

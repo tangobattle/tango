@@ -1,0 +1,333 @@
+// Battle Chip Challenge's program deck: on its board in a build view and in
+// the editor.
+
+import { Theme } from "@tango-ui/theme.slint";
+import { Focusable } from "@tango-ui/nav.slint";
+import { Sign } from "@tango-ui/sign.slint";
+import { Facts } from "@tango-ui/widgets.slint";
+import { BuildData, LineKind, LineRow } from "@tango-gamesupport-common-ui/build.slint";
+import { EditView, HeldPane, Pane } from "@tango-gamesupport-common-ui/edit.slint";
+
+// Where a card of the deck sits: its column (the navi's first, with R
+// over it and L under it) and how far down the board.
+struct DeckSpot {
+    column: int,
+    y: length,
+}
+
+// A trace from a card of one column to one of the next, where it leaves
+// the first and where it enters the second.
+struct DeckWire {
+    from: int,
+    from-y: length,
+    to-y: length,
+}
+
+// One card of the deck: its navi, a program of the run, R's or L's.
+component DeckSlot inherits Rectangle {
+    in property <image> icon;
+    in property <string> name;
+    in property <string> mb;
+    in property <LineKind> kind;
+    // Nothing in the slot.
+    in property <bool> empty;
+    in property <bool> bad;
+    // Being replaced.
+    in property <bool> picked;
+    in property <string> face;
+    in property <string> nav;
+    in property <int> index;
+    callback hovered(bool);
+    background: root.picked ? Theme.gold-tint : root.empty ? Theme.inset : Theme.raised;
+    border-width: 1px;
+    border-color: root.bad ? Theme.bad-line : root.picked ? Theme.gold : hit.has-hover || hit.focused ? Theme.action : Theme.control;
+    accessible-role: button;
+    accessible-label: root.name;
+    hit := Focusable {
+        nav: root.nav;
+        nav-index: root.index;
+        enabled: root.nav != "";
+        changed has-hover => {
+            root.hovered(self.has-hover);
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                if !root.empty: Image {
+                    source: root.icon;
+                    image-rendering: pixelated;
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: root.name;
+                color: root.bad ? Theme.bad : root.empty ? Theme.dim : root.kind == LineKind.mega ? Theme.mega : root.kind == LineKind.giga ? Theme.giga : root.kind == LineKind.dark ? Theme.dark : Theme.text;
+                font-family: root.face;
+                font-size: 13px;
+                font-weight: 700;
+                overflow: elide;
+            }
+
+            if !root.empty: Text {
+                text: root.mb;
+                color: root.bad ? Theme.bad : Theme.muted;
+                font-size: 10px;
+            }
+        }
+    }
+}
+
+// Battle Chip Challenge's program deck, laid out as the game's PRG DECK
+// screen lays it out: the navi, then the run of nine in columns of two,
+// three and four, the battle taking them column by column. The navi feeds
+// the first two, and each program the two beside it in the next column.
+// R and L sit over and under the navi, wired to nothing: their buttons
+// set them off. The cards get narrower to fit, the gaps first.
+//
+// It draws the wires; the cards go in it, the navi's first, then the
+// run's, R's and L's, each where `card-x` and `card-y` say.
+component DeckBoard inherits Rectangle {
+    out property <length> card-h: 44px;
+    property <length> pad: 16px;
+    // (The board as wide as it would like: its cards, its gaps and the
+    // room the R and L beside their cards take.)
+    property <length> cards-width: 4 * 184px;
+    property <length> gaps-width: 2 * 16px + 3 * 28px;
+    property <length> letters-width: 2 * 22px;
+    property <float> gap-scale: max(0.4, min(1, (root.width - root.letters-width - root.cards-width) / root.gaps-width));
+    property <float> card-scale: max(0.4, min(1, (root.width - root.letters-width - root.gaps-width * root.gap-scale) / root.cards-width));
+    out property <length> card-w: 184px * root.card-scale;
+    property <length> column-gap: 28px * root.gap-scale;
+    property <length> side: 16px * root.gap-scale + 22px;
+    property <length> board-width: 2 * root.side + 4 * root.card-w + 3 * root.column-gap;
+    property <length> left: max(0px, (root.width - root.board-width) / 2);
+    // The navi's, the run's two, three and four, then R and L.
+    property <[DeckSpot]> spots: [
+        { column: 0, y: 81px },
+        { column: 1, y: 54px },
+        { column: 1, y: 108px },
+        { column: 2, y: 27px },
+        { column: 2, y: 81px },
+        { column: 2, y: 135px },
+        { column: 3, y: 0px },
+        { column: 3, y: 54px },
+        { column: 3, y: 108px },
+        { column: 3, y: 162px },
+        { column: 0, y: 0px },
+        { column: 0, y: 162px },
+    ];
+    // Where two traces enter one card they enter apart, the upper card's
+    // above the lower's.
+    property <[DeckWire]> wires: [
+        { from: 0, from-y: 103px, to-y: 76px },
+        { from: 0, from-y: 103px, to-y: 130px },
+        { from: 1, from-y: 76px, to-y: 49px },
+        { from: 1, from-y: 76px, to-y: 97px },
+        { from: 1, from-y: 130px, to-y: 109px },
+        { from: 1, from-y: 130px, to-y: 157px },
+        { from: 2, from-y: 49px, to-y: 22px },
+        { from: 2, from-y: 49px, to-y: 70px },
+        { from: 2, from-y: 103px, to-y: 82px },
+        { from: 2, from-y: 103px, to-y: 124px },
+        { from: 2, from-y: 157px, to-y: 136px },
+        { from: 2, from-y: 157px, to-y: 184px },
+    ];
+    height: 206px + 2 * root.pad;
+
+    pure function column-x(column: int) -> length {
+        return root.left + root.side + column * (root.card-w + root.column-gap);
+    }
+
+    public pure function card-x(index: int) -> length {
+        return root.column-x(root.spots[index].column);
+    }
+
+    public pure function card-y(index: int) -> length {
+        return root.pad + root.spots[index].y;
+    }
+
+    for wire in root.wires: Rectangle {
+        property <length> from-x: root.column-x(wire.from) + root.card-w;
+        property <length> to-x: root.column-x(wire.from + 1);
+        property <length> mid: (self.from-x + self.to-x) / 2;
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        Rectangle {
+            x: parent.from-x;
+            y: root.pad + wire.from-y - 1px;
+            width: parent.mid - parent.from-x + 1px;
+            height: 2px;
+            background: Theme.control;
+        }
+
+        Rectangle {
+            x: parent.mid - 1px;
+            y: root.pad + min(wire.from-y, wire.to-y) - 1px;
+            width: 2px;
+            height: max(wire.from-y, wire.to-y) - min(wire.from-y, wire.to-y) + 2px;
+            background: Theme.control;
+        }
+
+        Rectangle {
+            x: parent.mid - 1px;
+            y: root.pad + wire.to-y - 1px;
+            width: parent.to-x - parent.mid + 1px;
+            height: 2px;
+            background: Theme.control;
+        }
+    }
+
+    // The buttons that set R and L off, beside their cards.
+    for letter[i] in ["R", "L"]: Text {
+        x: root.column-x(0) - 22px;
+        y: root.pad + (i == 0 ? 0px : 162px);
+        width: 16px;
+        height: root.card-h;
+        text: letter;
+        color: Theme.action;
+        font-size: 12px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    @children
+}
+
+// In a build view: what the save has, only shown.
+export component DeckBuild inherits Rectangle {
+    in property <BuildData> data;
+    // (Too narrow for the board, as a match's drawer can be: a list, in
+    // the order the battle takes them.)
+    property <bool> narrow: root.width < 560px;
+    if !root.narrow: board := DeckBoard {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        for card[i] in root.data.left: DeckSlot {
+            x: board.card-x(i);
+            y: board.card-y(i);
+            width: board.card-w;
+            height: board.card-h;
+            icon: card.icon;
+            name: card.name;
+            mb: card.note;
+            kind: card.kind;
+            empty: card.off;
+            bad: card.bad;
+            face: root.data.face;
+        }
+    }
+    for card[i] in root.narrow ? root.data.left : []: LineRow {
+        x: 0;
+        y: i * 22px;
+        width: root.width;
+        face: root.data.face;
+        mark: i == 0 ? Sign.target : Sign.none;
+        line: card;
+    }
+}
+
+// In the editor: its cards are the list's rows. The board takes the room of
+// two panes, the row the focus is on shown under it.
+export component DeckEdit inherits Rectangle {
+    property <length> board-height: 66px + 206px + 2 * 16px + 8px;
+    HeldPane {
+        x: 32px;
+        y: 0;
+        width: 760px;
+        height: root.board-height;
+        board := DeckBoard {
+            x: 0;
+            y: 66px;
+            width: parent.width;
+            for card[i] in EditView.left: DeckSlot {
+                x: board.card-x(i);
+                y: board.card-y(i);
+                width: board.card-w;
+                height: board.card-h;
+                icon: card.icon;
+                name: card.name;
+                mb: card.side;
+                kind: card.kind;
+                empty: card.off;
+                bad: card.bad;
+                picked: card.picked;
+                face: EditView.face;
+                nav: "edit.left";
+                index: i;
+                hovered(on) => {
+                    EditView.hovered("edit.left", i, on);
+                }
+            }
+        }
+    }
+
+    // (The picture, what it is, and its figures side by side.)
+    Pane {
+        x: 32px;
+        y: root.board-height + 16px;
+        width: 760px;
+        height: parent.height - self.y;
+        HorizontalLayout {
+            x: 18px;
+            y: 18px;
+            width: parent.width - 36px;
+            height: parent.height - 36px;
+            spacing: 20px;
+            if EditView.detail-image.width > 0: VerticalLayout {
+                alignment: start;
+                Image {
+                    height: 96px;
+                    source: EditView.detail-image;
+                    image-rendering: pixelated;
+                    image-fit: contain;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 8px;
+                alignment: start;
+                Text {
+                    text: EditView.detail-name;
+                    color: Theme.text;
+                    font-family: EditView.face;
+                    font-size: 18px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+
+                Text {
+                    text: EditView.detail-text;
+                    color: Theme.soft;
+                    font-family: EditView.face;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+            }
+
+            VerticalLayout {
+                width: 220px;
+                alignment: start;
+                Facts {
+                    facts: EditView.detail-facts;
+                    label-width: 96px;
+                }
+            }
+        }
+    }
+}

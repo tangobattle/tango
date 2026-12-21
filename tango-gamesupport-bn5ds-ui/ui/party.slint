@@ -1,0 +1,21 @@
+// BN5 DS's party in the editor: the shared lists, and under what a member
+// is, the gauge its programs fill, as the game's CUSTOM panel draws it.
+
+import { Theme } from "@tango-ui/theme.slint";
+import { EditView, ListsPage } from "@tango-gamesupport-common-ui/edit.slint";
+
+export component PartyEdit inherits ListsPage {
+    // (A block per point of what the member can carry, in the color of the
+    // program that takes it.)
+    if EditView.detail-gauge.length > 0: HorizontalLayout {
+        height: 14px;
+        spacing: 2px;
+        alignment: start;
+        for block in EditView.detail-gauge: Rectangle {
+            width: 14px;
+            background: block.alpha > 0 ? block : Theme.ring;
+            border-width: block.alpha > 0 ? 0px : 1px;
+            border-color: Theme.dead-line;
+        }
+    }
+}

@@ -164,6 +164,7 @@ replays-export-save-as = 另存为…
 playback-close = 关闭
 playback-play = 播放
 playback-pause = 暂停
+playback-next-frame = 下一帧
 playback-speed = 速度
 playback-speed-custom-screen = 任一方处于自定义画面时 2× 速
 playback-input-display = 输入显示 (I)

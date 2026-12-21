@@ -89,6 +89,27 @@ cp favicon.png apple-touch-icon.png icon-192.png \
     icon-512.png icon-512-maskable.png \
     manifest.webmanifest sw.js _headers "$out/"
 
+# Cloudflare Pages takes no file over 25MiB, so the module goes up in
+# parts, which index.html puts back together. (Each is named .wasm for
+# the content type that has them compressed on the way.)
+python3 - "$out" <<'SPLIT'
+import json, pathlib, sys
+
+dist = pathlib.Path(sys.argv[1])
+whole = dist / "tango_bg.wasm"
+module = whole.read_bytes()
+size = 20 << 20
+parts = []
+for at in range(0, len(module), size):
+    part = dist / f"tango_bg.{len(parts)}.wasm"
+    part.write_bytes(module[at : at + size])
+    parts.append(f"./{part.name}")
+whole.unlink()
+page = dist / "index.html"
+page.write_text(page.read_text().replace("__MODULE_PARTS__", json.dumps(parts)))
+print(f"module: {len(module) / 2**20:.1f}MiB in {len(parts)} parts")
+SPLIT
+
 # Fill in the service worker's shell list and cache version from what
 # is actually in dist -- see the note in assets/sw.js.
 python3 - "$out" <<'STAMP'

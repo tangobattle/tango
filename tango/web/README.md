@@ -38,13 +38,16 @@ and `Cross-Origin-Embedder-Policy: require-corp`. `serve.py` sends these
 locally; `_headers` supplies them on Cloudflare Pages. A plain
 `python3 -m http.server` does not send them and cannot run this build.
 
-`build.sh` produces a self-contained `dist/` with the wasm module, JS
-glue, stylesheet, icons, and service worker. Override `FEATURES` to choose
+`build.sh` produces a self-contained `dist/` with the wasm module (in
+parts of 20MiB, as Cloudflare Pages takes no file over 25), JS glue,
+stylesheet, icons, and service worker. Override `FEATURES` to choose
 games or `PROFILE` to choose a Cargo profile, for example:
 
 ```sh
 FEATURES=gamesupport-bn6 PROFILE=dev ./build.sh
 ```
 
-The files a player had in Tango's earlier web app (Tango Lite) are where
-this one looks: the same IndexedDB store, the same paths.
+It is deployed to `web.tango.n1gp.net`. Files are kept the way Tango's
+earlier web app (Tango Lite) kept them, but a browser gives each address
+its own: what a player has on `lite.tango.n1gp.net` has to be brought in
+again.

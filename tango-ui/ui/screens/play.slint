@@ -3,8 +3,8 @@
 
 import { Host, Theme, Tr } from "../theme.slint";
 import { Nav, Focusable } from "../nav.slint";
-import { Sign } from "../sign.slint";
-import { Button, ButtonKind, Caret, Cut, Field, IconButton, KeyCap, Label, ListView, Picker, Row, Title } from "../widgets.slint";
+import { Icon, Sign } from "../sign.slint";
+import { Button, ButtonKind, Cut, Field, IconButton, KeyCap, Label, ListView, Picker, Row, Title } from "../widgets.slint";
 import { BuildView } from "../build.slint";
 import { LobbyActions, LobbyColumn, LobbyView } from "lobby.slint";
 
@@ -459,17 +459,23 @@ export component PlayScreen inherits Rectangle {
         y: 24px;
         width: 392px;
         height: 56px;
-        background: Theme.inset;
-        border-width: 1px;
-        border-color: game.has-hover ? Theme.action : Theme.control;
-        clip: true;
+        // (A button, for the panel it opens.)
+        property <color> ground: game.has-hover ? Theme.raised-hover : Theme.raised;
+        Cut {
+            width: 100%;
+            height: 100%;
+            background: parent.ground;
+            line: Theme.control;
+        }
+
         // Its logos, faded, at the right, fading out toward the name.
         property <bool> paired: PlayView.game-second-logo.width > 0;
         property <float> fade: game.has-hover ? 0.55 : 0.42;
+        // (Clear of the key, which would hide where a pair's two meet.)
         if !self.paired: Image {
-            x: parent.width - 6px - self.width;
+            x: key.x - 10px - self.width;
             y: 3px;
-            width: 136px;
+            width: 110px;
             height: parent.height - 6px;
             source: PlayView.game-logo;
             image-fit: contain;
@@ -477,7 +483,6 @@ export component PlayScreen inherits Rectangle {
             opacity: parent.fade;
         }
 
-        // (Clear of the key, which would hide where the two meet.)
         if self.paired: LogoPair {
             x: key.x - 10px - self.width;
             y: 2px;
@@ -492,7 +497,7 @@ export component PlayScreen inherits Rectangle {
             y: 1px;
             width: parent.width - 2px;
             height: parent.height - 2px;
-            background: @linear-gradient(90deg, Theme.inset 0%, Theme.inset 28%, Theme.inset.with-alpha(0) 62%);
+            background: @linear-gradient(90deg, parent.ground 0%, parent.ground 28%, parent.ground.with-alpha(0) 62%);
         }
 
         accessible-role: button;
@@ -539,7 +544,11 @@ export component PlayScreen inherits Rectangle {
 
             VerticalLayout {
                 alignment: center;
-                Caret { }
+                Icon {
+                    sign: Sign.tiles;
+                    ink: game.has-hover ? Theme.text : Theme.action;
+                    size: 16px;
+                }
             }
         }
     }

@@ -4,10 +4,11 @@
 // held; and, as it starts, a word on how to reach the menu.
 
 import { Theme, Tr } from "../theme.slint";
-import { Nav } from "../nav.slint";
+import { Focusable, Nav } from "../nav.slint";
 import { Icon, Sign } from "../sign.slint";
 import { Button, ButtonKind, Cut, IconButton, KeyCap, Label, StepArrow, Tab, Title } from "../widgets.slint";
-import { BuildData, BuildView } from "../build.slint";
+import { BuildView } from "../build.slint";
+import { BuildData } from "@tango-gamesupport-common-ui/build.slint";
 
 // A measure of a match as it goes: its name, its value said, how it is
 // doing (0 nothing to say, 1 well, 2 so-so, 3 badly), and its recent
@@ -34,6 +35,17 @@ export struct LinkFigures {
     seat-red: bool,
 }
 
+// The keys on training's bar: what each one's cap says, empty for one that
+// plays the game instead.
+export struct TrainingKeys {
+    play: string,
+    step: string,
+    slower: string,
+    faster: string,
+    swap: string,
+    view: string,
+}
+
 export global Game {
     // The pictures, where the app puts them: whole pixels of the window's
     // each a pixel of the game's. `other` is the opponent's in training,
@@ -55,6 +67,9 @@ export global Game {
     in property <string> title;
     in property <bool> menu;
     in property <bool> training;
+    // Its bar shows, as it does unless the pad on the screen is there.
+    in property <bool> training-bar;
+    in property <TrainingKeys> training-keys;
     // A replay: where it is, how much of it is ready to jump to, how
     // fast it goes, and whether its bar shows.
     in property <bool> replay;
@@ -108,7 +123,7 @@ export global Game {
     in property <string> hover-time;
     in property <float> clip-in: -1;
     in property <float> clip-out: -1;
-    // The keys walk the controls on its bar.
+    // The keys walk the controls on its bar, or on training's.
     in property <bool> on-bar;
     // The pointer came onto the bar (true), or left it.
     callback bar-hover(bool);
@@ -284,6 +299,199 @@ component BarGap inherits Rectangle {
         width: 1px;
         height: 18px;
         background: Theme.line;
+    }
+}
+
+// One of the controls on training's bar: its sign, what it is, and its key.
+component BarTool inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <string> key;
+    in property <bool> on;
+    // Its text shows, where the bar has the room.
+    in property <bool> named: true;
+    in property <string> nav;
+    width: tool.preferred-width;
+    height: 34px;
+    background: hit.has-hover ? Theme.raised-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    hit := Focusable {
+        nav: root.nav;
+    }
+
+    tool := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: 18px;
+                height: 18px;
+                source: root.icon;
+                colorize: root.on ? Theme.gold : hit.has-hover ? Theme.text : Theme.muted;
+            }
+        }
+
+        if root.named: Text {
+            text: root.text;
+            color: root.on ? Theme.gold : hit.has-hover ? Theme.text : Theme.soft;
+            font-size: 13px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        if root.key != "" && !Nav.pad: VerticalLayout {
+            alignment: center;
+            KeyCap {
+                text: root.key;
+            }
+        }
+    }
+}
+
+// Training's bar, along the bottom for as long as it runs, under the
+// pictures: how the battle goes, whose side is played, how the other shows,
+// and the menu. Each has a key; a pad comes to it as to a menu.
+// As wide as a tool's name is, to tell whether the bar has the room.
+component BarWords inherits Text {
+    visible: false;
+    accessible-role: none;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+component TrainingBar inherits Rectangle {
+    // (Everything but the names, with some room between the two halves.)
+    property <length> rest: 640px;
+    property <length> names: max(play.preferred-width, pause.preferred-width) + step.preferred-width + swap.preferred-width + view.preferred-width + menu.preferred-width;
+    property <length> state: max(max(view-off.preferred-width, view-over.preferred-width), max(view-beside.preferred-width, view-under.preferred-width));
+    property <bool> named: self.width >= root.names + root.rest;
+    // Which view of the opponent's there is, after its tool's name (as
+    // against only the tool lit). Judged by the longest, so that changing it
+    // moves nothing else.
+    property <bool> stated: self.width >= root.names + root.state + root.rest;
+    height: 48px;
+    play := BarWords { text: Tr.t("playback-play"); }
+    pause := BarWords { text: Tr.t("playback-pause"); }
+    step := BarWords { text: Tr.t("playback-next-frame"); }
+    swap := BarWords { text: Tr.t("training-swap"); }
+    view := BarWords { text: Tr.t("training-opponent-view"); }
+    menu := BarWords { text: Tr.t("hint-menu"); }
+    view-off := BarWords { text: ": " + Tr.t("opponent-view-off"); }
+    view-over := BarWords { text: ": " + Tr.t("opponent-view-picture-in-picture"); }
+    view-beside := BarWords { text: ": " + Tr.t("opponent-view-stack-horizontally"); }
+    view-under := BarWords { text: ": " + Tr.t("opponent-view-stack-vertically"); }
+    background: Theme.bar;
+    // (A click between the controls isn't the game's.)
+    TouchArea { }
+
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.line;
+    }
+
+    HorizontalLayout {
+        x: 8px;
+        y: 7px;
+        width: self.preferred-width;
+        height: 34px;
+        BarTool {
+            icon: Game.paused ? @image-url("../icons/play.svg") : @image-url("../icons/pause.svg");
+            text: Game.paused ? Tr.t("playback-play") : Tr.t("playback-pause");
+            key: Game.training-keys.play;
+            on: Game.paused;
+            named: root.named;
+            nav: "bar.play";
+        }
+
+        BarTool {
+            icon: @image-url("../icons/next.svg");
+            text: Tr.t("playback-next-frame");
+            key: Game.training-keys.step;
+            named: root.named;
+            nav: "bar.step";
+        }
+
+        BarGap { }
+
+        if Game.training-keys.slower != "" && !Nav.pad: VerticalLayout {
+            alignment: center;
+            KeyCap {
+                text: Game.training-keys.slower;
+            }
+        }
+        StepArrow {
+            nav: "bar.speed";
+            by: -1;
+        }
+
+        Text {
+            width: 44px;
+            text: Game.speed;
+            color: Game.speed == "1×" ? Theme.soft : Theme.gold;
+            font-size: 14px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        StepArrow {
+            nav: "bar.speed";
+            by: 1;
+        }
+
+        if Game.training-keys.faster != "" && !Nav.pad: VerticalLayout {
+            alignment: center;
+            KeyCap {
+                text: Game.training-keys.faster;
+            }
+        }
+    }
+
+    HorizontalLayout {
+        x: parent.width - self.width - 8px;
+        y: 7px;
+        width: self.preferred-width;
+        height: 34px;
+        BarTool {
+            icon: @image-url("../icons/swap.svg");
+            text: Tr.t("training-swap");
+            key: Game.training-keys.swap;
+            on: Game.swapped;
+            named: root.named;
+            nav: "bar.swap";
+        }
+
+        BarTool {
+            icon: @image-url("../icons/views.svg");
+            text: Tr.t("training-opponent-view") + (root.stated ? ": " + Game.opponent-view : "");
+            key: Game.training-keys.view;
+            on: Game.other-shown;
+            named: root.named;
+            nav: "bar.view";
+        }
+
+        BarGap { }
+
+        // (How a pad comes here, where the menu's key stands.)
+        if Nav.pad && !Game.on-bar: HorizontalLayout {
+            spacing: 6px;
+            for cap in ["SELECT", "START"]: VerticalLayout {
+                alignment: center;
+                KeyCap {
+                    text: cap;
+                }
+            }
+        }
+        BarTool {
+            icon: @image-url("../icons/menu.svg");
+            text: Tr.t("hint-menu");
+            key: "Esc";
+            named: root.named;
+            nav: "bar.menu";
+        }
     }
 }
 
@@ -833,7 +1041,7 @@ export component GameScreen inherits Rectangle {
 
     // A priming walk holds the game up: what it's doing, and for how long
     // (a walk ends when the games say so, not at a fraction to show).
-    if (Game.replay || Game.fight) && (Game.booting || Game.waiting) && !Game.menu: VerticalLayout {
+    if (Game.booting || Game.waiting) && !Game.menu: VerticalLayout {
         x: 24px;
         width: parent.width - 48px;
         alignment: center;
@@ -1278,9 +1486,15 @@ export component GameScreen inherits Rectangle {
         }
     }
 
+    if Game.training-bar: TrainingBar {
+        x: 0;
+        y: parent.height - self.height;
+        width: parent.width;
+    }
+
     // (For the pointer: the menu's button, in the corner the tip shows
     // in, while the pointer is near it.)
-    if !Game.menu && Game.setup-focus < 0: corner-hover := TouchArea {
+    if !Game.menu && !Game.training-bar && Game.setup-focus < 0: corner-hover := TouchArea {
         x: 0;
         y: 0;
         width: 140px;
@@ -1383,11 +1597,12 @@ export component GameScreen inherits Rectangle {
                 nav: "menu.resume";
             }
 
-            if Game.training: MenuItem {
+            // (Where they aren't on its bar.)
+            if Game.training && !Game.training-bar: MenuItem {
                 text: Tr.up("training-swap");
                 nav: "menu.swap";
             }
-            if Game.training: MenuItem {
+            if Game.training && !Game.training-bar: MenuItem {
                 text: Tr.t("training-opponent-view").to-uppercase() + ": " + Game.opponent-view.to-uppercase();
                 nav: "menu.view";
             }

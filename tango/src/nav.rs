@@ -686,6 +686,12 @@ impl Nav {
         self.shown = false;
     }
 
+    /// Whether the keys (or a pad) were the last thing used, rather than the
+    /// pointer.
+    pub fn by_keys(&self) -> bool {
+        self.shown
+    }
+
     fn row_of(&self) -> impl Fn(&str) -> i32 + '_ {
         |id| self.rows.get(id).copied().unwrap_or(0)
     }

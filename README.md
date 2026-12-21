@@ -34,7 +34,7 @@ with a separate toolchain and server requirements; see
 | Area | Location | Responsibility |
 | --- | --- | --- |
 | App | `tango` | Application state, screens, input/audio/video; desktop updates; the browser host in `src/web` |
-| UI | `tango-ui` | The Slint screens, widgets, theme and fonts the app drives |
+| UI | `tango-ui`; saves' views in `tango-gamesupport-*-ui` | The Slint screens, widgets, theme and fonts the app drives |
 | Library | `tango-library` | Game registry, catalogs, shared loadout preparation and stats persistence |
 | Sessions | `tango-session` | Single-player, optional netplay, training, replay drivers |
 | Match engine | `tango-match` | Backend interfaces, rollback coordination, audio, telemetry |

@@ -162,6 +162,7 @@ replays-export-save-as = Opslaan als…
 playback-close = Sluiten
 playback-play = Afspelen
 playback-pause = Pauzeren
+playback-next-frame = Volgend beeld
 playback-speed = Snelheid
 playback-speed-custom-screen = 2× tijdens een van beide Custom-schermen
 playback-input-display = Invoerweergave (I)

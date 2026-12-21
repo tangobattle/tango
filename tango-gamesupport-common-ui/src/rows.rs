@@ -3,6 +3,7 @@
 
 use crate::Detail;
 use slint::{Image, Model, ModelRc, VecModel};
+use std::collections::BTreeMap;
 use tango_gamesupport_common_dataview::model::SaveModel;
 use tango_gamesupport_common_dataview::rom::ChipClass;
 use tango_i18n::t;
@@ -131,6 +132,32 @@ pub fn emblem(model: &SaveModel, navi: usize) -> Option<Image> {
     Some(picture(&image::imageops::crop_imm(&emblem, 1, 0, 15, 15).to_image()))
 }
 
+/// The color a navi's emblem is known by: the one most of it is in, the
+/// vivid before the gray (an emblem's outline and its shine are most of
+/// many).
+pub fn emblem_tint(model: &SaveModel, navi: usize) -> slint::Color {
+    let emblem = model.assets.navi(navi).map(|n| n.emblem());
+    let [r, g, b] = emblem.as_ref().and_then(tint).unwrap_or([0x6b, 0x7a, 0x99]);
+    slint::Color::from_rgb_u8(r, g, b)
+}
+
+fn tint(emblem: &image::RgbaImage) -> Option<[u8; 3]> {
+    let mut counts: BTreeMap<[u8; 3], u32> = BTreeMap::new();
+    for image::Rgba([r, g, b, a]) in emblem.pixels() {
+        if *a >= 0x80 {
+            *counts.entry([*r, *g, *b]).or_default() += 1;
+        }
+    }
+    let score = |(rgb, count): &([u8; 3], u32)| {
+        let most = f32::from(rgb.iter().copied().fold(0, u8::max));
+        let least = f32::from(rgb.iter().copied().fold(255, u8::min));
+        // (Black scores nothing; a gray, a little.)
+        *count as f32 * ((most - least) / most.max(1.0) + 0.05) * most
+    };
+    let best = counts.into_iter().max_by(|a, b| score(a).total_cmp(&score(b)))?;
+    (score(&best) > 0.0).then_some(best.0)
+}
+
 /// What the game breaks into the lines of its own box, on one.
 pub fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -143,5 +170,17 @@ mod tests {
     #[test]
     fn a_description_is_on_one_line() {
         assert_eq!(one_line("Attack\n+1  up"), "Attack +1 up");
+    }
+
+    #[test]
+    fn an_emblem_is_known_by_its_vivid_color() {
+        let mut emblem = image::RgbaImage::from_pixel(8, 8, image::Rgba([0, 0, 0, 255]));
+        assert_eq!(tint(&emblem), None);
+        for x in 0..8 {
+            emblem.put_pixel(x, 0, image::Rgba([240, 240, 240, 255]));
+            emblem.put_pixel(x, 1, image::Rgba([0, 0, 255, 0]));
+        }
+        emblem.put_pixel(0, 2, image::Rgba([224, 32, 32, 255]));
+        assert_eq!(tint(&emblem), Some([224, 32, 32]));
     }
 }

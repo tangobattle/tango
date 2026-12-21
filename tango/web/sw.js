@@ -1,16 +1,18 @@
 // Offline, and a first paint that doesn't wait on the network.
 //
-// The app is a static drop whose bulk is one ~14MB wasm module, and
+// The app is a static drop whose bulk is one large wasm module, and
 // everything it plays is already on the device — so once the shell is
 // cached there is nothing a running session needs the network for. A
 // link battle does, obviously, and so does the patch repo; both are
 // cross-origin and this deliberately doesn't touch them.
 //
-// The policy is stale-while-revalidate: serve the cached copy at once
-// and refresh it in the background, so a rebuild lands on the next
-// load. Cache-first would never pick the rebuild up (nothing here has
-// a hashed filename), and network-first would give up the fast start
-// that is most of the point.
+// The policy is cache-first, a cache to a build. A rebuild changes this
+// file, so the browser installs a new worker with a cache of its own
+// beside the one in use; nothing is ever put into a cache after that, so
+// no page gets files of two builds. The new worker takes over when a page
+// says so (index.html, before anyone has touched it), or once no page of
+// the old build is open: never under a game being played, which may yet
+// load a worker thread's script.
 
 // Both of these are filled in by build.sh from what the build actually
 // produced. The shell is generated rather than listed because
@@ -25,13 +27,21 @@ self.addEventListener("install", (event) => {
     event.waitUntil(
         (async () => {
             const cache = await caches.open(CACHE);
-            // `reload` so installing a new worker can't populate itself
-            // from the HTTP cache it is meant to be replacing.
-            await cache.addAll(SHELL.map((url) => new Request(url, { cache: "reload" })));
-            // Take over without waiting for every tab to close: the
-            // shell is versioned by cache name, so there is no
-            // half-updated state to protect.
-            await self.skipWaiting();
+            // `no-cache`: each file is asked for, so what the HTTP cache
+            // has of the build before isn't taken for this one's; but what
+            // the page has just loaded isn't sent twice.
+            await cache.addAll(SHELL.map((url) => new Request(url, { cache: "no-cache" })));
+        })(),
+    );
+});
+
+self.addEventListener("message", (event) => {
+    if (event.data !== "take-over") return;
+    event.waitUntil(
+        (async () => {
+            // (Another page may be in the middle of a game.)
+            const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+            if (pages.length === 1) await self.skipWaiting();
         })(),
     );
 });
@@ -59,16 +69,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
         (async () => {
             const cache = await caches.open(CACHE);
-            const cached = await cache.match(request);
-            const network = fetch(request)
-                .then((response) => {
-                    if (response.ok) cache.put(request, response.clone());
-                    return response;
-                })
-                // Offline with nothing cached: let it fail as it would
-                // have without us.
-                .catch(() => cached);
-            return cached || network;
+            return (await cache.match(request)) || fetch(request);
         })(),
     );
 });

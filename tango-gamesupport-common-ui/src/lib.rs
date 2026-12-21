@@ -3,9 +3,11 @@
 //! for its game), and what those crates and the app both draw and word a
 //! build with ([`rows`], [`words`]).
 //!
-//! A game's crate says what there is to show and what a choice does. The
-//! Slint that shows it is `tango-ui`'s, and the focus, the keys and the
-//! save's reading and writing are the app's.
+//! A game's crate says what there is to show and what a choice does; the
+//! focus, the keys and the save's reading and writing are the app's. The
+//! Slint that shows a save is in `ui/`: here, what any game's save is drawn
+//! with; in a game's crate, the pages only it has. `tango-ui` compiles it
+//! all, into the one window.
 
 pub mod rows;
 pub mod words;
@@ -13,7 +15,7 @@ pub mod words;
 use slint::{Color, Image};
 use tango_gamesupport_common_dataview::model::Edit;
 use tango_i18n::t;
-use tango_ui::{BuildCount, BuildData, DeckCard, EditPage, EditRow, PickRow};
+use tango_ui::{BuildCount, BuildData, EditRow, PickRow};
 use unic_langid::LanguageIdentifier;
 
 /// A tab of a save's: a part of its build, shown and edited on its own.
@@ -59,6 +61,13 @@ pub trait GameUi {
 
     fn show(&self, lang: &LanguageIdentifier, data: &mut BuildData);
 
+    /// What `tango-ui/ui/games.slint` calls the page of the game's own markup
+    /// the tab is edited on (and shown on, where [`GameUi::show`] says so).
+    /// Without one, it is edited in the lists that games share.
+    fn page(&self) -> &'static str {
+        ""
+    }
+
     /// The tab as it is copied.
     fn text(&self, lang: &LanguageIdentifier) -> String;
 
@@ -74,9 +83,6 @@ pub trait GameUi {
     }
 
     // ---- The build, edited ----
-
-    /// How the tab is laid out in the editor.
-    fn layout(&self) -> EditPage;
 
     /// What the list on the right can be sorted by, the first to begin with.
     fn sorts(&self, lang: &LanguageIdentifier) -> Vec<String>;
@@ -160,8 +166,6 @@ pub struct Lists {
     pub left_count: String,
     /// The count is of too few.
     pub left_short: bool,
-    /// In place of the left list, on [`EditPage::Deck`].
-    pub deck: Vec<DeckCard>,
     pub counts: Vec<BuildCount>,
     pub right: Vec<EditRow>,
     pub right_title: String,
@@ -218,6 +222,14 @@ impl Choices {
             out.edits.push(edit);
         }
         out
+    }
+
+    /// With a picture before each row's text, for those that have one.
+    pub fn pictured(mut self, icons: impl IntoIterator<Item = Option<Image>>) -> Choices {
+        for (row, icon) in self.rows.iter_mut().zip(icons) {
+            row.icon = icon.unwrap_or_default();
+        }
+        self
     }
 
     /// What is so now, said.

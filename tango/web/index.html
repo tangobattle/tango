@@ -27,32 +27,61 @@
         <canvas id="canvas" tabindex="0"></canvas>
         <script type="module">
             import init from "./tango.js";
-            await init();
+            // The module, in the parts build.sh cut it into.
+            const parts = await Promise.all(
+                __MODULE_PARTS__.map(async (part) => {
+                    const response = await fetch(part);
+                    if (!response.ok) throw new Error(`${part}: ${response.status}`);
+                    return response.blob();
+                }),
+            );
+            await init({ module_or_path: new Response(new Blob(parts, { type: "application/wasm" })) });
             document.getElementById("boot")?.remove();
             // (The keys go to the app from the start.)
             document.getElementById("canvas")?.focus();
+            // Whether anyone has done anything here yet (a pad shows up at its
+            // first button).
+            let touched = false;
+            for (const event of ["pointerdown", "keydown", "gamepadconnected"]) {
+                addEventListener(event, () => (touched = true), { capture: true, once: true });
+            }
 
             // Registered after boot, so fetching the worker never
             // competes with fetching the module it exists to make
             // instant next time. Failure costs offline, not the app.
             if ("serviceWorker" in navigator) {
-                // The page is served from cache first, so a load after a
-                // deploy shows the previous build. A changed build
-                // changes sw.js (build.sh stamps a digest into it), the
-                // new worker claims this page, and this reload picks up
-                // the shell it just cached. Only when there was already
-                // a controller: on a first visit, claiming is expected.
-                if (navigator.serviceWorker.controller) {
-                    var reloading = false;
-                    navigator.serviceWorker.addEventListener("controllerchange", function () {
-                        if (reloading) return;
-                        reloading = true;
-                        location.reload();
+                const workers = navigator.serviceWorker;
+                // The page is served from its worker's cache, so a load
+                // after a deploy shows the previous build. A changed build
+                // changes sw.js (build.sh stamps a digest into it), and the
+                // new worker, with the new build in its cache, waits. A page
+                // nobody has touched yet has it take over, and loads again;
+                // otherwise there may be a game going, and it is the next
+                // visit that gets the new build.
+                let asked = false;
+                const takeOver = (worker) => {
+                    if (touched || !workers.controller) return;
+                    asked = true;
+                    worker.postMessage("take-over");
+                };
+                workers.addEventListener("controllerchange", () => {
+                    if (asked && !touched) location.reload();
+                });
+                const onceInstalled = (worker) => {
+                    worker?.addEventListener("statechange", () => {
+                        if (worker.state === "installed") takeOver(worker);
                     });
-                }
+                };
                 // `updateViaCache: none`: the worker script is the one
                 // file whose freshness the whole scheme rests on.
-                navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(function () {});
+                workers
+                    .register("./sw.js", { updateViaCache: "none" })
+                    .then((registration) => {
+                        if (registration.waiting) takeOver(registration.waiting);
+                        onceInstalled(registration.installing);
+                        registration.addEventListener("updatefound", () => onceInstalled(registration.installing));
+                    })
+                    .catch(() => {});
             }
         </script>
     </body>

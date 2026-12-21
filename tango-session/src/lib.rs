@@ -365,6 +365,12 @@ impl dyn Session {
             }
             return pvp.waiting_for_peer().then_some(Priming::Peer);
         }
+        if let Some(training) = self.downcast_ref::<training::TrainingSession>() {
+            if let Some(error) = training.prime_error() {
+                return Some(Priming::Failed(error));
+            }
+            return training.is_booting().then_some(Priming::Match);
+        }
         let replay = self.downcast_ref::<replay::ReplaySession>()?;
         if let Some(error) = replay.prime_error() {
             return Some(Priming::Failed(error));
@@ -374,8 +380,8 @@ impl dyn Session {
 }
 
 /// Where a session is in its priming walk — the seconds of emulation
-/// that get a game from power-on to its link battle. Both kinds that
-/// walk come up before it runs and show nothing at all while it does,
+/// that get a game from power-on to its link battle. Every kind that
+/// walks comes up before it runs and show nothing at all while it does,
 /// which on a DS-class game is long enough to read as a hang, so hosts
 /// draw a notice from this.
 #[derive(Debug, Clone, PartialEq, Eq)]

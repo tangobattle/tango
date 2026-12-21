@@ -164,6 +164,7 @@ replays-export-save-as = 另存新檔…
 playback-close = 關閉
 playback-play = 播放
 playback-pause = 暫停
+playback-next-frame = 下一影格
 playback-speed = 速度
 playback-speed-custom-screen = 任一方處於自訂畫面時 2× 速
 playback-input-display = 輸入顯示 (I)

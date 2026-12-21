@@ -60,8 +60,10 @@ models in `tango-gamesupport-common-dataview`. What one game alone has
 (Battle Chip Challenge's program deck, BN4's mod cards, BN5 DS's party)
 goes in that game's `-ui` crate, which implements
 `tango-gamesupport-common-ui::GameUi`: it says what is shown and what a
-choice does, in the rows `tango-ui` draws. Only the app depends on the
-`-ui` crates.
+choice does. If the shared lists don't suit it, its page's Slint goes in
+that crate's `ui/` too, and is listed in `tango-ui/build.rs` and
+`tango-ui/ui/games.slint`; what several games draw goes in
+`tango-gamesupport-common-ui/ui`. Only the app depends on the `-ui` crates.
 
 Every string is in `tango/locales`, in each language, and is looked up by
 `tango-i18n`'s `t!` with a literal key; that crate's tests check that each
@@ -94,8 +96,11 @@ Within the larger modules:
 - `tango/src/session.rs` starts sessions from library inputs and owns
   their sound, save persistence, and threads (or the page's pump), with
   their teardown.
-- `tango-ui/ui` holds the Slint screens. They decide nothing: the app
-  sets their globals and answers their callbacks.
+- `tango-ui/ui` holds the Slint screens, and compiles the save views and
+  editors from the `-ui` crates into them. They decide nothing: the app
+  sets their globals and answers their callbacks. For a Slint editor's
+  preview, pass the paths `tango-ui/build.rs` lists
+  (`-L tango-ui=tango-ui/ui` and so on).
 - `tango-session/src/pvp/` separates the public session controls from
   setup, frame driving, network supervision, and recording.
   `replay.rs` holds the playback session; `replay/workers.rs` its three

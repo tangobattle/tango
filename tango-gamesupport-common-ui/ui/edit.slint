@@ -1,0 +1,838 @@
+// Editing a save: the lists, the panes and the pages that games share.
+// `EditScreen` in `tango-ui` puts them together with the games' own pages.
+
+import { Theme, Tr } from "@tango-ui/theme.slint";
+import { Nav, Focusable } from "@tango-ui/nav.slint";
+import { Icon, Sign } from "@tango-ui/sign.slint";
+import { Button, Cut, Fact, Facts, Field, Label, ListView, Title } from "@tango-ui/widgets.slint";
+import { BuildCount, GridCell, LineKind, NaviGrid } from "build.slint";
+
+// One row of a list of the editor's: a chip of the folder or the library,
+// a part, a card.
+export struct EditRow {
+    // A heading over the rows under it.
+    title: bool,
+    place: string,
+    icon: image,
+    // A part's color, for a row with no icon.
+    swatch: color,
+    plus: bool,
+    name: string,
+    kind: LineKind,
+    // What marks it: REG, TAG.
+    note: string,
+    code: string,
+    side: string,
+    // Empty, or what can't be added now.
+    off: bool,
+    bad: bool,
+    // Being moved, or being replaced.
+    picked: bool,
+}
+
+export enum EditPage {
+    // A list of what is in it.
+    lists,
+    navicust,
+    // A list with counts to set beside it: the auto battle data.
+    counts,
+    // The game's own: `EditView.own` says which.
+    own,
+}
+
+// A square the part held would cover; which of its sides are the part's
+// edge (the part is outlined along them); and whether the four squares at
+// its lower right corner are all the part's.
+export struct GhostCell {
+    column: int,
+    row: int,
+    top: bool,
+    right: bool,
+    bottom: bool,
+    left: bool,
+    corner: bool,
+}
+
+// A navi to choose from, by its emblem.
+export struct NaviPlate {
+    index: int,
+    name: string,
+    emblem: image,
+    // The color the emblem is known by.
+    tint: color,
+    on: bool,
+}
+
+export global EditView {
+    in property <string> title;
+    in property <[string]> tabs;
+    in property <int> tab;
+    in property <EditPage> page;
+    // The page of the game's own markup, by its name in
+    // `tango-ui/ui/games.slint`.
+    in property <string> own;
+    in property <string> face: "Noto Sans";
+    in property <string> navi;
+    in property <bool> can-navi;
+    // The save's navi by its emblem, where that is how one is chosen (its
+    // name is empty where a list is).
+    in property <NaviPlate> navi-plate;
+    // The navis there are, while one is being chosen, in the game's rows.
+    in property <bool> choosing-navi;
+    in property <[[NaviPlate]]> navis;
+    // BN5 DS: which of the cartridge's files is played.
+    in property <string> file;
+    in property <bool> can-file;
+    // How full it is: short of a folder's 30 chips, said in red.
+    in property <string> state;
+    in property <bool> state-bad;
+    in property <string> message;
+    in property <bool> changed;
+
+    // The left list: the folder, the parts installed, the cards.
+    in property <string> left-title;
+    in property <string> left-count;
+    in property <bool> left-short;
+    in property <[BuildCount]> counts;
+    in property <[EditRow]> left;
+    // The right list: the library, the parts, the cards there are.
+    in property <string> right-title;
+    in property <[EditRow]> right;
+    in property <string> sort;
+    in property <string> search;
+
+    // What the row the focus is on is.
+    in property <string> detail-name;
+    in property <string> detail-code;
+    in property <string> detail-text;
+    in property <image> detail-image;
+    in property <[Fact]> detail-facts;
+    // A bar of blocks, for a page that draws one: each in its color, an
+    // empty one's see-through.
+    in property <[color]> detail-gauge;
+    // The auto battle data: the chip's uses, and second uses.
+    in property <bool> counting;
+    in property <string> used;
+    in property <string> second;
+    in property <bool> has-second;
+
+    // The NaviCust: its squares, the part held over them, and whether it
+    // can go there.
+    in property <int> columns: 7;
+    in property <int> rows: 7;
+    in property <int> command-line;
+    in property <[GridCell]> cells;
+    in property <[GhostCell]> ghost;
+    in property <color> ghost-color;
+    in property <color> ghost-shade;
+    in property <bool> ghost-plus;
+    in property <bool> ghost-legal;
+    in property <bool> holding;
+
+    // The mouse over the NaviCust, at a square (which may be off the
+    // board): moved (0), the left button down (1), the right (2).
+    callback grid-pointer(int, int, int);
+    // The wheel over it, by how far.
+    callback grid-wheel(int);
+    // A button down anywhere else while a part is held: the left (1) or
+    // the right (2).
+    callback off-press(int);
+    // The pointer came onto a row or a card (true), or left it: what it is
+    // shows beside the lists while it is there.
+    callback hovered(string, int, bool);
+}
+
+component EditItem inherits Rectangle {
+    in property <EditRow> item;
+    in property <string> nav;
+    in property <int> index;
+    in property <bool> wide-place;
+    // (What the row the focus is on is shows beside the lists, so which row
+    // that is shows too, without the cursor.)
+    property <bool> focused: Nav.id == root.nav && Nav.index == root.index;
+    background: root.item.picked ? Theme.gold-tint : root.item.title ? Theme.raised : hit.has-hover || root.focused ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.item.name;
+    Rectangle {
+        x: 0;
+        width: 3px;
+        background: root.item.picked ? Theme.gold : transparent;
+    }
+
+    hit := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        changed has-hover => {
+            EditView.hovered(root.nav, root.index, self.has-hover);
+        }
+        clicked => {
+            Nav.activate(root.nav, root.index);
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                Nav.point(root.nav, root.index);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        if root.item.place != "": Text {
+            width: 22px;
+            text: root.item.place;
+            color: Theme.dim;
+            font-size: 12px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            width: 18px;
+            if root.item.icon.width > 0: Image {
+                width: 18px;
+                height: 18px;
+                source: root.item.icon;
+                image-rendering: pixelated;
+                opacity: root.item.off ? 0.4 : 1;
+            }
+            if root.item.icon.width == 0 && root.item.swatch.alpha > 0: Rectangle {
+                width: 14px;
+                height: 14px;
+                background: root.item.swatch;
+                if root.item.plus: Rectangle {
+                    Rectangle {
+                        width: 2px;
+                        background: #00000059;
+                    }
+
+                    Rectangle {
+                        height: 2px;
+                        background: #00000059;
+                    }
+                }
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.item.title && root.item.icon.width == 0 && root.item.place == "" ? root.item.name.to-uppercase() : root.item.name;
+            color: root.item.bad ? Theme.bad
+                : root.item.off ? Theme.dim
+                : root.item.kind == LineKind.mega ? Theme.mega
+                : root.item.kind == LineKind.giga ? Theme.giga
+                : root.item.kind == LineKind.dark ? Theme.dark
+                : Theme.text;
+            font-family: EditView.face;
+            font-size: 14px;
+            font-weight: 700;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.item.note != "": Text {
+            text: root.item.note;
+            color: Theme.gold;
+            font-size: 11px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        if root.item.side != "": Text {
+            text: root.item.side;
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+        if root.item.code != "": Text {
+            width: 16px;
+            text: root.item.code;
+            color: Theme.code;
+            font-size: 14px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// A cut-corner box with something in it.
+export component Pane inherits Rectangle {
+    Cut {
+        width: parent.width;
+        height: parent.height;
+        cut: 14px;
+    }
+
+    @children
+}
+
+// The NaviCust being edited, and the part held over it: in its colors,
+// outlined along its edge (red, and washed red, where it can't go), with
+// a shadow under it. The mouse carries a part by clicks: a click on a part
+// picks it up, the part held follows the pointer square by square, the
+// wheel turns it, and the next click on the board puts it down. A right
+// click puts the part held away, or takes off the part under it.
+component EditGrid inherits Rectangle {
+    // The room it has: it takes the largest squares that fit it.
+    in property <length> room-width;
+    in property <length> room-height;
+    property <length> pitch: min(56px, min(root.room-width / max(1, EditView.columns), root.room-height / max(1, EditView.rows)));
+    width: board.width;
+    height: board.height;
+    hit := Focusable {
+        nav: "edit.grid";
+    }
+
+    board := NaviGrid {
+        cells: EditView.cells;
+        columns: EditView.columns;
+        rows: EditView.rows;
+        command-line: EditView.command-line;
+        pitch: root.pitch;
+    }
+
+    property <length> gap: board.gap;
+    property <length> cell: board.cell;
+    property <color> edge: EditView.ghost-legal ? #ffffff : Theme.bad;
+
+    // (Its shadow: the part's squares and the gaps between them, black,
+    // casting a soft shadow, made see-through together.)
+    Rectangle {
+        opacity: 0.5;
+        for at in EditView.ghost: Rectangle {
+            x: root.gap + at.column * root.pitch;
+            y: root.gap + at.row * root.pitch;
+            width: root.cell + (at.right ? 0px : root.gap);
+            height: root.cell + (at.bottom ? 0px : root.gap);
+            background: #000000;
+            drop-shadow-blur: 10px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #000000;
+        }
+    }
+
+    for at in EditView.ghost: Rectangle {
+        x: root.gap + at.column * root.pitch;
+        y: root.gap + at.row * root.pitch;
+        width: root.cell;
+        height: root.cell;
+        background: EditView.ghost-color;
+        if EditView.ghost-plus: Rectangle {
+            x: (parent.width - 3px) / 2;
+            width: 3px;
+            background: EditView.ghost-shade;
+        }
+        if EditView.ghost-plus: Rectangle {
+            y: (parent.height - 3px) / 2;
+            height: 3px;
+            background: EditView.ghost-shade;
+        }
+        if !at.right: Rectangle {
+            x: parent.width;
+            width: root.gap;
+            background: EditView.ghost-shade;
+        }
+        if !at.bottom: Rectangle {
+            y: parent.height;
+            height: root.gap;
+            background: EditView.ghost-shade;
+        }
+        if at.corner: Rectangle {
+            x: parent.width;
+            y: parent.height;
+            width: root.gap;
+            height: root.gap;
+            background: EditView.ghost-shade;
+        }
+        if !EditView.ghost-legal: Rectangle {
+            width: parent.width + (at.right ? 0px : root.gap);
+            height: parent.height + (at.bottom ? 0px : root.gap);
+            background: Theme.bad.with-alpha(0.4);
+        }
+        // (The outline, in the gaps round it.)
+        if at.top: Rectangle {
+            x: -root.gap;
+            y: -root.gap;
+            width: parent.width + 2 * root.gap;
+            height: 2px;
+            background: root.edge;
+        }
+        if at.bottom: Rectangle {
+            x: -root.gap;
+            y: parent.height + root.gap - 2px;
+            width: parent.width + 2 * root.gap;
+            height: 2px;
+            background: root.edge;
+        }
+        if at.left: Rectangle {
+            x: -root.gap;
+            y: -root.gap;
+            width: 2px;
+            height: parent.height + 2 * root.gap;
+            background: root.edge;
+        }
+        if at.right: Rectangle {
+            x: parent.width + root.gap - 2px;
+            y: -root.gap;
+            width: 2px;
+            height: parent.height + 2 * root.gap;
+            background: root.edge;
+        }
+    }
+
+    TouchArea {
+        property <int> at-column: floor((self.mouse-x - root.gap / 2) / root.pitch);
+        property <int> at-row: floor((self.mouse-y - root.gap / 2) / root.pitch);
+        property <bool> on-part: self.has-hover && self.at-column >= 0 && self.at-row >= 0 && self.at-column < EditView.columns && EditView.cells[self.at-row * EditView.columns + self.at-column].filled;
+        mouse-cursor: EditView.holding ? MouseCursor.grabbing : self.on-part ? MouseCursor.grab : MouseCursor.default;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.move {
+                if EditView.holding {
+                    EditView.grid-pointer(0, self.at-column, self.at-row);
+                }
+            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                EditView.grid-pointer(1, self.at-column, self.at-row);
+            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                EditView.grid-pointer(2, self.at-column, self.at-row);
+            }
+        }
+        scroll-event(e) => {
+            if EditView.holding {
+                EditView.grid-wheel(round(e.delta-y / 1px));
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+// What is in the save: what it is called, how full it is, the button that
+// empties it, and the counts. What it holds goes under them, from 66px.
+export component HeldPane inherits Pane {
+    HorizontalLayout {
+        x: 16px;
+        y: 12px;
+        width: parent.width - 32px;
+        height: 28px;
+        spacing: 10px;
+        Label {
+            text: EditView.left-title.to-uppercase();
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: EditView.left-count;
+            color: EditView.left-short ? Theme.bad : Theme.soft;
+            font-size: 13px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+
+        Rectangle { }
+
+        Button {
+            height: 28px;
+            font-size: 11px;
+            pad: 10px;
+            text: Tr.up("save-edit-clear");
+            nav: "edit.clear";
+        }
+    }
+
+    HorizontalLayout {
+        x: 16px;
+        y: 42px;
+        width: parent.width - 32px;
+        height: 18px;
+        spacing: 12px;
+        alignment: start;
+        for count in EditView.counts: Text {
+            text: count.text;
+            color: count.over ? Theme.bad : Theme.muted;
+            font-size: 12px;
+        }
+    }
+
+    @children
+}
+
+// The row the focus is on, or the one the pointer is on: what it is. What a
+// page adds goes under it.
+export component DetailPane inherits Pane {
+    VerticalLayout {
+        x: 18px;
+        y: 18px;
+        width: parent.width - 36px;
+        height: parent.height - 36px;
+        spacing: 10px;
+        alignment: start;
+        Text {
+            text: EditView.detail-name;
+            color: Theme.text;
+            font-family: EditView.face;
+            font-size: 18px;
+            font-weight: 700;
+            wrap: word-wrap;
+        }
+
+        if EditView.detail-code != "": Text {
+            text: EditView.detail-code;
+            color: Theme.code;
+            font-size: 18px;
+            font-weight: 700;
+        }
+        if EditView.detail-image.width > 0: Image {
+            height: 96px;
+            source: EditView.detail-image;
+            image-rendering: pixelated;
+            image-fit: contain;
+            horizontal-alignment: ImageHorizontalAlignment.left;
+        }
+        Text {
+            text: EditView.detail-text;
+            color: Theme.soft;
+            font-family: EditView.face;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+
+        Facts {
+            facts: EditView.detail-facts;
+            label-width: 96px;
+        }
+
+        @children
+    }
+}
+
+// A page of two lists: what is in it, and what the row the focus is on is.
+// (The other list, of what can go in it, is there on every page.)
+export component ListsPage inherits Rectangle {
+    HeldPane {
+        x: 32px;
+        width: 440px;
+        ListView {
+            x: 6px;
+            y: 66px;
+            width: parent.width - 12px;
+            height: parent.height - 76px;
+            nav: "edit.left";
+            count: EditView.left.length;
+            row-height: 30px;
+            gap: 1px;
+            for row[i] in EditView.left: EditItem {
+                y: i * parent.pitch;
+                width: parent.row-width;
+                height: parent.row-height;
+                item: row;
+                nav: "edit.left";
+                index: i;
+            }
+        }
+    }
+
+    DetailPane {
+        x: 488px;
+        width: 304px;
+        @children
+
+        if EditView.page == EditPage.counts && EditView.counting: HorizontalLayout {
+            height: 40px;
+            spacing: 10px;
+            Text {
+                width: 96px;
+                text: Tr.t("auto-battle-data-edit-used");
+                color: Theme.muted;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+
+            Field {
+                width: 120px;
+                text: EditView.used;
+                placeholder: "0";
+                nav: "edit.used";
+            }
+        }
+        if EditView.page == EditPage.counts && EditView.counting && EditView.has-second: HorizontalLayout {
+            height: 40px;
+            spacing: 10px;
+            Text {
+                width: 96px;
+                text: Tr.t("auto-battle-data-edit-secondary");
+                color: Theme.muted;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+
+            Field {
+                width: 120px;
+                text: EditView.second;
+                placeholder: "0";
+                nav: "edit.second";
+            }
+        }
+    }
+}
+
+// The NaviCust's page: its board, and the parts installed.
+export component NavicustPage inherits Rectangle {
+    HeldPane {
+        x: 32px;
+        width: 440px;
+        EditGrid {
+            x: (parent.width - self.width) / 2;
+            y: 72px;
+            room-width: parent.width - 48px;
+            room-height: parent.height - 120px;
+        }
+
+        Text {
+            x: 16px;
+            y: parent.height - 38px;
+            width: parent.width - 32px;
+            text: Tr.t("edit-command-line");
+            color: Theme.dim;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+    }
+
+    Pane {
+        x: 488px;
+        width: 304px;
+        Label {
+            x: 16px;
+            y: 18px;
+            text: Tr.up("edit-installed");
+        }
+        ListView {
+            x: 6px;
+            y: 44px;
+            width: parent.width - 12px;
+            height: parent.height - 54px;
+            nav: "edit.installed";
+            count: EditView.left.length;
+            row-height: 30px;
+            gap: 1px;
+            for row[i] in EditView.left: EditItem {
+                y: i * parent.pitch;
+                width: parent.row-width;
+                height: parent.row-height;
+                item: row;
+                nav: "edit.installed";
+                index: i;
+            }
+        }
+    }
+}
+
+// What can go in it: on every page.
+export component ChoicePane inherits Pane {
+    HorizontalLayout {
+        x: 16px;
+        y: 12px;
+        width: parent.width - 32px;
+        height: 28px;
+        spacing: 10px;
+        Label {
+            text: EditView.right-title.to-uppercase();
+            vertical-alignment: center;
+        }
+
+        Rectangle { }
+
+        if EditView.sort != "": Button {
+            height: 28px;
+            font-size: 11px;
+            pad: 10px;
+            text: Tr.up("save-edit-sort") + ": " + EditView.sort.to-uppercase();
+            nav: "edit.sort";
+        }
+    }
+
+    Field {
+        x: 16px;
+        y: 46px;
+        width: parent.width - 32px;
+        height: 36px;
+        text: EditView.search;
+        placeholder: Tr.t("edit-search");
+        nav: "edit.search";
+    }
+
+    ListView {
+        x: 6px;
+        y: 90px;
+        width: parent.width - 12px;
+        height: parent.height - 100px;
+        nav: "edit.right";
+        count: EditView.right.length;
+        row-height: 30px;
+        gap: 1px;
+        for row[i] in EditView.right: EditItem {
+            y: i * parent.pitch;
+            width: parent.row-width;
+            height: parent.row-height;
+            item: row;
+            nav: "edit.right";
+            index: i;
+        }
+    }
+}
+
+// The save's navi: a button, for the panel it is changed in.
+export component NaviButton inherits Rectangle {
+    in property <NaviPlate> navi: EditView.navi-plate;
+    accessible-role: button;
+    accessible-label: Tr.t("edit-navi");
+    accessible-value: root.navi.name;
+    Cut {
+        width: 100%;
+        height: 100%;
+        cut: 9px;
+        background: hit.has-hover ? Theme.raised-hover : Theme.raised;
+        line: Theme.control;
+    }
+
+    hit := Focusable {
+        nav: "edit.navi";
+    }
+
+    Rectangle {
+        x: 12px;
+        width: 26px;
+        height: 26px;
+        border-radius: 13px;
+        background: root.navi.tint.mix(Theme.panel, 0.4);
+        border-width: 1px;
+        border-color: root.navi.tint.with-alpha(0.7);
+        Image {
+            width: 15px;
+            height: 15px;
+            source: root.navi.emblem;
+            image-rendering: pixelated;
+        }
+    }
+
+    Text {
+        x: 48px;
+        width: parent.width - 48px - 38px;
+        height: 100%;
+        text: root.navi.name;
+        color: Theme.text;
+        font-family: EditView.face;
+        font-size: 14px;
+        font-weight: 700;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Icon {
+        x: parent.width - self.width - 14px;
+        sign: Sign.edit;
+        ink: hit.has-hover ? Theme.text : Theme.action;
+        size: 16px;
+    }
+}
+
+// One of the navis to choose from.
+component Plate inherits Rectangle {
+    in property <NaviPlate> navi;
+    property <bool> near: hit.has-hover || (hit.focused && Nav.shown);
+    accessible-role: button;
+    accessible-label: root.navi.name;
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 6px;
+        width: 72px;
+        height: 72px;
+        border-radius: 36px;
+        background: root.navi.tint.mix(Theme.panel, root.navi.on ? 0.4 : root.near ? 0.28 : 0.14);
+        border-width: root.navi.on ? 2px : 1px;
+        border-color: root.navi.on ? Theme.gold : root.navi.tint.with-alpha(root.near ? 0.7 : 0.35);
+        // (Three times its size, so its pixels stay even.)
+        Image {
+            width: 45px;
+            height: 45px;
+            source: root.navi.emblem;
+            image-rendering: pixelated;
+            opacity: root.navi.on || root.near ? 1 : 0.65;
+        }
+    }
+
+    Text {
+        x: 0;
+        y: 84px;
+        width: parent.width;
+        height: 18px;
+        text: root.navi.name;
+        color: root.navi.on ? Theme.gold : root.near ? Theme.text : Theme.soft;
+        font-family: EditView.face;
+        font-size: 12px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    hit := Focusable {
+        nav: "pick.navi";
+        nav-index: root.navi.index;
+    }
+}
+
+// The navis to choose from, over the editor.
+export component NaviLayer inherits Rectangle {
+    background: Theme.shade;
+    TouchArea {
+        clicked => {
+            Nav.activate("pick.close", 0);
+        }
+    }
+
+    Rectangle {
+        width: 900px;
+        height: 112px + EditView.navis.length * 116px;
+        // (A click on the panel isn't one beside it.)
+        TouchArea { }
+
+        Cut {
+            width: 100%;
+            height: 100%;
+            cut: 18px;
+        }
+
+        Title {
+            x: 32px;
+            y: 26px;
+            width: parent.width - 220px;
+            height: 40px;
+            text: Tr.up("edit-navis");
+            letter-spacing: Theme.tracked ? 2.6px : 0px;
+            vertical-alignment: center;
+        }
+
+        Button {
+            x: parent.width - self.width - 32px;
+            y: 26px;
+            least: 104px;
+            text: Tr.up("playback-close");
+            nav: "pick.close";
+        }
+
+        for row[r] in EditView.navis: Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 84px + r * 116px;
+            width: row.length * 104px;
+            height: 108px;
+            for navi[i] in row: Plate {
+                x: i * 104px;
+                y: 0;
+                width: 104px;
+                height: 108px;
+                navi: navi;
+            }
+        }
+    }
+}

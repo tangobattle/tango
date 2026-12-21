@@ -165,6 +165,7 @@ replays-export-save-as = 名前を付けて保存…
 playback-close = 閉じる
 playback-play = 再生
 playback-pause = 一時停止
+playback-next-frame = コマ送り
 playback-speed = 速度
 playback-speed-custom-screen = どちらかのカスタム画面中は2倍速
 playback-input-display = 入力表示 (I)

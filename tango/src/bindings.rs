@@ -301,6 +301,12 @@ impl Mapping {
         .fold(0, |flags, (_, bit)| flags | bit)
     }
 
+    /// Whether the key `name` presses any button.
+    pub fn uses_key(&self, name: &str) -> bool {
+        let is = |p: &Physical| matches!(p, Physical::Key(key) if key == name);
+        Button::ALL.iter().any(|button| self.slot(*button).iter().any(is))
+    }
+
     pub fn held(&self, button: Button, held: &Held) -> bool {
         self.slot(button).iter().any(|p| held.is_active(p))
     }

@@ -78,6 +78,9 @@ impl Driven for Replay {
 const MAX_CATCHUP_MS: f64 = 250.0;
 /// Ticks one pump may run.
 const MAX_TICKS_PER_PUMP: u32 = 8;
+/// Nor does it start another tick once it has taken this long: a game too
+/// slow for the computer runs slow, and the page still answers.
+const MAX_PUMP_MS: f64 = 32.0;
 /// How long without an animation frame before the others step in.
 const FALLBACK_AFTER_MS: f64 = 50.0;
 /// The keyframe pass's share of a frame's leftover time, and its ceiling.
@@ -228,6 +231,9 @@ impl Game {
             budget -= 1;
             if !self.driver.tick() {
                 return false;
+            }
+            if now_ms() - now > MAX_PUMP_MS {
+                break;
             }
         }
         // (What couldn't be run isn't owed forever: one long stall would

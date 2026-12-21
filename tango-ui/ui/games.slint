@@ -1,0 +1,20 @@
+// The pages only one game has, each from its game's `-ui` crate, by the
+// name that crate's Rust calls it (`GameUi::page`). A game with a page of
+// its own is listed here, and in `tango/src/own.rs`.
+
+import { BuildData } from "@tango-gamesupport-common-ui/build.slint";
+import { EditView } from "@tango-gamesupport-common-ui/edit.slint";
+import { DeckBuild, DeckEdit } from "@tango-gamesupport-bcc-ui/deck.slint";
+import { PartyEdit } from "@tango-gamesupport-bn5ds-ui/party.slint";
+
+// In a build view.
+export component OwnBuild inherits Rectangle {
+    in property <BuildData> data;
+    if root.data.own == "deck": DeckBuild { data: root.data; }
+}
+
+// In the editor, at the left of the list of what there is to choose from.
+export component OwnEdit inherits Rectangle {
+    if EditView.own == "deck": DeckEdit { }
+    if EditView.own == "party": PartyEdit { }
+}

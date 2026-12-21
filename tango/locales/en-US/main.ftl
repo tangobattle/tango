@@ -168,6 +168,7 @@ replays-export-save-as = Save as…
 playback-close = Close
 playback-play = Play
 playback-pause = Pause
+playback-next-frame = Next frame
 playback-speed = Speed
 playback-speed-custom-screen = 2× during either custom screen
 playback-input-display = Input display (I)

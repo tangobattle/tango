@@ -18,10 +18,10 @@ use tango_gamesupport_common_dataview::model::{
 };
 use tango_gamesupport_common_dataview::rom::ChipClass;
 use tango_gamesupport_common_dataview::save::{ChipCode, NavicustPart};
-use tango_gamesupport_common_ui::rows::{chip_detail, navi_name};
+use tango_gamesupport_common_ui::rows::{chip_detail, emblem, emblem_tint, navi_name};
 use tango_gamesupport_common_ui::{Choices, Detail, Lists, Row, State, Tab, Then};
 use tango_library::storage::Storage as _;
-use tango_ui::{BuildCount, EditPage, EditRow, EditView, Fact, GhostCell, PickRow, Screen, Shell};
+use tango_ui::{BuildCount, EditPage, EditRow, EditView, Fact, GhostCell, NaviPlate, Screen, Shell};
 use unic_langid::LanguageIdentifier;
 
 pub use crate::input::EditKey;
@@ -36,6 +36,27 @@ enum Page {
     AutoBattleData,
     /// A page the save's game alone has.
     Own(Tab),
+}
+
+impl Page {
+    /// The tab of the build it edits.
+    fn tab(self) -> Tab {
+        match self {
+            Page::Folder => Tab::Folder,
+            Page::Navicust => Tab::Navicust,
+            Page::Cards => Tab::PatchCards,
+            Page::AutoBattleData => Tab::AutoBattleData,
+            Page::Own(tab) => tab,
+        }
+    }
+
+    /// Where the focus begins on it.
+    fn main(self) -> &'static str {
+        match self {
+            Page::Navicust => "edit.right",
+            _ => "edit.left",
+        }
+    }
 }
 
 /// A row of the right-hand list.
@@ -167,14 +188,19 @@ impl App {
         (model.editability.any() || own::of(model).is_some()) && self.playing.is_none()
     }
 
-    /// Edit the save chosen: on its folder, if it has one.
+    /// Edit the save chosen: the tab of it that is shown, or its folder if
+    /// that tab can't be edited.
     pub(super) fn edit_save(&mut self) {
         if !self.can_edit() || self.fight.state.handoff_pending() {
             return;
         }
+        let at = self.tab_at();
         let Some(model) = &mut self.library.model else { return };
+        let shown = build_view::tabs(model).get(at).copied();
         let pages = pages(model);
-        let page = pages.iter().position(|p| *p == Page::Folder).unwrap_or(0);
+        let page_of = |tab| pages.iter().position(|p| Some(p.tab()) == tab);
+        let page = page_of(shown).or_else(|| page_of(Some(Tab::Folder))).unwrap_or(0);
+        let main = pages.get(page).map_or("edit.left", |p| p.main());
         let tags = model
             .save
             .view_chips()
@@ -202,9 +228,9 @@ impl App {
         self.close();
         self.screen = Screen::Edit;
         self.ui.global::<Shell>().set_screen(Screen::Edit);
-        self.nav.enter("edit", "edit.left");
+        self.nav.enter("edit", main);
         // (From the top, not where the last edit ended.)
-        self.nav.focus("edit.left", 0);
+        self.nav.focus(main, 0);
         self.show_edit();
         self.show_hints();
     }
@@ -230,6 +256,7 @@ impl App {
         view.set_tab(editing.page as i32);
         let own = own::of(model);
         let navis = own.as_ref().and_then(|own| own.navis());
+        view.set_navi_plate(Default::default());
         let files = own.and_then(|own| own.files(&lang));
         match navis {
             Some(navis) => {
@@ -237,9 +264,9 @@ impl App {
                 view.set_navi(navis.now().into());
             }
             None => {
-                let navi = model.save.view_navi().map(|n| navi_name(model, n.navi()));
+                let navi = model.save.view_navi().map(|n| n.navi());
                 view.set_can_navi(model.editability.navi && !model.assets.navi_order().is_empty());
-                view.set_navi(navi.unwrap_or_default().into());
+                view.set_navi_plate(navi.map(|navi| navi_plate(model, navi)).unwrap_or_default());
             }
         }
         view.set_can_file(files.as_ref().is_some_and(|files| files.rows.len() > 1));
@@ -262,7 +289,7 @@ impl App {
         view.set_holding(editing.held.is_some());
         match editing.page() {
             Page::Folder => {
-                view.set_page(EditPage::Folder);
+                view.set_page(EditPage::Lists);
                 show_folder(&lang, &view, model, editing);
             }
             Page::Navicust => {
@@ -270,7 +297,7 @@ impl App {
                 show_navicust(&lang, &view, model, editing);
             }
             Page::Cards => {
-                view.set_page(EditPage::Cards);
+                view.set_page(EditPage::Lists);
                 show_cards(&lang, &view, model, editing);
             }
             Page::AutoBattleData => {
@@ -279,7 +306,11 @@ impl App {
             }
             Page::Own(_) => {
                 if let Some(own) = own::of(model) {
-                    view.set_page(own.layout());
+                    view.set_own(own.page().into());
+                    view.set_page(match own.page() {
+                        "" => EditPage::Lists,
+                        _ => EditPage::Own,
+                    });
                     let lists = own.lists(&lang, editing.sort, &editing.search, &mut editing.own);
                     show_lists(&view, lists);
                 }
@@ -454,10 +485,7 @@ impl App {
         editing.moving = None;
         editing.own = State::default();
         editing.message.clear();
-        let main = match editing.page() {
-            Page::Navicust => "edit.right",
-            _ => "edit.left",
-        };
+        let main = editing.page().main();
         self.nav.focus(main, 0);
     }
 
@@ -502,10 +530,14 @@ impl App {
             return;
         }
         match editing.page() {
-            Page::Folder => {
+            // The keys go on to the library, for what to put there. The
+            // pointer goes there by itself: the chip clicked stays the one
+            // shown, and another click lets go of it.
+            Page::Folder if self.nav.by_keys() => {
                 editing.replacing = Some(slot);
                 self.nav.focus("edit.right", 0);
             }
+            Page::Folder => editing.replacing = Some(slot).filter(|_| editing.replacing != Some(slot)),
             Page::AutoBattleData => {
                 if let Some(Some(id)) = editing.dealt.get(slot) {
                     let row = editing
@@ -560,7 +592,9 @@ impl App {
         editing.message.clear();
         match then {
             Then::Nothing => {}
-            Then::Right(row) => self.nav.focus("edit.right", row as i32),
+            Then::Right(row) if self.nav.by_keys() => self.nav.focus("edit.right", row as i32),
+            // (The pointer goes there by itself.)
+            Then::Right(_) => {}
             Then::Edit(edit, to) => {
                 self.apply(edit);
                 if let Some(row) = to {
@@ -1222,24 +1256,26 @@ impl App {
             self.pick_one_of(navis);
             return;
         }
+        // By their emblems, in the rows the game's own order has.
         let current = model.save.view_navi().map(|n| n.navi());
-        let ids: Vec<usize> = model
-            .assets
-            .navi_order()
-            .iter()
-            .flat_map(|row| row.iter().copied())
-            .collect();
-        let rows = ids
-            .iter()
-            .map(|&id| PickRow {
-                text: navi_name(model, id).into(),
-                on: Some(id) == current,
-                enabled: true,
-                ..Default::default()
-            })
-            .collect();
+        let mut ids = vec![];
+        let rows = model.assets.navi_order().iter().map(|row| {
+            let plates = row.iter().map(|&id| {
+                ids.push(id);
+                NaviPlate {
+                    index: ids.len() as i32 - 1,
+                    on: Some(id) == current,
+                    ..navi_plate(model, id)
+                }
+            });
+            list(plates.collect())
+        });
+        let rows = rows.collect();
         let on = ids.iter().position(|&id| Some(id) == current).unwrap_or(0);
-        self.open_pick(Pick::Navi(ids), rows, on);
+        let view = self.ui.global::<EditView>();
+        view.set_navis(list(rows));
+        view.set_choosing_navi(true);
+        self.open_over(Pick::Navi(ids), Key::new("pick.navi", on as i32));
     }
 
     /// Which of the save's files is played.
@@ -1468,7 +1504,6 @@ fn row_of(key: &Key) -> Option<Row> {
 
 /// A game's own page.
 fn show_lists(view: &EditView, lists: Lists) {
-    view.set_deck(list(lists.deck));
     view.set_left(list(lists.left));
     view.set_left_title(lists.left_title.into());
     view.set_left_count(lists.left_count.into());
@@ -1922,14 +1957,17 @@ fn fonts_of(model: &SaveModel) -> &'static str {
 }
 
 fn page_name(lang: &LanguageIdentifier, page: Page) -> String {
-    match page {
-        Page::Folder => Tab::Folder,
-        Page::Navicust => Tab::Navicust,
-        Page::Cards => Tab::PatchCards,
-        Page::AutoBattleData => Tab::AutoBattleData,
-        Page::Own(tab) => tab,
+    page.tab().title(lang)
+}
+
+/// A navi, by its emblem.
+fn navi_plate(model: &SaveModel, id: usize) -> NaviPlate {
+    NaviPlate {
+        name: navi_name(model, id).into(),
+        emblem: emblem(model, id).unwrap_or_default(),
+        tint: emblem_tint(model, id),
+        ..Default::default()
     }
-    .title(lang)
 }
 
 /// What the page's right list can be sorted by.

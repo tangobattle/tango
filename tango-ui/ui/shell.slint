@@ -29,6 +29,8 @@ export struct Hint {
 export struct PickRow {
     text: string,
     side: string,
+    // A picture before the text.
+    icon: image,
     lead: Sign,
     sign: Sign,
     on: bool,
@@ -313,6 +315,7 @@ export component PickLayer inherits Rectangle {
                 height: rows.row-height;
                 text: row.text;
                 side: row.side;
+                icon: row.icon;
                 lead: row.lead;
                 sign: row.sign;
                 on: row.on;

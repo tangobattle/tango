@@ -16,7 +16,7 @@ use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
 use tango_gamesupport_common_ui::rows::{self, navi_name};
 use tango_gamesupport_common_ui::{words, Choices, Detail, GameUi, Hints, Identity, Lists, Row, State, Tab, Then};
 use tango_i18n::t;
-use tango_ui::{BuildData, BuildLine, EditPage, EditRow};
+use tango_ui::{BuildData, BuildLine, EditRow};
 use unic_langid::LanguageIdentifier;
 
 /// The party of a save, if it is this game's.
@@ -207,13 +207,16 @@ impl Party<'_> {
             .filter_map(|other| party.navi(other))
             .collect();
         let free = party.choices().into_iter().filter(|navi| !held.contains(navi));
-        Choices::new(std::iter::once(None).chain(free.map(Some)).map(|navi| {
+        let members: Vec<Option<usize>> = std::iter::once(None).chain(free.map(Some)).collect();
+        let emblems = members.iter().map(|navi| rows::emblem(self.model, (*navi)?));
+        Choices::new(members.iter().map(|&navi| {
             let name = match navi {
                 Some(navi) => navi_name(self.model, navi),
                 None => t!(lang, "bn5ds-team-none"),
             };
             (name, navi == now, edit(SetPartyNavi { slot, navi }))
         }))
+        .pictured(emblems)
     }
 
     fn program_detail(&self, lang: &LanguageIdentifier, program: usize) -> Detail {
@@ -258,6 +261,10 @@ impl Party<'_> {
 impl GameUi for Party<'_> {
     fn tab(&self) -> Tab {
         Tab::Party
+    }
+
+    fn page(&self) -> &'static str {
+        "party"
     }
 
     fn show(&self, lang: &LanguageIdentifier, data: &mut BuildData) {
@@ -311,10 +318,6 @@ impl GameUi for Party<'_> {
                 .into_iter()
                 .collect(),
         })
-    }
-
-    fn layout(&self) -> EditPage {
-        EditPage::Folder
     }
 
     fn sorts(&self, lang: &LanguageIdentifier) -> Vec<String> {

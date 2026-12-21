@@ -239,8 +239,9 @@ pub fn solo(
         game,
         resolved.rom,
         Some(save.clone()),
-        // (The cart's clock is the real one.)
-        None,
+        // (The cart's clock is the real one, which a page has none of to
+        // give a console: there it is set to the time now.)
+        cfg!(target_arch = "wasm32").then(now),
         binder.sample_rate(),
     )?;
     let mut running = Running::new(Kind::Solo, session, stream, binder);
@@ -272,7 +273,7 @@ pub fn training(
         now(),
         rand::random(),
         binder.sample_rate(),
-    )?;
+    );
     session.set_opponent_visible(opponent_shown);
     let mut running = Running::new(Kind::Training, session, stream, binder);
     running.drive("tango-training", driver)?;

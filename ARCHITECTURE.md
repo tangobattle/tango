@@ -66,9 +66,18 @@ A few games' saves have a tab no other's do. Each of those games has a `-ui`
 crate for it: `-bcc-ui` the program deck, `-bn4-ui` the mod cards, `-bn5ds-ui`
 the party, the cross, and the file played. It implements
 `tango-gamesupport-common-ui::GameUi`, which returns plain rows, details and
-edits; the Slint they are shown in stays in `tango-ui`, compiled once, and
-the focus, the keys and the save's writing stay in the app. `own.rs` asks
-each in turn whether a save is its game's.
+edits; the focus, the keys and the save's writing stay in the app. `own.rs`
+asks each in turn whether a save is its game's.
+
+The markup is split the same way, in each crate's `ui/`. What draws any
+game's save is `tango-gamesupport-common-ui`'s (`build.slint`, `edit.slint`);
+a page only one game has is its `-ui` crate's (`-bcc-ui`'s `deck.slint`,
+`-bn5ds-ui`'s `party.slint`); the theme, the widgets and the screens around
+them are `tango-ui`'s, whose `ui/games.slint` lists the games' pages by the
+name `GameUi::page` gives. It is all compiled once, into `tango-ui`, since
+one window is one Slint module: `tango-ui/build.rs` tells the compiler where
+`@tango-ui/…` and `@tango-gamesupport-…-ui/…` are. So markup may import from
+a crate that depends on `tango-ui`, though Rust may not.
 
 ## Game registration and features
 
@@ -92,7 +101,7 @@ page's canvas.
 
 `App` (`app/mod.rs`) is what is on the screen and what a key, a click or a
 finished piece of work changes. The UI never decides anything: its globals
-(`PlayView`, `ReplaysView`, `Nav` and the rest in `tango-ui/ui`) are set from
+(`PlayView`, `EditView`, `Nav` and the rest that `app.slint` exports) are set from
 Rust, and its callbacks come back as `activate`, `edited` and the like.
 `nav.rs` is the focus engine that makes every screen drivable by a keyboard
 or a pad. Work that would hold the window up goes through `App::after`

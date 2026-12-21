@@ -163,6 +163,7 @@ replays-export-save-as = Сохранить как…
 playback-close = Закрыть
 playback-play = Воспроизвести
 playback-pause = Пауза
+playback-next-frame = Следующий кадр
 playback-speed = Скорость
 playback-speed-custom-screen = 2× во время экрана Custom любого игрока
 playback-input-display = Отображение ввода (I)

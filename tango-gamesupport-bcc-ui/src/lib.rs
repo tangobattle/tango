@@ -13,7 +13,7 @@ use tango_gamesupport_common_ui::rows::{chip_detail, chip_line, chip_name, list}
 use tango_gamesupport_common_ui::words::{grouped, named, said};
 use tango_gamesupport_common_ui::{Detail, GameUi, Hints, Lists, Row, State, Tab, Then};
 use tango_i18n::t;
-use tango_ui::{BuildCount, BuildData, BuildPage, DeckCard, EditPage, EditRow};
+use tango_ui::{BuildCount, BuildData, BuildLine, BuildPage, EditRow};
 use unic_langid::LanguageIdentifier;
 
 /// The triggers' slots, after the nine of the wired run.
@@ -147,8 +147,9 @@ impl ProgramDeck<'_> {
         ]
     }
 
-    /// The cards for the deck's board. `picked` is the slot being replaced.
-    fn cards(&self, lang: &LanguageIdentifier, picked: Option<usize>) -> Vec<DeckCard> {
+    /// The deck's cards, as `deck.slint` lays them out: the navi's, then
+    /// those of the run's nine slots, R's and L's.
+    fn cards(&self, lang: &LanguageIdentifier) -> Vec<BuildLine> {
         let bad: HashSet<usize> = build::violations(self.save, self.assets)
             .into_iter()
             .map(|v| match v {
@@ -157,17 +158,17 @@ impl ProgramDeck<'_> {
             })
             .collect();
         self.slots()
-            .map(|(slot, chip)| {
-                let line = chip_line(lang, self.model, chip.map(|(id, _)| id));
-                DeckCard {
-                    icon: line.icon,
-                    name: line.name,
-                    mb: chip.map(|(_, mb)| format!("{mb}MB")).unwrap_or_default().into(),
-                    kind: line.kind,
-                    empty: chip.is_none(),
-                    bad: bad.contains(&slot),
-                    picked: picked == Some(slot),
-                }
+            .map(|(slot, chip)| BuildLine {
+                // (The navi's is marked, not numbered.)
+                place: if slot == NAVI_SLOT {
+                    "".into()
+                } else {
+                    label(slot).into()
+                },
+                note: chip.map(|(_, mb)| format!("{mb}MB")).unwrap_or_default().into(),
+                off: chip.is_none(),
+                bad: bad.contains(&slot),
+                ..chip_line(lang, self.model, chip.map(|(id, _)| id))
             })
             .collect()
     }
@@ -184,8 +185,13 @@ impl GameUi for ProgramDeck<'_> {
 
     fn show(&self, lang: &LanguageIdentifier, data: &mut BuildData) {
         data.counts = list(self.counts(lang));
-        data.deck = list(self.cards(lang, None));
-        data.page = BuildPage::Deck;
+        data.left = list(self.cards(lang));
+        data.page = BuildPage::Own;
+        data.own = self.page().into();
+    }
+
+    fn page(&self) -> &'static str {
+        "deck"
     }
 
     fn text(&self, lang: &LanguageIdentifier) -> String {
@@ -230,10 +236,6 @@ impl GameUi for ProgramDeck<'_> {
             out.push(said(lang, &subject, reason(lang, kind)));
         }
         out
-    }
-
-    fn layout(&self) -> EditPage {
-        EditPage::Deck
     }
 
     fn sorts(&self, lang: &LanguageIdentifier) -> Vec<String> {
@@ -285,11 +287,22 @@ impl GameUi for ProgramDeck<'_> {
             }
         });
         let right = rows.collect();
+        let cards = self.slots().zip(self.cards(lang));
+        let left = cards.map(|((slot, _), card)| EditRow {
+            icon: card.icon,
+            name: card.name,
+            kind: card.kind,
+            side: card.note,
+            off: card.off,
+            bad: card.bad,
+            picked: state.slot == Some(slot),
+            ..Default::default()
+        });
         state.offered = chips.iter().map(|(id, ..)| *id).collect();
         Lists {
             left_title: Tab::ProgramDeck.title(lang),
             left_short: self.navi.is_none(),
-            deck: self.cards(lang, state.slot),
+            left: left.collect(),
             counts: self.counts(lang),
             right,
             right_title: if navis {

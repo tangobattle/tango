@@ -162,6 +162,7 @@ replays-export-save-as = Salvar como…
 playback-close = Fechar
 playback-play = Reproduzir
 playback-pause = Pausar
+playback-next-frame = Próximo quadro
 playback-speed = Velocidade
 playback-speed-custom-screen = 2× durante qualquer tela Custom
 playback-input-display = Exibir entradas (I)

@@ -83,9 +83,10 @@ jobs:
       - name: Build
         run: ./tango/web/build.sh
 
-      # dist/ is the whole site — flat static files, pushed to the
-      # existing direct-upload Pages project (lite.tango.n1gp.net), which
-      # the earlier browser app (Tango Lite) deployed to too.
+      # dist/ is the whole site — flat static files, pushed to a
+      # direct-upload Pages project (web.tango.n1gp.net). The earlier
+      # browser app, Tango Lite, is another project
+      # (lite.tango.n1gp.net) and stays as it is.
       # `--branch=main` because a tag checkout is a detached HEAD:
       # wrangler can't read a branch name off it, and the deploy has to
       # name the project's production branch to be a production deploy
@@ -95,4 +96,4 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy tango/web/dist --project-name=tango-lite-web --branch=main
+          command: pages deploy tango/web/dist --project-name=tango-web --branch=main

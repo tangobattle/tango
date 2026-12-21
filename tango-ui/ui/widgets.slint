@@ -49,7 +49,7 @@ export component Cut inherits Path {
     Close { }
 }
 
-export component Caret inherits Path {
+component Caret inherits Path {
     width: 12px;
     height: 7px;
     stroke: Theme.muted;
@@ -277,6 +277,19 @@ export component IconButton inherits Rectangle {
         nav: root.nav;
         nav-index: root.nav-index;
         enabled: root.enabled;
+    }
+}
+
+// A game's small picture beside a line of text, at its own size.
+component Pixels inherits VerticalLayout {
+    in property <image> source;
+    alignment: center;
+    horizontal-stretch: 0;
+    Image {
+        width: root.source.width * 1px;
+        height: root.source.height * 1px;
+        source: root.source;
+        image-rendering: pixelated;
     }
 }
 
@@ -681,6 +694,7 @@ export component Row inherits Rectangle {
     in property <string> text;
     in property <string> side;
     // Before the text, and at the row's end.
+    in property <image> icon;
     in property <Sign> lead;
     in property <Sign> sign;
     in property <bool> on;
@@ -720,6 +734,9 @@ export component Row inherits Rectangle {
             ink: name.color;
         }
 
+        if root.icon.width > 0: Pixels {
+            source: root.icon;
+        }
         name := Text {
             horizontal-stretch: 1;
             text: root.text;

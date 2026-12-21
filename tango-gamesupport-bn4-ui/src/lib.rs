@@ -10,7 +10,7 @@ use tango_gamesupport_bn4_dataview::save::Save;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
 use tango_gamesupport_common_ui::{rows, words, Detail, GameUi, Hints, Lists, Row, State, Tab, Then};
 use tango_i18n::t;
-use tango_ui::{BuildData, CardRow, EditPage, EditRow};
+use tango_ui::{BuildData, CardRow, EditRow};
 use unic_langid::LanguageIdentifier;
 
 mod effects;
@@ -126,10 +126,6 @@ impl GameUi for ModCards<'_> {
                 words::said(lang, &self.name(v.id), reason)
             })
             .collect()
-    }
-
-    fn layout(&self) -> EditPage {
-        EditPage::Cards
     }
 
     fn sorts(&self, lang: &LanguageIdentifier) -> Vec<String> {

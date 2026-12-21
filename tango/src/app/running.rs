@@ -14,6 +14,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 use tango_match::screens::{Arrangement, Stacking};
+use tango_session::Priming;
 use tango_ui::{Game, PickRow, Screen, Shell};
 use web_time::Instant;
 
@@ -29,6 +30,21 @@ const JUMP: u32 = 300;
 
 /// How long a replay's bar stays after it was last used, playing.
 const BAR_FOR: Duration = Duration::from_secs(3);
+
+/// The height of training's bar (`TrainingBar`), which the pictures go
+/// above.
+const TRAINING_BAR: f32 = 48.0;
+
+/// Training's keys: each one's name on its cap and the control of the bar
+/// it presses, unless it is one that plays the game.
+const TRAINING_KEYS: [(&str, &str, &str); 6] = [
+    ("KeyP", "P", "bar.play"),
+    ("Period", ".", "bar.step"),
+    ("Minus", "-", "bar.slower"),
+    ("Equal", "=", "bar.faster"),
+    ("Tab", "Tab", "bar.swap"),
+    ("KeyV", "V", "bar.view"),
+];
 
 /// A game being played.
 pub(super) struct Playing {
@@ -46,7 +62,8 @@ pub(super) struct Playing {
     /// The picture's place in the window's units, and the frame's size.
     placed: (f32, f32),
     native: (u32, u32),
-    /// A replay's speed, as a place in `SPEEDS`; and what hides its bar.
+    /// The speed of a replay or of training, as a place in `SPEEDS`; and
+    /// what hides a replay's bar.
     speed: usize,
     bar: slint::Timer,
     /// A replay was playing, as last seen: one that stops at its end has
@@ -63,13 +80,12 @@ pub(super) struct Playing {
     pub(super) path: Option<std::path::PathBuf>,
     /// A match's measures, as they went.
     pub(super) link: super::link::Link,
-    /// The priming walk holding the game up (1 a match's, 2 the
-    /// opponent's, 3 a replay's) and when it was first seen; and what
-    /// counts its seconds while it does.
-    prime: Option<(u8, Instant)>,
+    /// The priming walk holding the game up and when it was first seen;
+    /// and what counts its seconds while it does.
+    prime: Option<(Priming, Instant)>,
     prime_clock: slint::Timer,
-    /// A replay: the keys walk the controls on its bar; and the pointer is
-    /// on the bar.
+    /// The keys walk the controls on the bar of a replay or of training;
+    /// and the pointer is on a replay's.
     on_bar: bool,
     pointed: bool,
 }
@@ -84,16 +100,25 @@ impl Playing {
         self.on_bar || self.pointed
     }
 
-    /// A replay's speed, as a place in `SPEEDS`.
+    /// Whether it has a bar along the bottom to run it from.
+    fn has_bar(&self) -> bool {
+        matches!(self.running.kind, Kind::Replay | Kind::Training)
+    }
+
+    /// Its speed, as a place in `SPEEDS`.
     pub(super) fn speed(&self) -> usize {
         self.speed
     }
 
     pub(super) fn set_speed(&mut self, speed: usize) {
         self.speed = speed.min(SPEEDS.len() - 1);
-        if let Some(replay) = self.running.as_replay() {
-            tango_session::Session::set_speed(replay, SPEEDS[self.speed]);
-        }
+        self.push_speed();
+    }
+
+    /// Run at the speed set, or at the speed-up's while that is held.
+    fn push_speed(&self) {
+        let speed = if self.fast { FAST } else { SPEEDS[self.speed] };
+        self.running.session().set_speed(speed);
     }
 
     /// The match being fought, if it is one.
@@ -156,7 +181,7 @@ impl App {
         ui.set_replay(running.kind == Kind::Replay);
         ui.set_fight(running.kind == Kind::Fight);
         ui.set_paused(false);
-        ui.set_booting(matches!(running.kind, Kind::Replay | Kind::Fight));
+        ui.set_booting(session.priming().is_some());
         ui.set_waiting(false);
         ui.set_reconnecting(false);
         ui.set_frame_delay(self.config.host.frame_delay as i32);
@@ -189,14 +214,15 @@ impl App {
         ui.set_tip_keys(crate::build_view::list(
             self.menu_keys().into_iter().map(Into::into).collect(),
         ));
-        // (A replay's bar says how to reach the menu.)
+        // (The bar of a replay or of training says how to reach the menu.)
         #[cfg(not(target_arch = "wasm32"))]
-        let tip_for_keys = true;
+        let touch = false;
         // (Nor is there a key to say where the pad on the screen has a
-        // button for it.)
+        // button for it; and that pad has the room training's bar takes.)
         #[cfg(target_arch = "wasm32")]
-        let tip_for_keys = !crate::web::pad::wanted();
-        ui.set_tip(running.kind != Kind::Replay && tip_for_keys);
+        let touch = crate::web::pad::wanted();
+        ui.set_tip(matches!(running.kind, Kind::Solo | Kind::Fight) && !touch);
+        ui.set_training_bar(running.kind == Kind::Training && !touch);
         self.playing = Some(Playing {
             running,
             seq,
@@ -318,13 +344,7 @@ impl App {
             self.end_game();
             return false;
         }
-        let fight_failed = playing.running_fight().and_then(|f| f.prime_error());
-        if let Some(error) = playing
-            .running
-            .as_replay()
-            .and_then(|r| r.prime_error())
-            .or(fight_failed)
-        {
+        if let Some(Priming::Failed(error)) = playing.running.session().priming() {
             self.end_game();
             let title = t!(&self.config.language, "session-failed");
             self.tell(title, error);
@@ -352,6 +372,7 @@ impl App {
         self.show_replay_state();
         self.show_inputs();
         self.show_fight_state();
+        self.show_training();
         self.show_priming();
         self.sample_link();
         if self.replay_ran_out() && self.config.host.replay_autoplay_queue && !self.replays.queue.is_empty() {
@@ -379,19 +400,14 @@ impl App {
     /// partway through), counted while it lasts.
     fn show_priming(&mut self) {
         let Some(playing) = &mut self.playing else { return };
-        let wait = match (playing.running_fight(), playing.running.as_replay()) {
-            (Some(fight), _) if fight.is_booting() => Some(1),
-            (Some(fight), _) if fight.waiting_for_peer() => Some(2),
-            (_, Some(replay)) if replay.is_booting() => Some(3),
-            _ => None,
-        };
-        playing.prime = match (wait, playing.prime) {
+        let wait = playing.running.session().priming().filter(|p| p.in_progress());
+        playing.prime = match (wait, playing.prime.take()) {
             (None, _) => None,
             (Some(wait), Some((was, at))) if was == wait => Some((wait, at)),
             (Some(wait), _) => Some((wait, Instant::now())),
         };
         let ui = self.ui.global::<Game>();
-        let Some((_, at)) = playing.prime else {
+        let Some((_, at)) = &playing.prime else {
             playing.prime_clock.stop();
             ui.set_booting_for("".into());
             return;
@@ -447,10 +463,23 @@ impl App {
         };
         let native = presentation.size(session);
         let fractional = self.config.host.fractional_scaling;
+        // (Training's bar takes the bottom, whether its menu is open or not.)
+        let bar = self.ui.global::<Game>().get_training_bar();
+        let whole = h;
+        let h = if bar { h - (TRAINING_BAR * factor).round() } else { h };
         let view = match playing.running.kind {
             Kind::Training | Kind::Replay => self.config.host.opponent_view,
             Kind::Solo | Kind::Fight => OpponentView::Off,
         };
+        // (Where that would leave a picture that could be twice its size, or
+        // its own, at less, it is as large as there is room for instead.)
+        let (columns, rows) = match view {
+            OpponentView::StackHorizontally => (2.0, 1.0),
+            OpponentView::StackVertically => (1.0, 2.0),
+            OpponentView::Off | OpponentView::PictureInPicture => (1.0, 1.0),
+        };
+        let steps = |h: f32| (w / columns / native.0 as f32).min(h / rows / native.1 as f32).floor();
+        let fractional = fractional || (steps(h) < 2.0 && steps(h) < steps(whole));
         let (main, other) = match view {
             OpponentView::Off => (fit((left, 0.0, w, h), native, fractional, (0.5, 0.5)), None),
             OpponentView::StackHorizontally => (
@@ -513,7 +542,8 @@ impl App {
             return false;
         }
         let pressed = event.state.is_pressed();
-        if playing.running.kind == Kind::Replay {
+        let modified = self.modifiers.alt_key() || self.modifiers.control_key() || self.modifiers.super_key();
+        if playing.on_bar && !modified {
             // (On its bar the arrows, Enter and Esc are the focus's; the
             // rest do what they always do.)
             let walks = matches!(
@@ -529,10 +559,11 @@ impl App {
                         | KeyCode::Tab
                 )
             );
-            let modified = self.modifiers.alt_key() || self.modifiers.control_key() || self.modifiers.super_key();
-            if playing.on_bar && walks && !modified {
+            if walks {
                 return false;
             }
+        }
+        if playing.running.kind == Kind::Replay {
             if pressed {
                 self.replay_key(&event.physical_key);
             }
@@ -544,7 +575,12 @@ impl App {
             self.open_menu();
             return true;
         }
-        playing.held.key(bindings::key_name(&event.physical_key), pressed);
+        let name = bindings::key_name(&event.physical_key);
+        if pressed && playing.running.kind == Kind::Training && self.training_key(&name, event.repeat) {
+            return true;
+        }
+        let Some(playing) = &mut self.playing else { return false };
+        playing.held.key(name, pressed);
         self.push_input();
         true
     }
@@ -573,8 +609,14 @@ impl App {
                 _ => false,
             };
             if chord {
-                self.nav.used_keys(true);
-                self.open_menu();
+                // (Training's menu is on its bar, with the rest that a pad
+                // has no buttons left for.)
+                if playing.running.kind == Kind::Training {
+                    self.enter_bar(true);
+                } else {
+                    self.nav.used_keys(true);
+                    self.open_menu();
+                }
                 return true;
             }
         }
@@ -627,7 +669,7 @@ impl App {
             return;
         }
         let mapping = &self.config.host.input_mapping;
-        let playing_now = !playing.menu && self.in_front;
+        let playing_now = !playing.menu && !playing.on_bar && self.in_front;
         #[cfg(target_arch = "wasm32")]
         crate::web::pad::show((!playing.menu).then(|| playing.running.session().local_game().pvp.keys_mask()));
         let keys = if playing_now {
@@ -649,7 +691,7 @@ impl App {
         session.set_input(tango_session::HostInput { keys, touch });
         if fast != playing.fast {
             playing.fast = fast;
-            session.set_speed(if fast { FAST } else { 1.0 });
+            playing.push_speed();
             self.ui.global::<Game>().set_fast(fast);
         }
     }
@@ -879,6 +921,8 @@ impl App {
         self.nav.open("menu.", Key::new("menu.settings", 0));
         self.place_pictures();
         self.show_setup();
+        // (Its keys may be others now.)
+        self.show_bar();
         self.show_hints();
     }
 
@@ -960,11 +1004,14 @@ impl App {
         }
     }
 
-    /// A control on a replay's bar.
+    /// A control on the bar of a replay, or of training.
     pub(super) fn activate_bar(&mut self, id: &str) {
         use super::scrub::Mark;
         match id {
             "bar.play" => self.toggle_paused(),
+            "bar.step" => self.step_training(),
+            "bar.slower" => self.step_speed(-1),
+            "bar.faster" => self.step_speed(1),
             "bar.swap" => self.swap_sides(),
             "bar.view" => self.next_opponent_view(),
             "bar.inputs" => self.toggle_inputs(),
@@ -1005,16 +1052,17 @@ impl App {
         self.pick_opponent_view((at + 1) % OpponentView::ALL.len());
     }
 
-    /// Whether the keys walk the controls on a replay's bar.
+    /// Whether the keys walk the controls on the bar.
     pub(super) fn on_bar(&self) -> bool {
         self.screen == Screen::Game && self.playing.as_ref().is_some_and(|p| p.on_bar)
     }
 
-    /// The keys to a replay's bar.
+    /// The keys to the bar.
     fn enter_bar(&mut self, pad: bool) {
         let Some(playing) = &mut self.playing else { return };
         playing.on_bar = true;
         playing.held.clear();
+        self.push_input();
         self.ui.global::<Game>().set_on_bar(true);
         self.show_bar();
         self.nav.used_keys(pad);
@@ -1022,7 +1070,7 @@ impl App {
         self.settle();
     }
 
-    /// The keys back to the replay.
+    /// The keys back to the replay, or to the game.
     pub(super) fn leave_bar(&mut self) {
         let Some(playing) = &mut self.playing else { return };
         if !std::mem::take(&mut playing.on_bar) {
@@ -1111,6 +1159,63 @@ impl App {
             return;
         };
         self.ui.global::<Game>().set_swapped(swapped);
+    }
+
+    // ---- Training ----
+
+    /// A key pressed in training: one of its own, unless it plays the game.
+    /// Whether it was.
+    fn training_key(&mut self, name: &str, again: bool) -> bool {
+        if self.modifiers.control_key() || self.modifiers.super_key() || self.modifiers.alt_key() {
+            return false;
+        }
+        let Some((_, _, does)) = TRAINING_KEYS.iter().find(|(key, _, _)| *key == name) else {
+            return false;
+        };
+        if self.config.host.input_mapping.uses_key(name) {
+            return false;
+        }
+        // (Held, it goes on frame by frame; the rest are done once.)
+        if !again || *does == "bar.step" {
+            self.activate_bar(does);
+        }
+        true
+    }
+
+    /// The battle on by one frame, stopping it first.
+    fn step_training(&mut self) {
+        let Some(training) = self.playing.as_ref().and_then(|p| p.running.as_training()) else {
+            return;
+        };
+        if training.is_paused() {
+            training.step();
+        } else {
+            training.set_paused(true);
+        }
+    }
+
+    /// How training runs, on its bar, and the keys that change it.
+    fn show_training(&self) {
+        let Some(playing) = &self.playing else { return };
+        let Some(training) = playing.running.as_training() else {
+            return;
+        };
+        let ui = self.ui.global::<Game>();
+        ui.set_booting(training.is_booting());
+        ui.set_paused(training.is_paused());
+        ui.set_speed(format!("{}×", SPEEDS[playing.speed]).into());
+        let key = |does: &str| {
+            let (name, cap, _) = TRAINING_KEYS.iter().find(|(_, _, d)| *d == does)?;
+            (!self.config.host.input_mapping.uses_key(name)).then(|| (*cap).into())
+        };
+        ui.set_training_keys(tango_ui::TrainingKeys {
+            play: key("bar.play").unwrap_or_default(),
+            step: key("bar.step").unwrap_or_default(),
+            slower: key("bar.slower").unwrap_or_default(),
+            faster: key("bar.faster").unwrap_or_default(),
+            swap: key("bar.swap").unwrap_or_default(),
+            view: key("bar.view").unwrap_or_default(),
+        });
     }
 
     // ---- A replay ----
@@ -1216,6 +1321,10 @@ impl App {
     }
 
     fn toggle_paused(&mut self) {
+        if let Some(training) = self.playing.as_ref().and_then(|p| p.running.as_training()) {
+            training.set_paused(!training.is_paused());
+            return self.show_bar();
+        }
         let Some(replay) = self.playing.as_ref().and_then(|p| p.running.as_replay()) else {
             return;
         };
@@ -1248,20 +1357,21 @@ impl App {
     }
 
     pub(super) fn step_speed(&mut self, by: i32) {
-        let Some(playing) = &mut self.playing else { return };
-        let Some(replay) = playing.running.as_replay() else {
+        let Some(playing) = self.playing.as_mut().filter(|p| p.has_bar()) else {
             return;
         };
-        playing.speed = (playing.speed as i32 + by).clamp(0, SPEEDS.len() as i32 - 1) as usize;
-        tango_session::Session::set_speed(replay, SPEEDS[playing.speed]);
+        playing.set_speed(playing.speed.saturating_add_signed(by as isize));
         self.show_bar();
     }
 
-    /// Show a replay's bar, until a moment after now while it plays.
+    /// Show a replay's bar, until a moment after now while it plays; or
+    /// how training runs, on its own, which stays.
     pub(super) fn show_bar(&mut self) {
         let Some(playing) = &self.playing else { return };
-        if playing.running.kind != Kind::Replay {
-            return;
+        match playing.running.kind {
+            Kind::Replay => {}
+            Kind::Training => return self.show_training(),
+            Kind::Solo | Kind::Fight => return,
         }
         self.ui.global::<Game>().set_transport(true);
         let me = self.me.clone();

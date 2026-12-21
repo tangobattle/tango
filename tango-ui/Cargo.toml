@@ -5,8 +5,8 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false
 
-# Tango's UI, compiled: `ui/app.slint` and everything it imports, and the
-# fonts it draws with. A crate of its own so that editing the app's Rust never
+# Tango's UI, compiled: `ui/app.slint` and everything it imports (the saves'
+# views from the games' `-ui` crates too), and the fonts it draws with. A crate of its own so that editing the app's Rust never
 # recompiles the one large module Slint generates from it.
 
 [dependencies]

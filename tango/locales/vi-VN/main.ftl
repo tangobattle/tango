@@ -159,6 +159,7 @@ replays-export-save-as = Lưu thành…
 playback-close = Đóng
 playback-play = Phát
 playback-pause = Tạm dừng
+playback-next-frame = Khung hình tiếp theo
 playback-speed = Tốc độ
 playback-speed-custom-screen = 2× trong màn hình Custom của bất kỳ bên nào
 playback-input-display = Hiển thị nút bấm (I)
