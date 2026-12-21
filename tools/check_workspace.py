@@ -54,8 +54,12 @@ def check(root: Path) -> list[str]:
                     errors.append(f"{label}: game features must match the registry")
             else:
                 for game in games:
-                    if features[game] != [f"tango-library/{game}"]:
-                        errors.append(f"{label}: {game} must forward only to tango-library")
+                    ui = f"tango-{game}-ui"
+                    expected = [f"tango-library/{game}"]
+                    if (root / ui).is_dir():
+                        expected.append(f"dep:{ui}")
+                    if features[game] != expected:
+                        errors.append(f"{label}: {game} must forward only to {' and '.join(expected)}")
 
     for dependency, manifests in sorted(external.items()):
         if len(manifests) > 1 and dependency not in shared:
@@ -80,6 +84,7 @@ def check_boundaries(root: Path) -> list[str]:
         "tango-platform": set(),
         "tango-replay": set(),
         "tango-ui": set(),
+        "tango-i18n": set(),
         "tango-net": {"tango-platform", "tango-net-protocol"},
         "tango-lobby": {"tango-net", "tango-platform", "tango-net-protocol"},
         "tango-backend-mgba": {"tango-match"},
@@ -87,6 +92,7 @@ def check_boundaries(root: Path) -> list[str]:
         "tango-replay-renderer": {"tango-match"},
         "tango-gamesupport": {"tango-match"},
         "tango-gamesupport-common-dataview": {"tango-gamesupport"},
+        "tango-gamesupport-common-ui": {"tango-gamesupport-common-dataview", "tango-i18n", "tango-ui"},
         "tango-session": {
             "tango-gamesupport", "tango-match", "tango-net", "tango-net-protocol", "tango-platform", "tango-replay",
         },
@@ -95,6 +101,12 @@ def check_boundaries(root: Path) -> list[str]:
             "tango-replay", GAME_REGISTRATION,
         },
     }
+    # A game's own UI draws its own save, and nothing but the app draws it.
+    game_uis = {path.name for path in root.glob("tango-gamesupport-*-ui")} - {"tango-gamesupport-common-ui"}
+    for crate in game_uis:
+        allowed[crate] = allowed["tango-gamesupport-common-ui"] | {
+            "tango-gamesupport-common-ui", crate.removesuffix("-ui") + "-dataview",
+        }
     for crate, permitted in allowed.items():
         manifest = tomllib.loads((root / crate / "Cargo.toml").read_text())
         for section in [manifest, *manifest.get("target", {}).values()]:
@@ -103,6 +115,11 @@ def check_boundaries(root: Path) -> list[str]:
                     continue
                 if not any(dependency == p if isinstance(p, str) else p.fullmatch(dependency) for p in permitted):
                     errors.append(f"{crate}: forbidden layer dependency {dependency}")
+    for path in sorted(root.glob("*/Cargo.toml")):
+        manifest = tomllib.loads(path.read_text())
+        if path.parent.name != "tango":
+            for dependency in sorted(manifest.get("dependencies", {}).keys() & game_uis):
+                errors.append(f"{path.parent.name}: only the app may depend on {dependency}")
     for path in (root / "tango-session/src").rglob("*.rs"):
         if "std::fs::" in path.read_text():
             errors.append(f"{path.relative_to(root)}: session persistence must use a host adapter")

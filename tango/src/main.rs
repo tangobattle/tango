@@ -14,12 +14,12 @@ mod config;
 mod discord;
 mod fonts;
 mod host;
-mod i18n;
 mod input;
 mod library;
 mod markdown;
 mod nav;
 mod navicust;
+mod own;
 #[cfg(not(target_arch = "wasm32"))]
 mod platform;
 mod session;
@@ -36,6 +36,7 @@ use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
 use slint::ComponentHandle;
 use std::rc::Rc;
 use std::time::Duration;
+use tango_i18n::{self as i18n, t};
 use tango_ui::AppWindow;
 
 #[derive(Debug, thiserror::Error)]

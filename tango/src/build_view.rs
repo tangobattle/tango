@@ -3,84 +3,36 @@
 //! has, each a tab.
 
 use crate::i18n::{self, Script};
-use crate::{fonts, navicust, t};
+use crate::{fonts, navicust, own, t};
 use indexmap::IndexMap;
-use slint::{Image, ModelRc, VecModel};
 use std::collections::HashSet;
-use tango_gamesupport_bcc_dataview as bcc;
-use tango_gamesupport_bn4_dataview as bn4;
-use tango_gamesupport_bn5ds_dataview as bn5ds;
 use tango_gamesupport_common_dataview::auto_battle_data::GroupedAutoBattleData;
 use tango_gamesupport_common_dataview::build::{self, BuildViolation, FolderUsage};
 use tango_gamesupport_common_dataview::model::SaveModel;
-use tango_gamesupport_common_dataview::rom::ChipClass;
 use tango_gamesupport_common_dataview::save::Chip;
-use tango_ui::{
-    BuildCount, BuildData, BuildLine, BuildPage, BuildTab, CardEffect, CardRow, DeckCard, GridCell, GridPart, LineKind,
-};
+use tango_gamesupport_common_ui::rows::{self, crop_icon, heading};
+use tango_ui::{BuildCount, BuildData, BuildLine, BuildPage, BuildTab, CardEffect, CardRow, GridCell, GridPart};
 use unic_langid::LanguageIdentifier;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Tab {
-    Navicust,
-    Folder,
-    PatchCards,
-    AutoBattleData,
-    ProgramDeck,
-    Party,
-}
-
-/// What each game's save and cartridge are beneath the shared views.
-pub fn bn4_of(model: &SaveModel) -> Option<(&bn4::save::Save, &bn4::rom::Assets)> {
-    Some((
-        model.save.as_any().downcast_ref()?,
-        model.assets.underlying_any().downcast_ref()?,
-    ))
-}
-
-pub fn bcc_of(model: &SaveModel) -> Option<(&bcc::save::Save, &bcc::rom::Assets)> {
-    Some((
-        model.save.as_any().downcast_ref()?,
-        model.assets.underlying_any().downcast_ref()?,
-    ))
-}
-
-pub fn bn5ds_of(model: &SaveModel) -> Option<(&bn5ds::save::Save, &bn5ds::rom::Assets)> {
-    Some((
-        model.save.as_any().downcast_ref()?,
-        model.assets.underlying_any().downcast_ref()?,
-    ))
-}
+pub use tango_gamesupport_common_ui::rows::{chip_line, chip_name, list, one_line, picture};
+pub use tango_gamesupport_common_ui::{Identity, Tab};
 
 pub fn tabs(model: &SaveModel) -> Vec<Tab> {
-    if bcc_of(model).is_some() {
-        return vec![Tab::ProgramDeck];
+    let own = own::of(model);
+    if let Some(own) = own.as_ref().filter(|own| own.alone()) {
+        return vec![own.tab()];
     }
     let save = model.save.as_ref();
+    let cards = save.view_patch_card56s().map(|_| Tab::PatchCards);
     [
-        (Tab::Navicust, save.view_navicust().is_some()),
-        (Tab::Folder, save.view_chips().is_some()),
-        (Tab::Party, bn5ds_of(model).is_some()),
-        (
-            Tab::PatchCards,
-            save.view_patch_card56s().is_some() || bn4_of(model).is_some(),
-        ),
-        (Tab::AutoBattleData, save.view_auto_battle_data().is_some()),
+        save.view_navicust().map(|_| Tab::Navicust),
+        save.view_chips().map(|_| Tab::Folder),
+        own.map(|own| own.tab()).or(cards),
+        save.view_auto_battle_data().map(|_| Tab::AutoBattleData),
     ]
     .into_iter()
-    .filter_map(|(tab, has)| has.then_some(tab))
+    .flatten()
     .collect()
-}
-
-fn title(lang: &LanguageIdentifier, tab: Tab) -> String {
-    match tab {
-        Tab::Navicust => t!(lang, "save-tab-navicust"),
-        Tab::Folder => t!(lang, "save-tab-folder"),
-        Tab::PatchCards => t!(lang, "save-tab-patch-cards"),
-        Tab::AutoBattleData => t!(lang, "save-tab-auto-battle-data"),
-        Tab::ProgramDeck => t!(lang, "save-tab-program-deck"),
-        Tab::Party => t!(lang, "save-tab-party"),
-    }
 }
 
 /// The tabs with something in them that breaks the game's rules.
@@ -93,15 +45,7 @@ pub fn broken(model: &SaveModel) -> HashSet<Tab> {
             BuildViolation::NavicustPart { .. } | BuildViolation::NavicustMaterializationMismatch => Tab::Navicust,
         })
         .collect();
-    if bcc_of(model).is_some_and(|(save, assets)| !bcc::build::violations(save, assets).is_empty()) {
-        out.insert(Tab::ProgramDeck);
-    }
-    if bn4_of(model).is_some_and(|(save, assets)| !bn4::build::patch_card4_violations(save, assets).is_empty()) {
-        out.insert(Tab::PatchCards);
-    }
-    if bn5ds_of(model).is_some_and(|(save, assets)| !bn5ds::build::partycust_violations(save, assets).is_empty()) {
-        out.insert(Tab::Party);
-    }
+    out.extend(own::of(model).filter(|own| own.broken()).map(|own| own.tab()));
     out
 }
 
@@ -111,18 +55,6 @@ fn violations(model: &SaveModel) -> Vec<BuildViolation> {
     } else {
         vec![]
     }
-}
-
-pub fn list<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
-    ModelRc::new(VecModel::from(rows))
-}
-
-pub fn picture(image: &image::RgbaImage) -> Image {
-    Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(
-        image.as_raw(),
-        image.width(),
-        image.height(),
-    ))
 }
 
 pub fn color([r, g, b, a]: [u8; 4]) -> slint::Color {
@@ -146,7 +78,7 @@ pub fn data(lang: &LanguageIdentifier, model: &SaveModel, tab: usize, grouped: b
     let all = tabs(model);
     let broken = broken(model);
     let tab_rows = all.iter().map(|t| BuildTab {
-        text: title(lang, *t).into(),
+        text: t.title(lang).into(),
         bad: broken.contains(t),
     });
     data.tabs = list(tab_rows.collect());
@@ -164,17 +96,15 @@ pub fn data(lang: &LanguageIdentifier, model: &SaveModel, tab: usize, grouped: b
     data.can_copy_image = tab == Some(Tab::Navicust);
     data.can_group = tab == Some(Tab::Folder);
     data.grouped = grouped;
-    let lines = |data: &mut BuildData, counts: Vec<BuildCount>, left: Vec<BuildLine>, right: Vec<BuildLine>| {
-        data.counts = list(counts);
-        data.left = list(left);
-        data.right = list(right);
-        data.page = BuildPage::Lines;
-    };
+    if let Some(own) = own::of(model).filter(|own| tab == Some(own.tab())) {
+        own.show(lang, &mut data);
+        return data;
+    }
     match tab {
         Some(Tab::Folder) => {
             let mut left = folder_lines(lang, model, grouped);
             let right = left.split_off(left.len().div_ceil(2));
-            lines(&mut data, folder_counts(lang, model), left, right);
+            rows::lines(&mut data, folder_counts(lang, model), left, right);
         }
         Some(Tab::AutoBattleData) => {
             let mut sections = auto_battle_data(lang, model);
@@ -191,17 +121,11 @@ pub fn data(lang: &LanguageIdentifier, model: &SaveModel, tab: usize, grouped: b
                 }
                 out
             };
-            lines(&mut data, vec![], lines_of(sections), lines_of(rest));
+            rows::lines(&mut data, vec![], lines_of(sections), lines_of(rest));
         }
-        Some(Tab::ProgramDeck) => {
-            data.counts = list(program_deck(lang, model));
-            data.deck = list(deck_cards(lang, model, None));
-            data.page = BuildPage::Deck;
-        }
-        Some(Tab::Party) => lines(&mut data, vec![], party(lang, model, 0), party(lang, model, 1)),
         Some(Tab::PatchCards) => show_cards(&mut data, lang, model),
         Some(Tab::Navicust) => show_navicust(&mut data, lang, model),
-        None => {
+        Some(Tab::ProgramDeck | Tab::Party) | None => {
             data.counts = Default::default();
             data.empty = t!(lang, "save-empty").into();
             data.page = BuildPage::None;
@@ -217,60 +141,6 @@ pub fn nothing(lang: &LanguageIdentifier) -> BuildData {
         page: BuildPage::None,
         ..Default::default()
     }
-}
-
-fn heading(text: String) -> BuildLine {
-    BuildLine {
-        title: true,
-        name: text.into(),
-        ..Default::default()
-    }
-}
-
-/// A chip's line: its icon, its name, the color of its class.
-pub fn chip_line(lang: &LanguageIdentifier, model: &SaveModel, id: Option<usize>) -> BuildLine {
-    let Some(id) = id else {
-        return BuildLine {
-            name: "—".into(),
-            off: true,
-            ..Default::default()
-        };
-    };
-    let info = model.assets.chip(id);
-    let kind = match &info {
-        Some(info) if info.dark() => LineKind::Dark,
-        Some(info) => match info.class() {
-            ChipClass::Mega => LineKind::Mega,
-            ChipClass::Giga => LineKind::Giga,
-            _ => LineKind::Plain,
-        },
-        None => LineKind::Plain,
-    };
-    BuildLine {
-        icon: info.as_ref().map(|i| picture(&crop_icon(i.icon()))).unwrap_or_default(),
-        name: chip_name(lang, model, id).into(),
-        kind,
-        ..Default::default()
-    }
-}
-
-/// A chip's icon without the frame around it.
-fn crop_icon(icon: image::RgbaImage) -> image::RgbaImage {
-    if icon.width() >= 15 && icon.height() >= 15 {
-        image::imageops::crop_imm(&icon, 1, 1, 14, 14).to_image()
-    } else {
-        icon
-    }
-}
-
-/// A navi's emblem without the empty edge it has.
-pub fn crop_emblem(emblem: image::RgbaImage) -> image::RgbaImage {
-    image::imageops::crop_imm(&emblem, 1, 0, 15, 15).to_image()
-}
-
-pub fn chip_name(lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> String {
-    let name = model.assets.chip(id).and_then(|info| info.name());
-    name.unwrap_or_else(|| t!(lang, "build-chip-unknown", id = id as i64))
 }
 
 // ---- The folder ----
@@ -530,11 +400,6 @@ fn show_navicust(data: &mut BuildData, lang: &LanguageIdentifier, model: &SaveMo
     data.page = BuildPage::Navicust;
 }
 
-/// What the game breaks into the lines of its own box, on one.
-pub fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 fn navicust_text(lang: &LanguageIdentifier, model: &SaveModel) -> String {
     let Some(view) = model.save.view_navicust() else {
         return String::new();
@@ -563,20 +428,7 @@ fn navicust_text(lang: &LanguageIdentifier, model: &SaveModel) -> String {
 
 // ---- Patch cards ----
 
-pub const CARD4_SLOTS: [&str; 6] = ["0A", "0B", "0C", "0D", "0E", "0F"];
-
 fn show_cards(data: &mut BuildData, lang: &LanguageIdentifier, model: &SaveModel) {
-    let mut cards = match bn4_of(model) {
-        Some((save, assets)) => cards4(lang, save, assets),
-        None => cards56(lang, model),
-    };
-    let mut y = 0.0;
-    for card in &mut cards {
-        let effects = slint::Model::row_count(&card.parameters).max(slint::Model::row_count(&card.abilities));
-        card.y = y;
-        card.height = 12.0 + 18.0 * effects.max(1) as f32;
-        y += card.height;
-    }
     let total = build::patch_card56_total_mb(model.save.as_ref(), model.assets.as_ref());
     let counts = total.map(|used| BuildCount {
         text: t!(
@@ -588,15 +440,7 @@ fn show_cards(data: &mut BuildData, lang: &LanguageIdentifier, model: &SaveModel
         .into(),
         over: used > build::MAX_PATCH_CARD56_MB,
     });
-    data.counts = list(counts.into_iter().collect());
-    data.cards_height = y;
-    data.empty = t!(lang, "patch-card4-none").into();
-    data.page = if cards.is_empty() {
-        BuildPage::None
-    } else {
-        BuildPage::Cards
-    };
-    data.cards = list(cards);
+    rows::cards(lang, data, counts.into_iter().collect(), cards56(lang, model));
 }
 
 /// BN5's and BN6's: a list, in order, of cards with their parts.
@@ -639,47 +483,8 @@ fn cards56(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<CardRow> {
         .collect()
 }
 
-/// BN4's: one for each of six slots.
-fn cards4(lang: &LanguageIdentifier, save: &bn4::save::Save, assets: &bn4::rom::Assets) -> Vec<CardRow> {
-    let bad: HashSet<usize> = bn4::build::patch_card4_violations(save, assets)
-        .into_iter()
-        .map(|v| v.slot)
-        .collect();
-    CARD4_SLOTS
-        .iter()
-        .enumerate()
-        .map(|(slot, label)| {
-            let card = save.view_patch_card4s().patch_card(slot);
-            CardRow {
-                place: (*label).into(),
-                name: match &card {
-                    Some(card) => card4_name(assets, card.id).into(),
-                    None => t!(lang, "patch-card4-none").into(),
-                },
-                off: !card.is_some_and(|c| c.enabled),
-                over: bad.contains(&slot),
-                ..Default::default()
-            }
-        })
-        .collect()
-}
-
-pub fn card4_name(assets: &bn4::rom::Assets, id: usize) -> String {
-    let name = assets.patch_card4(id).map(|i| i.name).filter(|n| !n.is_empty());
-    name.map_or_else(|| format!("#{id}"), str::to_string)
-}
-
 fn cards_text(model: &SaveModel) -> String {
     let mut out = String::new();
-    if let Some((save, assets)) = bn4_of(model) {
-        for (slot, label) in CARD4_SLOTS.iter().enumerate() {
-            let card = save.view_patch_card4s().patch_card(slot);
-            if let Some(card) = card.filter(|c| c.enabled) {
-                out.push_str(&format!("{label}\t{}\n", card4_name(assets, card.id)));
-            }
-        }
-        return out;
-    }
     let Some(view) = model.save.view_patch_card56s() else {
         return out;
     };
@@ -736,216 +541,6 @@ fn auto_battle_data_text(lang: &LanguageIdentifier, model: &SaveModel) -> String
     out
 }
 
-// ---- Battle Chip Challenge's program deck ----
-
-/// The triggers' slots, after the nine of the wired run.
-pub const R_SLOT: usize = 9;
-
-pub struct Deck {
-    pub navi: Option<(usize, u16)>,
-    /// Each slot's chip and what it costs.
-    pub chips: Vec<Option<(usize, u16)>>,
-    pub capacity: Option<u32>,
-    pub slot_in: u32,
-}
-
-impl Deck {
-    pub fn of(model: &SaveModel) -> Option<Deck> {
-        let (save, assets) = bcc_of(model)?;
-        let view = model.save.view_chips()?;
-        let deck = view.equipped_folder_index();
-        let chip = |slot| {
-            let chip = view.chip(deck, slot)?;
-            Some((chip.id, assets.chip_info(chip.id).map(|i| i.mb()).unwrap_or(0)))
-        };
-        let navi = chip(bcc::save::NAVI_SLOT);
-        Some(Deck {
-            navi,
-            chips: (0..bcc::save::DECK_SLOTS).map(chip).collect(),
-            capacity: navi.map(|(_, mb)| mb as u32 + save.mb_capacity_bonus(deck) as u32),
-            slot_in: save.slot_in_max(deck),
-        })
-    }
-
-    pub fn used(&self) -> u32 {
-        self.chips[..R_SLOT].iter().flatten().map(|(_, mb)| *mb as u32).sum()
-    }
-
-    pub fn label(slot: usize) -> String {
-        match slot {
-            R_SLOT => "R".to_string(),
-            slot if slot > R_SLOT => "L".to_string(),
-            slot => (slot + 1).to_string(),
-        }
-    }
-}
-
-/// The deck's MB: what the run uses of what the navi allows, and what R
-/// and L may each cost.
-pub fn program_deck(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<BuildCount> {
-    let Some(deck) = Deck::of(model) else {
-        return vec![];
-    };
-    let used = deck.used();
-    vec![
-        BuildCount {
-            text: match deck.capacity {
-                Some(capacity) => t!(lang, "deck-mb", used = used as i64, capacity = capacity as i64),
-                None => t!(lang, "deck-mb-uncapped", used = used as i64),
-            }
-            .into(),
-            over: deck.capacity.is_some_and(|capacity| used > capacity),
-        },
-        BuildCount {
-            text: t!(lang, "deck-slot-in", max = deck.slot_in as i64).into(),
-            over: false,
-        },
-    ]
-}
-
-/// The deck's cards, for its board: the navi's, then the slots'. `picked`
-/// is the slot being replaced.
-pub fn deck_cards(lang: &LanguageIdentifier, model: &SaveModel, picked: Option<usize>) -> Vec<DeckCard> {
-    let (Some((save, assets)), Some(deck)) = (bcc_of(model), Deck::of(model)) else {
-        return vec![];
-    };
-    let bad: HashSet<usize> = bcc::build::violations(save, assets)
-        .into_iter()
-        .map(|v| match v {
-            bcc::build::DeckViolation::MissingNavi => bcc::save::NAVI_SLOT,
-            bcc::build::DeckViolation::Chip { slot, .. } => slot,
-        })
-        .collect();
-    let slots = std::iter::once((bcc::save::NAVI_SLOT, deck.navi)).chain(deck.chips.iter().copied().enumerate());
-    slots
-        .map(|(slot, chip)| {
-            let line = chip_line(lang, model, chip.map(|(id, _)| id));
-            DeckCard {
-                icon: line.icon,
-                name: line.name,
-                mb: chip.map(|(_, mb)| format!("{mb}MB")).unwrap_or_default().into(),
-                kind: line.kind,
-                empty: chip.is_none(),
-                bad: bad.contains(&slot),
-                picked: picked == Some(slot),
-            }
-        })
-        .collect()
-}
-
-fn program_deck_text(lang: &LanguageIdentifier, model: &SaveModel) -> String {
-    let Some(deck) = Deck::of(model) else {
-        return String::new();
-    };
-    let mut out = String::new();
-    if let Some((id, _)) = deck.navi {
-        out.push_str(&format!("Navi\t{}\n", chip_name(lang, model, id)));
-    }
-    for (slot, chip) in deck.chips.iter().enumerate() {
-        if let Some((id, mb)) = chip {
-            out.push_str(&format!(
-                "{}\t{}\t{mb}MB\n",
-                Deck::label(slot),
-                chip_name(lang, model, *id)
-            ));
-        }
-    }
-    match deck.capacity {
-        Some(capacity) => out.push_str(&format!("\t\t{}/{capacity}MB\n", deck.used())),
-        None => out.push_str(&format!("\t\t{}MB\n", deck.used())),
-    }
-    out.push_str(&format!("Slot-in\t\t{}MB\n", deck.slot_in));
-    out
-}
-
-// ---- Double Team DS's party ----
-
-pub fn navi_name(model: &SaveModel, navi: usize) -> String {
-    let name = model.assets.navi(navi).and_then(|n| n.name());
-    name.unwrap_or_else(|| format!("#{navi}"))
-}
-
-/// The party's `slot`: who it fields, and what they carry.
-fn party(lang: &LanguageIdentifier, model: &SaveModel, slot: usize) -> Vec<BuildLine> {
-    let Some((save, assets)) = bn5ds_of(model) else {
-        return vec![];
-    };
-    let view = save.view_party();
-    let Some(navi) = view.navi(slot) else {
-        return vec![heading(t!(lang, "bn5ds-team-none"))];
-    };
-    let emblem = model.assets.navi(navi).map(|n| picture(&crop_emblem(n.emblem())));
-    let stat = |label: String, value: u32| format!("{label} {value}");
-    let stats = [
-        stat(t!(lang, "navi-base-hp"), save.navi_hp(navi) as u32),
-        stat(
-            t!(lang, "navi-buster-attack"),
-            save.partycust_bonus(navi).attack as u32 + 1,
-        ),
-        stat(
-            t!(lang, "bn5ds-chip-attack"),
-            save.navi_chip_attack(navi, assets) as u32,
-        ),
-    ];
-    let mut lines = vec![
-        BuildLine {
-            icon: emblem.unwrap_or_default(),
-            name: navi_name(model, navi).into(),
-            note: stats.join("   ").into(),
-            ..Default::default()
-        },
-        BuildLine {
-            title: true,
-            name: format!("{} / {}", view.cost(slot, assets), view.capacity(slot, assets)).into(),
-            bad: view.cost(slot, assets) > view.capacity(slot, assets),
-            ..Default::default()
-        },
-    ];
-    let programs = view.programs(slot, assets);
-    if programs.is_empty() {
-        lines.push(BuildLine {
-            name: t!(lang, "bn5ds-partycust-empty").into(),
-            off: true,
-            ..Default::default()
-        });
-    }
-    lines.extend(programs.iter().enumerate().map(|(i, index)| {
-        let program = assets.party_program(*index);
-        BuildLine {
-            place: (i + 1).to_string().into(),
-            name: program_name(assets, *index).into(),
-            note: program.map(|p| p.cost().to_string()).unwrap_or_default().into(),
-            ..Default::default()
-        }
-    }));
-    lines
-}
-
-fn program_name(assets: &bn5ds::rom::Assets, index: usize) -> String {
-    let name = assets.party_program(index).and_then(|p| p.name());
-    name.unwrap_or_else(|| format!("#{index}"))
-}
-
-fn party_text(model: &SaveModel) -> String {
-    let Some((save, assets)) = bn5ds_of(model) else {
-        return String::new();
-    };
-    let view = save.view_party();
-    let lines = (0..bn5ds::save::NUM_TEAM_SLOTS).filter_map(|slot| {
-        let navi = view.navi(slot)?;
-        let programs = view.programs(slot, assets);
-        let programs: Vec<String> = programs.iter().map(|i| program_name(assets, *i)).collect();
-        Some(format!(
-            "{}\t{}\t{}\t{}",
-            navi_name(model, navi),
-            save.navi_hp(navi),
-            save.partycust_bonus(navi).attack + 1,
-            programs.join(", ")
-        ))
-    });
-    lines.collect::<Vec<_>>().join("\n")
-}
-
 // ---- Copying ----
 
 /// What a tab is as text, and as rich text where it has that.
@@ -955,7 +550,11 @@ pub fn copied_text(
     tab: usize,
     grouped: bool,
 ) -> Option<(String, Option<String>)> {
-    Some(match tabs(model).get(tab)? {
+    let tab = *tabs(model).get(tab)?;
+    if let Some(own) = own::of(model).filter(|own| own.tab() == tab) {
+        return Some((own.text(lang), None));
+    }
+    Some(match tab {
         Tab::Navicust => (navicust_text(lang, model), None),
         Tab::Folder => (
             folder_text(lang, model, grouped),
@@ -963,8 +562,7 @@ pub fn copied_text(
         ),
         Tab::PatchCards => (cards_text(model), None),
         Tab::AutoBattleData => (auto_battle_data_text(lang, model), None),
-        Tab::ProgramDeck => (program_deck_text(lang, model), None),
-        Tab::Party => (party_text(model), None),
+        Tab::ProgramDeck | Tab::Party => return None,
     })
 }
 
@@ -979,29 +577,17 @@ pub fn copied_image(model: &SaveModel, tab: usize) -> Option<image::RgbaImage> {
 // ---- Who it is ----
 
 /// The navi a save plays, for the line under its name.
-#[derive(Default)]
-pub struct Identity {
-    pub name: String,
-    pub emblem: Image,
-    pub stats: Vec<(String, String)>,
-}
-
 pub fn identity(lang: &LanguageIdentifier, model: &SaveModel) -> Identity {
-    let mut out = Identity::default();
     let assets = model.assets.as_ref();
-    let Some(view) = model.save.view_navi() else { return out };
-    // (Double Team DS's is always MegaMan: what it says is who he is
-    // crossed with.)
-    let navi = if bn5ds_of(model).is_some() { 0 } else { view.navi() };
-    if let Some(navi) = assets.navi(navi) {
-        out.name = navi.name().unwrap_or_default();
-        out.emblem = picture(&crop_emblem(navi.emblem()));
-    }
-    if let Some((save, cart)) = bn5ds_of(model) {
-        out.name = cart.cross_name(save.cross()).unwrap_or(out.name);
-        out.stats
-            .extend(cart.leader_name(save.team()).map(|n| (t!(lang, "bn5ds-leader"), n)));
-    }
+    let Some(view) = model.save.view_navi() else {
+        return Identity::default();
+    };
+    let own = own::of(model).and_then(|own| own.identity(lang));
+    let mut out = own.unwrap_or_else(|| Identity {
+        name: assets.navi(view.navi()).and_then(|n| n.name()).unwrap_or_default(),
+        emblem: rows::emblem(model, view.navi()).unwrap_or_default(),
+        stats: vec![],
+    });
     let hp = view.max_hp(assets);
     if hp > 0 {
         out.stats.push((t!(lang, "navi-base-hp"), hp.to_string()));
@@ -1026,11 +612,6 @@ mod tests {
             escape(r#"A&B <C> "D" 'E'"#),
             "A&amp;B &lt;C&gt; &quot;D&quot; &#39;E&#39;"
         );
-    }
-
-    #[test]
-    fn a_description_is_on_one_line() {
-        assert_eq!(one_line("Attack\n+1  up"), "Attack +1 up");
     }
 
     #[test]

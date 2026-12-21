@@ -454,6 +454,74 @@ patch-card-sort-id = ID
 patch-card-sort-name = Nom
 patch-card-sort-mb = MB
 patch-card4-none = Aucune
+mod-card-max-hp = HP max. +{ $amount }
+mod-card-buster-attack = Attaque du Buster { $level }
+mod-card-b-button = Bouton B : { $shot }
+mod-card-b-charge = B chargé : { $shot }
+mod-card-b-left = B + ← : { $shot }
+mod-card-custom = Custom +{ $amount }
+mod-card-mega-folder = Mega chips +{ $amount }
+mod-card-giga-folder = Giga chips +{ $amount }
+mod-card-triple-supporter = Triple Supporter
+mod-card-full-synchro = Full Synchro
+mod-card-all-guard = All Guard
+mod-card-panel-step = { $panel ->
+    [broken] Pas : panneau brisé
+    [cracked] Pas : panneau fissuré
+    [metal] Pas : panneau en métal
+   *[holy] Pas : panneau sacré
+}
+mod-card-aura = { $aura ->
+    [barrier-100] Barrier 100
+    [barrier-200] Barrier 200
+   *[life-aura] LifeAura
+}
+mod-card-soul = { $soul ->
+    [roll] Roll Soul
+    [guts] Guts Soul
+    [wind] Wind Soul
+    [search] Search Soul
+    [fire] Fire Soul
+    [thunder] Thunder Soul
+    [proto] Proto Soul
+    [number] Number Soul
+    [metal] Metal Soul
+    [junk] Junk Soul
+    [aqua] Aqua Soul
+   *[wood] Wood Soul
+}
+mod-card-color = { $color ->
+    [red] MegaMan rouge
+    [yellow] MegaMan jaune
+    [white] MegaMan blanc
+   *[green] MegaMan vert
+}
+mod-card-pet-menu = { $color ->
+    [blue] Menu du PET : bleu
+    [pink] Menu du PET : rose
+    [green] Menu du PET : vert
+   *[black] Menu du PET : noir
+}
+mod-card-shot = { $shot ->
+    [zap-ring] Zap Ring
+    [water-gun] Pistolet à eau
+    [flower] Fleur
+    [reflect] Réflexion
+    [guts-machine-gun] Guts Machine Gun
+    [trap] Puce piège au hasard
+    [cracked-panel] Panneau fissuré
+    [poison-panel] Panneau empoisonné
+    [grass-panel] Panneau d’herbe
+   *[ice-panel] Panneau de glace
+}
+mod-card-bug = { $bug ->
+    [confused] Commence le combat confus
+    [auto-move] Avance tout seul
+    [hp] Bug de HP
+    [custom-hp] Bug de HP en Custom
+    [custom-less] Custom −1
+   *[poison-step] Pas : panneau empoisonné
+}
 auto-battle-data-secondary-standard-chips = Standard chips (secondaire)
 auto-battle-data-standard-chips = Standard chips
 auto-battle-data-mega-chips = Mega chips

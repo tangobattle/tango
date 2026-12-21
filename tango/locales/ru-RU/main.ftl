@@ -463,6 +463,74 @@ patch-card-sort-id = ID
 patch-card-sort-name = Название
 patch-card-sort-mb = MB
 patch-card4-none = Нет
+mod-card-max-hp = Макс. HP +{ $amount }
+mod-card-buster-attack = Атака бастера { $level }
+mod-card-b-button = Кнопка B: { $shot }
+mod-card-b-charge = B с зарядом: { $shot }
+mod-card-b-left = B + ←: { $shot }
+mod-card-custom = Custom +{ $amount }
+mod-card-mega-folder = Мега чипы +{ $amount }
+mod-card-giga-folder = Гига чипы +{ $amount }
+mod-card-triple-supporter = Triple Supporter
+mod-card-full-synchro = Full Synchro
+mod-card-all-guard = All Guard
+mod-card-panel-step = { $panel ->
+    [broken] Шаг: сломанная панель
+    [cracked] Шаг: треснувшая панель
+    [metal] Шаг: металлическая панель
+   *[holy] Шаг: священная панель
+}
+mod-card-aura = { $aura ->
+    [barrier-100] Barrier 100
+    [barrier-200] Barrier 200
+   *[life-aura] LifeAura
+}
+mod-card-soul = { $soul ->
+    [roll] Roll Soul
+    [guts] Guts Soul
+    [wind] Wind Soul
+    [search] Search Soul
+    [fire] Fire Soul
+    [thunder] Thunder Soul
+    [proto] Proto Soul
+    [number] Number Soul
+    [metal] Metal Soul
+    [junk] Junk Soul
+    [aqua] Aqua Soul
+   *[wood] Wood Soul
+}
+mod-card-color = { $color ->
+    [red] Красный MegaMan
+    [yellow] Жёлтый MegaMan
+    [white] Белый MegaMan
+   *[green] Зелёный MegaMan
+}
+mod-card-pet-menu = { $color ->
+    [blue] Меню PET: синее
+    [pink] Меню PET: розовое
+    [green] Меню PET: зелёное
+   *[black] Меню PET: чёрное
+}
+mod-card-shot = { $shot ->
+    [zap-ring] Zap Ring
+    [water-gun] Водяной пистолет
+    [flower] Цветок
+    [reflect] Отражение
+    [guts-machine-gun] Guts Machine Gun
+    [trap] Случайный чип-ловушка
+    [cracked-panel] Треснувшая панель
+    [poison-panel] Ядовитая панель
+    [grass-panel] Травяная панель
+   *[ice-panel] Ледяная панель
+}
+mod-card-bug = { $bug ->
+    [confused] Начинает бой в замешательстве
+    [auto-move] Сам движется вперёд
+    [hp] Баг HP
+    [custom-hp] Баг HP на экране Custom
+    [custom-less] Custom −1
+   *[poison-step] Шаг: ядовитая панель
+}
 auto-battle-data-secondary-standard-chips = Стандартные чипы (второстепенные)
 auto-battle-data-standard-chips = Стандартные чипы
 auto-battle-data-mega-chips = Мега чипы

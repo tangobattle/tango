@@ -779,6 +779,15 @@ component DeckBody inherits Rectangle {
     }
 }
 
+// As wide as a button's words are, to tell whether they fit.
+component Words inherits Text {
+    visible: false;
+    accessible-role: none;
+    font-family: Theme.display;
+    font-weight: 700;
+    letter-spacing: Theme.tracked ? 1.2px : 0px;
+}
+
 // The whole of it: the row of tabs with the copies at its right, the
 // counts with the grouping beside them, and the body.
 export component BuildView inherits Rectangle {
@@ -793,42 +802,71 @@ export component BuildView inherits Rectangle {
     property <bool> narrow: root.width < 560px;
     property <length> copy-row: root.narrow && (root.data.can-copy || root.data.can-copy-image || root.data.can-group) ? 40px : 0px;
     if !root.data.covered: Rectangle {
+        // (In some languages the words for a picture are too long to stand
+        // beside the rest: then it is an icon.)
+        property <length> words: image-words.preferred-width + (root.data.can-copy ? copy-words.preferred-width : 0px);
+        property <length> beside: root.narrow
+            ? (root.data.can-group ? group-words.preferred-width + 32px : 0px) + 40px
+            : tabs.preferred-width + (root.tight ? 36px : 64px);
+        property <bool> iconic: self.words + self.beside + 24px > root.width;
+        image-words := Words {
+            text: Tr.up("save-copy-image");
+            font-size: root.tight || root.narrow ? 11px : 12px;
+        }
+
+        copy-words := Words {
+            text: Tr.up("save-copy");
+            font-size: image-words.font-size;
+        }
+
+        group-words := Words {
+            text: Tr.t("folder-group");
+            font-size: 13px;
+        }
+
         HorizontalLayout {
             x: 0;
             y: 0;
             width: parent.width;
             height: 32px;
             spacing: root.tight ? 6px : 10px;
-            if root.data.tabs.length > 1: VerticalLayout {
-                alignment: center;
-                KeyCap {
-                    text: Nav.pad ? "L" : "Q";
+            tabs := HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: parent.spacing;
+                if root.data.tabs.length > 1: VerticalLayout {
+                    alignment: center;
+                    KeyCap {
+                        text: Nav.pad ? "L" : "Q";
+                    }
+                }
+                for tab[i] in root.data.tabs: Tab {
+                    text: tab.text.to-uppercase();
+                    pad: root.tight ? 7px : 12px;
+                    font-size: root.tight ? 12px : 13px;
+                    on: i == root.data.tab;
+                    bad: tab.bad;
+                    nav: root.nav + ".tab";
+                    nav-index: i;
+                }
+                if root.data.tabs.length > 1: VerticalLayout {
+                    alignment: center;
+                    KeyCap {
+                        text: Nav.pad ? "R" : "W";
+                    }
                 }
             }
-            for tab[i] in root.data.tabs: Tab {
-                text: tab.text.to-uppercase();
-                pad: root.tight ? 7px : 12px;
-                font-size: root.tight ? 12px : 13px;
-                on: i == root.data.tab;
-                bad: tab.bad;
-                nav: root.nav + ".tab";
-                nav-index: i;
-            }
-            if root.data.tabs.length > 1: VerticalLayout {
-                alignment: center;
-                KeyCap {
-                    text: Nav.pad ? "R" : "W";
-                }
-            }
+
             Rectangle { horizontal-stretch: 1; }
 
             if !root.narrow && root.data.can-copy-image: Button {
                 height: 32px;
                 font-size: root.tight ? 11px : 12px;
                 pad: root.tight ? 9px : 14px;
-                least: root.tight ? 0px : 128px;
+                least: root.tight || iconic ? 0px : 128px;
                 nav: root.nav + ".copy-image";
-                text: (root.data.copied == Copied.image ? Tr.up("copied") : Tr.up("save-copy-image"));
+                label: root.data.copied == Copied.image ? Tr.up("copied") : Tr.up("save-copy-image");
+                text: iconic ? "" : self.label;
+                lead: !iconic ? Sign.none : root.data.copied == Copied.image ? Sign.done : Sign.picture;
             }
             if !root.narrow && root.data.can-copy: Button {
                 height: 32px;
@@ -851,7 +889,9 @@ export component BuildView inherits Rectangle {
                 font-size: 11px;
                 pad: 10px;
                 nav: root.nav + ".copy-image";
-                text: (root.data.copied == Copied.image ? Tr.up("copied") : Tr.up("save-copy-image"));
+                label: root.data.copied == Copied.image ? Tr.up("copied") : Tr.up("save-copy-image");
+                text: iconic ? "" : self.label;
+                lead: !iconic ? Sign.none : root.data.copied == Copied.image ? Sign.done : Sign.picture;
             }
             if root.data.can-copy: Button {
                 font-size: 11px;

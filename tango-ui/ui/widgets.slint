@@ -158,16 +158,19 @@ export component Button inherits Rectangle {
     // The least room at each side of the text, and the least width.
     in property <length> pad: 18px;
     in property <length> least: 0px;
-    // Before the text; and after it, whether what it opens is.
+    // Before the text (or, without any, alone); and after it, whether what
+    // it opens is.
     in property <Sign> lead;
     in property <Sign> sign;
-    property <length> before: root.lead != Sign.none ? 20px : 0px;
+    // What it is called, where it isn't its text.
+    in property <string> label: root.text;
+    property <length> before: root.lead == Sign.none ? 0px : root.text == "" ? 14px : 20px;
     property <length> after: root.sign != Sign.none ? 20px : 0px;
     property <bool> main: root.kind == ButtonKind.main && root.enabled;
     width: max(root.least, word.preferred-width + root.before + root.after + 2 * root.pad);
     height: 40px;
     accessible-role: button;
-    accessible-label: root.text;
+    accessible-label: root.label;
     accessible-enabled: root.enabled;
     Cut {
         width: 100%;
@@ -184,10 +187,10 @@ export component Button inherits Rectangle {
     }
 
     if root.lead != Sign.none: Icon {
-        x: word.x + (word.width - word.preferred-width) / 2 - 8px - self.width;
+        x: root.text == "" ? (parent.width - self.width) / 2 : word.x + (word.width - word.preferred-width) / 2 - 8px - self.width;
         sign: root.lead;
         ink: word.color;
-        size: 12px;
+        size: root.text == "" ? 14px : 12px;
     }
 
     if root.sign != Sign.none: Icon {

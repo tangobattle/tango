@@ -20,6 +20,9 @@ lobby's `Settings` from `tango-net-protocol` directly and uses
 flowchart TD
     App[tango: desktop and browser] --> Library[tango-library]
     App --> UI[tango-ui: Slint screens]
+    App --> GameUI[per-game UI]
+    GameUI --> UI
+    GameUI --> Model
     App --> Lobby[tango-lobby]
     App --> Session[tango-session]
     App --> Platform[tango-platform]
@@ -59,12 +62,21 @@ The app renders these models (`build_view.rs`, `navicust.rs`, the editor in
 `app/edit.rs`) and words the findings (`violations.rs`). They stay below the
 UI so headless consumers have parsing and emulation without it.
 
+A few games' saves have a tab no other's do. Each of those games has a `-ui`
+crate for it: `-bcc-ui` the program deck, `-bn4-ui` the mod cards, `-bn5ds-ui`
+the party, the cross, and the file played. It implements
+`tango-gamesupport-common-ui::GameUi`, which returns plain rows, details and
+edits; the Slint they are shown in stays in `tango-ui`, compiled once, and
+the focus, the keys and the save's writing stay in the app. `own.rs` asks
+each in turn whether a save is its game's.
+
 ## Game registration and features
 
 `tango-library/src/game.rs` contains the one registration list. Each entry
 names its core families. `FAMILIES`, `GAMES`, lookup, and localization derive
-from that list. The app's `gamesupport-*` flags forward to the library's; the
-desktop and browser builds take the same flags.
+from that list. The app's `gamesupport-*` flags forward to the library's, and
+bring in the game's `-ui` crate if it has one; the desktop and browser builds
+take the same flags.
 
 ## The app
 

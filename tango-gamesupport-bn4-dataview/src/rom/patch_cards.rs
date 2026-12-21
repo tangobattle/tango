@@ -157,6 +157,66 @@ pub enum PatchCard4Shot {
     IcePanel = 105,
 }
 
+impl PatchCard4Shot {
+    /// The battle chip that fires it, whose name is the shot's in the game's
+    /// own language. A few are no chip's: an enemy's attack, another
+    /// buster's, or only what the shot leaves on the panel.
+    pub fn chip(self) -> Option<usize> {
+        Some(match self {
+            Self::Cannon => 1,
+            Self::AirShot => 4,
+            Self::Blizzard => 5,
+            Self::HeatBreath => 6,
+            Self::WideShot1 => 9,
+            Self::WideShot2 => 10,
+            Self::WideShot3 => 11,
+            Self::Spreader => 18,
+            Self::HeatShot => 19,
+            Self::Bubbler => 22,
+            Self::MiniBomb => 29,
+            Self::EnergyBomb => 30,
+            Self::MegaEnergyBomb => 31,
+            Self::BugBomb => 41,
+            Self::ElecShock => 42,
+            Self::WoodyPowder => 43,
+            Self::Ball => 44,
+            Self::SandRing => 47,
+            Self::Sword => 48,
+            Self::WideSword => 49,
+            Self::LongSword => 50,
+            Self::WideBlade => 51,
+            Self::LongBlade => 52,
+            Self::WindRack => 53,
+            Self::Thunder1 => 57,
+            Self::Thunder2 => 58,
+            Self::Thunder3 => 59,
+            Self::Lance => 81,
+            Self::Hole => 82,
+            Self::Guard1 => 88,
+            Self::Crackout => 91,
+            Self::DoubleCrack => 92,
+            Self::TripleCrack => 93,
+            Self::Recov10 => 107,
+            Self::Repair => 115,
+            Self::PanelReturn => 122,
+            Self::Blind => 129,
+            Self::NorthWind => 138,
+            Self::CopyDamage => 148,
+            Self::FullCustom => 209,
+            Self::ZapRing
+            | Self::WaterGun
+            | Self::Flower
+            | Self::Reflect
+            | Self::GutsMachineGun
+            | Self::RandomTrapChip
+            | Self::CrackedPanel
+            | Self::PoisonPanel
+            | Self::GrassPanel
+            | Self::IcePanel => return None,
+        })
+    }
+}
+
 /// A BN4 patch-card drawback ("bug"), from `set_bug(category, param)`
 /// (`0x80476e0`). A card can carry more than one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

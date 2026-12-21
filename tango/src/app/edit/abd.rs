@@ -55,7 +55,7 @@ fn offered(class: ChipClass, legal: bool) -> bool {
 pub(super) fn show(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, editing: &mut Editing) {
     // The deck the counts deal.
     let mut rows = vec![];
-    let mut lefts = vec![];
+    let mut dealt = vec![];
     let mut distinct = std::collections::HashSet::new();
     for section in build_view::auto_battle_data(lang, model) {
         rows.push(EditRow {
@@ -63,7 +63,7 @@ pub(super) fn show(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel
             name: section.title.into(),
             ..Default::default()
         });
-        lefts.push(Left::Nothing);
+        dealt.push(None);
         for (chip, count) in section.runs {
             let line = build_view::chip_line(lang, model, chip);
             rows.push(EditRow {
@@ -74,11 +74,11 @@ pub(super) fn show(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel
                 off: chip.is_none(),
                 ..Default::default()
             });
-            lefts.push(chip.map_or(Left::Nothing, Left::Chip));
+            dealt.push(chip);
             distinct.extend(chip);
         }
     }
-    editing.lefts = lefts;
+    editing.dealt = dealt;
     view.set_left(list(rows));
     view.set_left_title(t!(lang, "save-tab-auto-battle-data").into());
     view.set_left_count(t!(lang, "auto-battle-data-edit-count", count = distinct.len() as i64).into());

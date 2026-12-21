@@ -33,6 +33,7 @@ export enum Sign {
     on,
     off,
     target,
+    picture,
 }
 
 // Beside text in a row: as wide as it is drawn, and centered in the height.
@@ -70,6 +71,7 @@ export component Icon inherits Rectangle {
             : root.sign == Sign.on ? @image-url("icons/dot.svg")
             : root.sign == Sign.off ? @image-url("icons/ring.svg")
             : root.sign == Sign.target ? @image-url("icons/target.svg")
+            : root.sign == Sign.picture ? @image-url("icons/picture.svg")
             : @image-url("");
         colorize: root.ink;
     }

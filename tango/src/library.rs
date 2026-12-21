@@ -37,6 +37,9 @@ pub struct Library {
     pub catalog: Catalog,
     pub selection: Selection,
     pub model: Option<SaveModel>,
+    /// The save's file as it was when it was read: a game played, or
+    /// another app, writes a new one.
+    file: Vec<u8>,
     /// The save read may not be what the selection would read now: a patch
     /// it was read without has arrived.
     stale: bool,
@@ -50,6 +53,7 @@ impl Library {
             catalog: Catalog::new(),
             selection: Selection::default(),
             model: None,
+            file: vec![],
             stale: false,
         }
     }
@@ -125,15 +129,21 @@ impl Library {
     }
 
     /// Read the save the selection names, unless that is what is read
-    /// already.
+    /// already and its file is still the same.
     pub fn load(&mut self, config: &Config) {
         let Some((game, path, patch)) = self.wanted() else {
             self.model = None;
             return;
         };
+        let save = {
+            let saves = self.catalog.saves.read();
+            let scanned = saves.get(&game).and_then(|s| s.iter().find(|s| s.path == path));
+            scanned.map(|s| s.save.clone_box())
+        };
+        let file = save.as_ref().map(|s| s.to_sram_dump()).unwrap_or_default();
         let same = |m: &SaveModel| {
             let of = m.patch.as_ref().map(|p| (p.name.clone(), p.version.clone()));
-            m.game == game && m.save_path == path && of == patch
+            m.game == game && m.save_path == path && of == patch && file == self.file
         };
         if !std::mem::take(&mut self.stale) && self.model.as_ref().is_some_and(same) {
             return;
@@ -142,11 +152,6 @@ impl Library {
         if !self.catalog.roms.read().contains_key(&game) {
             return;
         }
-        let save = {
-            let saves = self.catalog.saves.read();
-            let scanned = saves.get(&game).and_then(|s| s.iter().find(|s| s.path == path));
-            scanned.map(|s| s.save.clone_box())
-        };
         let Some(save) = save else {
             // It was there and is gone.
             self.selection.clear_save();
@@ -154,6 +159,7 @@ impl Library {
         };
         let patch = patch.as_ref().map(|(name, version)| (name.as_str(), version));
         let resolver = self.catalog.resolver(&STORAGE, &config.library);
+        self.file = file;
         self.model = resolver
             .preview(game, path, save, patch)
             .inspect_err(|e| log::warn!("the save can't be shown: {e}"))

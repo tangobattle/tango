@@ -24,7 +24,7 @@
 //! backend (sync access handles, no copy, byte ranges) and this module
 //! is the only thing that changes.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -97,7 +97,28 @@ impl Storage for Shared {
 /// same store.
 #[derive(Clone)]
 struct Files {
-    inner: Rc<RefCell<HashMap<PathBuf, Vec<u8>>>>,
+    inner: Rc<RefCell<HashMap<PathBuf, File>>>,
+}
+
+struct File {
+    bytes: Vec<u8>,
+    /// When this page last wrote it, if it has. A rescan reads only what
+    /// the listing says is different, and an edited save is the same size.
+    written: Option<u64>,
+}
+
+thread_local! {
+    static LAST_WRITTEN: Cell<u64> = const { Cell::new(0) };
+}
+
+/// The time now, as a file's: later than any other file's, so two writes
+/// in one millisecond still differ.
+fn write_time() -> u64 {
+    LAST_WRITTEN.with(|last| {
+        let time = (js_sys::Date::now() as u64).max(last.get() + 1);
+        last.set(time);
+        time
+    })
 }
 
 impl Files {
@@ -108,7 +129,7 @@ impl Files {
         for key in idb::keys().await.unwrap_or_default() {
             match idb::get(&key).await {
                 Ok(Some(bytes)) => {
-                    inner.insert(PathBuf::from(&key), bytes);
+                    inner.insert(PathBuf::from(&key), File { bytes, written: None });
                 }
                 Ok(None) => {}
                 Err(e) => log::warn!("storage: load {key} failed: {e:?}"),
@@ -125,7 +146,7 @@ impl Files {
     /// session, so it is logged rather than surfaced.
     fn persist(&self, path: &Path) {
         let key = key(path);
-        let value = self.inner.borrow().get(path).cloned();
+        let value = self.inner.borrow().get(path).map(|f| f.bytes.clone());
         wasm_bindgen_futures::spawn_local(async move {
             let result = match value {
                 Some(bytes) => idb::put(&key, &bytes).await,
@@ -150,7 +171,8 @@ fn not_found(path: &Path) -> std::io::Error {
 
 impl Storage for Files {
     fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
-        self.inner.borrow().get(path).cloned().ok_or_else(|| not_found(path))
+        let inner = self.inner.borrow();
+        inner.get(path).map(|f| f.bytes.clone()).ok_or_else(|| not_found(path))
     }
 
     fn open(&self, path: &Path) -> std::io::Result<Box<dyn ReadSeek>> {
@@ -163,7 +185,11 @@ impl Storage for Files {
     fn write(&self, path: &Path, data: &[u8]) -> std::io::Result<()> {
         // No directories to create: a flat path→bytes map has no empty
         // parents to miss, and `list` derives directories from the keys.
-        self.inner.borrow_mut().insert(path.to_path_buf(), data.to_vec());
+        let file = File {
+            bytes: data.to_vec(),
+            written: Some(write_time()),
+        };
+        self.inner.borrow_mut().insert(path.to_path_buf(), file);
         self.persist(path);
         Ok(())
     }
@@ -186,8 +212,11 @@ impl Storage for Files {
         // so the memory image never sees a half-renamed state; the two
         // mirror writes that follow can land in either order, and the
         // worst case is a stale duplicate that the next load ignores.
-        let bytes = self.inner.borrow_mut().remove(from).ok_or_else(|| not_found(from))?;
-        self.inner.borrow_mut().insert(to.to_path_buf(), bytes);
+        let mut file = self.inner.borrow_mut().remove(from).ok_or_else(|| not_found(from))?;
+        // (One from before this page has no time of its own to tell it
+        // from the file it replaces.)
+        file.written = Some(write_time());
+        self.inner.borrow_mut().insert(to.to_path_buf(), file);
         self.persist(from);
         self.persist(to);
         Ok(())
@@ -212,13 +241,10 @@ impl Files {
             .borrow()
             .iter()
             .filter(|(path, _)| roots.iter().any(|root| path.starts_with(root)))
-            .map(|(path, bytes)| Entry {
+            .map(|(path, file)| Entry {
                 path: path.clone(),
-                len: bytes.len() as u64,
-                // No modification times: nothing here is edited outside
-                // this app, so the listing's other fields are enough of a
-                // rescan fingerprint on their own.
-                modified: None,
+                len: file.bytes.len() as u64,
+                modified: file.written,
             })
             .collect();
         Listing::new(entries)

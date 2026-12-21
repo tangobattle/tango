@@ -424,6 +424,74 @@ patch-card-sort-id = ID
 patch-card-sort-name = Tên
 patch-card-sort-mb = MB
 patch-card4-none = Không
+mod-card-max-hp = HP tối đa +{ $amount }
+mod-card-buster-attack = Sức tấn công Buster { $level }
+mod-card-b-button = Nút B: { $shot }
+mod-card-b-charge = B tích lực: { $shot }
+mod-card-b-left = B + ←: { $shot }
+mod-card-custom = Custom +{ $amount }
+mod-card-mega-folder = Mega chips +{ $amount }
+mod-card-giga-folder = Giga chips +{ $amount }
+mod-card-triple-supporter = Triple Supporter
+mod-card-full-synchro = Full Synchro
+mod-card-all-guard = All Guard
+mod-card-panel-step = { $panel ->
+    [broken] Bước chân: ô vỡ
+    [cracked] Bước chân: ô nứt
+    [metal] Bước chân: ô kim loại
+   *[holy] Bước chân: ô thánh
+}
+mod-card-aura = { $aura ->
+    [barrier-100] Barrier 100
+    [barrier-200] Barrier 200
+   *[life-aura] LifeAura
+}
+mod-card-soul = { $soul ->
+    [roll] Roll Soul
+    [guts] Guts Soul
+    [wind] Wind Soul
+    [search] Search Soul
+    [fire] Fire Soul
+    [thunder] Thunder Soul
+    [proto] Proto Soul
+    [number] Number Soul
+    [metal] Metal Soul
+    [junk] Junk Soul
+    [aqua] Aqua Soul
+   *[wood] Wood Soul
+}
+mod-card-color = { $color ->
+    [red] MegaMan đỏ
+    [yellow] MegaMan vàng
+    [white] MegaMan trắng
+   *[green] MegaMan xanh lá
+}
+mod-card-pet-menu = { $color ->
+    [blue] Menu PET: xanh dương
+    [pink] Menu PET: hồng
+    [green] Menu PET: xanh lá
+   *[black] Menu PET: đen
+}
+mod-card-shot = { $shot ->
+    [zap-ring] Zap Ring
+    [water-gun] Súng nước
+    [flower] Hoa
+    [reflect] Phản đòn
+    [guts-machine-gun] Guts Machine Gun
+    [trap] Chip bẫy ngẫu nhiên
+    [cracked-panel] Ô nứt
+    [poison-panel] Ô độc
+    [grass-panel] Ô cỏ
+   *[ice-panel] Ô băng
+}
+mod-card-bug = { $bug ->
+    [confused] Bắt đầu trận bị rối loạn
+    [auto-move] Tự động tiến lên
+    [hp] Lỗi HP
+    [custom-hp] Lỗi HP màn hình Custom
+    [custom-less] Custom −1
+   *[poison-step] Bước chân: ô độc
+}
 auto-battle-data-secondary-standard-chips = Standard chips (secondary)
 auto-battle-data-standard-chips = Standard chips
 auto-battle-data-mega-chips = Mega chips

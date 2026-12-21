@@ -1,6 +1,6 @@
 //! Editing a save: its folder, its NaviCust, its patch cards, its navi; and
-//! what a game has of its own (auto battle data, BN4's mod cards, Battle
-//! Chip Challenge's program deck, BN5 DS's party).
+//! its auto battle data. What one game alone has (`own`) is asked of that
+//! game's own UI, which says what is in the lists and what Enter does.
 //!
 //! The edits are the shared model's (`model::apply_edit`), made to the save
 //! chosen as it is held in memory; Save writes it, Cancel reads it again.
@@ -9,14 +9,17 @@ use super::{App, Ask, Over, Pick};
 use crate::build_view::{self, list};
 use crate::library::STORAGE;
 use crate::nav::{Direction, Key};
-use crate::{navicust, t};
-use slint::{ComponentHandle, Image};
+use crate::violations::reason;
+use crate::{navicust, own, t};
+use slint::ComponentHandle;
 use tango_gamesupport_common_dataview::build::{self, BuildViolationKind, FolderSelections, FolderUsage};
 use tango_gamesupport_common_dataview::model::{
     self, ChipEdit, Edit, NaviEdit, NavicustEdit, PatchCard56Edit, SaveModel,
 };
 use tango_gamesupport_common_dataview::rom::ChipClass;
 use tango_gamesupport_common_dataview::save::{ChipCode, NavicustPart};
+use tango_gamesupport_common_ui::rows::{chip_detail, navi_name};
+use tango_gamesupport_common_ui::{Choices, Detail, Lists, Row, State, Tab, Then};
 use tango_library::storage::Storage as _;
 use tango_ui::{BuildCount, EditPage, EditRow, EditView, Fact, GhostCell, PickRow, Screen, Shell};
 use unic_langid::LanguageIdentifier;
@@ -24,22 +27,15 @@ use unic_langid::LanguageIdentifier;
 pub use crate::input::EditKey;
 
 mod abd;
-mod cards4;
-mod deck;
-mod party;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Page {
     Folder,
     Navicust,
     Cards,
-    /// BN4's mod cards: one in each of six slots.
-    Cards4,
     AutoBattleData,
-    /// Battle Chip Challenge's program deck, in the folder's place.
-    Deck,
-    /// BN5 DS's party: the navis brought along, and their programs.
-    Party,
+    /// A page the save's game alone has.
+    Own(Tab),
 }
 
 /// A row of the right-hand list.
@@ -48,42 +44,8 @@ enum Entry {
     Chip(usize, ChipCode),
     Part(usize),
     Card(usize),
-    Card4(usize),
     /// A chip whose uses the auto battle data counts.
     Counted(usize),
-    /// A program for the deck, or a navi for its navi slot.
-    Program(usize),
-    /// A party program.
-    PartyProgram(usize),
-}
-
-/// A row of the left-hand list, where its rows aren't simply slots.
-#[derive(Clone)]
-enum Left {
-    /// A heading, or an empty place.
-    Nothing,
-    Chip(usize),
-    /// A party slot's navi.
-    Member(usize),
-    /// A party slot's program, by where it is in the slot's list.
-    PartyProgram {
-        slot: usize,
-        at: usize,
-        program: usize,
-    },
-    /// Under a party slot's programs: where another goes.
-    PartyEnd(usize),
-}
-
-/// A choice from one of the editor's own lists.
-#[derive(Clone)]
-pub(super) enum EditPick {
-    /// BN5 DS: the cross the file brings.
-    Cross(Vec<tango_gamesupport_bn5ds_dataview::save::Cross>),
-    /// BN5 DS: the cartridge's file played.
-    File(Vec<u8>),
-    /// BN5 DS: who a party slot fields.
-    Member(usize, Vec<Option<usize>>),
 }
 
 /// A part held over the NaviCust, by the square its middle is over; and,
@@ -118,13 +80,14 @@ pub(super) struct Editing {
     held: Option<Held>,
     /// The wheel's way since its last quarter turn of the part held.
     wheel: i32,
-    /// The left list's rows, where they aren't slots.
-    lefts: Vec<Left>,
+    /// The chips on the auto battle data's left list, which has headings
+    /// and empty places among them.
+    dealt: Vec<Option<usize>>,
     /// The row the pointer is on: it shows beside the lists in place of
     /// the one the focus is on.
     hovered: Option<Key>,
-    /// The party slot the list of programs adds to.
-    party_slot: usize,
+    /// What the game's own page remembers.
+    own: State,
     /// The chip whose uses are being counted, and its row in the list.
     counting: Option<(usize, usize)>,
     message: String,
@@ -135,10 +98,7 @@ pub(super) struct Editing {
 const CHIP_SORTS: [Sort; 6] = [Sort::Id, Sort::Name, Sort::Code, Sort::Attack, Sort::Mb, Sort::Element];
 const PART_SORTS: [Sort; 3] = [Sort::Id, Sort::Name, Sort::Color];
 const CARD_SORTS: [Sort; 3] = [Sort::Id, Sort::Name, Sort::Mb];
-const CARD4_SORTS: [Sort; 2] = [Sort::Id, Sort::Name];
 const COUNTED_SORTS: [Sort; 3] = [Sort::Id, Sort::Name, Sort::Used];
-const DECK_SORTS: [Sort; 6] = [Sort::Id, Sort::Name, Sort::Attack, Sort::Hp, Sort::Speed, Sort::Mb];
-const PARTY_SORTS: [Sort; 2] = [Sort::Id, Sort::Name];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sort {
@@ -152,9 +112,6 @@ enum Sort {
     Used,
     /// A navicust part's color.
     Color,
-    /// BCC's chips: their HP, and their speed.
-    Hp,
-    Speed,
 }
 
 impl Editing {
@@ -167,10 +124,9 @@ impl Editing {
             Page::Folder => &CHIP_SORTS,
             Page::Navicust => &PART_SORTS,
             Page::Cards => &CARD_SORTS,
-            Page::Cards4 => &CARD4_SORTS,
             Page::AutoBattleData => &COUNTED_SORTS,
-            Page::Deck => &DECK_SORTS,
-            Page::Party => &PARTY_SORTS,
+            // (It has its own: `GameUi::sorts`.)
+            Page::Own(_) => &[],
         }
     }
 
@@ -181,8 +137,9 @@ impl Editing {
 
 /// The pages a save can be edited on.
 fn pages(model: &mut SaveModel) -> Vec<Page> {
-    if build_view::bcc_of(model).is_some() {
-        return vec![Page::Deck];
+    let own = own::of(model).map(|own| (Page::Own(own.tab()), own.alone()));
+    if let Some((page, true)) = own {
+        return vec![page];
     }
     let can = model::probe_editability(model.save.as_mut());
     let mut pages = vec![];
@@ -192,14 +149,10 @@ fn pages(model: &mut SaveModel) -> Vec<Page> {
     if can.folder {
         pages.push(Page::Folder);
     }
-    if build_view::bn4_of(model).is_some() {
-        // (BN4's are its own: every save has the six slots.)
-        pages.push(Page::Cards4);
+    if let Some((page, _)) = own {
+        pages.push(page);
     } else if can.patch_cards {
         pages.push(Page::Cards);
-    }
-    if party::file(model).is_some() {
-        pages.push(Page::Party);
     }
     if can.auto_battle_data {
         pages.push(Page::AutoBattleData);
@@ -211,9 +164,7 @@ impl App {
     /// Whether the save chosen can be edited at all.
     pub(super) fn can_edit(&self) -> bool {
         let Some(model) = &self.library.model else { return false };
-        let game_own =
-            build_view::bn4_of(model).is_some() || build_view::bcc_of(model).is_some() || party::file(model).is_some();
-        (model.editability.any() || game_own) && self.playing.is_none()
+        (model.editability.any() || own::of(model).is_some()) && self.playing.is_none()
     }
 
     /// Edit the save chosen: on its folder, if it has one.
@@ -241,9 +192,9 @@ impl App {
             tags,
             held: None,
             wheel: 0,
-            lefts: vec![],
+            dealt: vec![],
             hovered: None,
-            party_slot: 0,
+            own: State::default(),
             counting: None,
             message: String::new(),
             changed: false,
@@ -252,6 +203,8 @@ impl App {
         self.screen = Screen::Edit;
         self.ui.global::<Shell>().set_screen(Screen::Edit);
         self.nav.enter("edit", "edit.left");
+        // (From the top, not where the last edit ended.)
+        self.nav.focus("edit.left", 0);
         self.show_edit();
         self.show_hints();
     }
@@ -275,19 +228,22 @@ impl App {
         let titles = editing.pages.iter().map(|p| page_name(&lang, *p).into()).collect();
         view.set_tabs(list(titles));
         view.set_tab(editing.page as i32);
-        if let Some(file) = party::file(model) {
-            // (BN5 DS: what the save brings is its cross, and which of the
-            // cartridge's files is played can change.)
-            view.set_can_navi(true);
-            view.set_navi(party::cross_name(model, file).into());
-            view.set_can_file(file.slots().len() > 1);
-            view.set_file(t!(&lang, "save-file", num = file.slot() as usize + 1).into());
-        } else {
-            let navi = model.save.view_navi().map(|n| n.navi());
-            view.set_can_navi(model.editability.navi && !model.assets.navi_order().is_empty());
-            view.set_navi(navi.map(|id| navi_name(model, id)).unwrap_or_default().into());
-            view.set_can_file(false);
+        let own = own::of(model);
+        let navis = own.as_ref().and_then(|own| own.navis());
+        let files = own.and_then(|own| own.files(&lang));
+        match navis {
+            Some(navis) => {
+                view.set_can_navi(true);
+                view.set_navi(navis.now().into());
+            }
+            None => {
+                let navi = model.save.view_navi().map(|n| navi_name(model, n.navi()));
+                view.set_can_navi(model.editability.navi && !model.assets.navi_order().is_empty());
+                view.set_navi(navi.unwrap_or_default().into());
+            }
         }
+        view.set_can_file(files.as_ref().is_some_and(|files| files.rows.len() > 1));
+        view.set_file(files.map(|files| files.now()).unwrap_or_default().into());
         view.set_changed(editing.changed);
         view.set_message(editing.message.as_str().into());
         let broken = !build_view::broken(model).is_empty();
@@ -300,8 +256,8 @@ impl App {
             .into(),
         );
         view.set_state_bad(broken);
-        let sort = editing.sort();
-        view.set_sort(sort_name(&lang, editing.page(), sort).into());
+        let sorts = sort_names(&lang, model, editing);
+        view.set_sort(sorts.get(editing.sort).cloned().unwrap_or_default().into());
         view.set_search(editing.search.as_str().into());
         view.set_holding(editing.held.is_some());
         match editing.page() {
@@ -317,28 +273,23 @@ impl App {
                 view.set_page(EditPage::Cards);
                 show_cards(&lang, &view, model, editing);
             }
-            Page::Cards4 => {
-                view.set_page(EditPage::Cards);
-                cards4::show(&lang, &view, model, editing);
-            }
             Page::AutoBattleData => {
                 view.set_page(EditPage::Counts);
                 abd::show(&lang, &view, model, editing);
             }
-            Page::Deck => {
-                view.set_page(EditPage::Deck);
-                deck::show(&lang, &view, model, editing);
-            }
-            Page::Party => {
-                view.set_page(EditPage::Folder);
-                party::show(&lang, &view, model, editing);
+            Page::Own(_) => {
+                if let Some(own) = own::of(model) {
+                    view.set_page(own.layout());
+                    let lists = own.lists(&lang, editing.sort, &editing.search, &mut editing.own);
+                    show_lists(&view, lists);
+                }
             }
         }
         self.show_detail();
     }
 
-    /// The focus moved: the chip whose uses are counted, and the party
-    /// slot programs go to, follow it.
+    /// The focus moved: the chip whose uses are counted, and the slot what
+    /// is chosen goes in on a game's own page, follow it.
     pub(super) fn edit_focus_moved(&mut self) {
         let Some(key) = self.nav.focused().cloned() else { return };
         let Some(editing) = &mut self.editing else { return };
@@ -349,13 +300,11 @@ impl App {
                     editing.counting = Some((*id, at));
                 }
             }
-            (Page::Party, "edit.left") => {
-                let slot = match editing.lefts.get(at) {
-                    Some(Left::Member(s) | Left::PartyEnd(s) | Left::PartyProgram { slot: s, .. }) => *s,
-                    _ => return,
-                };
-                if slot != editing.party_slot {
-                    editing.party_slot = slot;
+            (Page::Own(_), "edit.left") => {
+                let own = self.library.model.as_ref().and_then(own::of);
+                let slot = own.and_then(|own| own.slot_at(at));
+                if slot.is_some() && slot != editing.own.slot {
+                    editing.own.slot = slot;
                     self.show_edit();
                 }
             }
@@ -392,8 +341,6 @@ impl App {
         };
         let lang = &self.config.language;
         let view = self.ui.global::<EditView>();
-        // (Only a party member has a gauge.)
-        view.set_detail_gauge(list(vec![]));
         let focus = self.nav.focused();
         let at = focus.map(|k| k.index.max(0) as usize).unwrap_or(0);
         let page = editing.page();
@@ -404,10 +351,7 @@ impl App {
                     _ => None,
                 },
                 Some("edit.used" | "edit.second") => editing.counting.map(|(id, _)| id),
-                Some("edit.left") => match editing.lefts.get(at) {
-                    Some(Left::Chip(id)) => Some(*id),
-                    _ => None,
-                },
+                Some("edit.left") => editing.dealt.get(at).copied().flatten(),
                 _ => None,
             };
             abd::show_counts(&view, model, id);
@@ -419,100 +363,45 @@ impl App {
             _ => focus,
         };
         let at = focus.map(|k| k.index.max(0) as usize).unwrap_or(at);
-        let chip = match (page, focus.map(|k| k.id.as_str())) {
-            (Page::AutoBattleData, Some("edit.used" | "edit.second")) => editing.counting.map(|(id, _)| (id, None)),
-            (Page::Cards4, Some("edit.left")) => {
-                cards4::slot_detail(lang, &view, model, at);
-                return;
+        let detail = match (page, focus.map(|k| k.id.as_str())) {
+            (Page::Own(_), _) => focus
+                .and_then(row_of)
+                .zip(own::of(model))
+                .map(|(row, own)| own.detail(lang, row, &editing.own)),
+            (Page::AutoBattleData, Some("edit.used" | "edit.second")) => {
+                editing.counting.map(|(id, _)| chip_detail(lang, model, id))
             }
-            (Page::Party, Some("edit.left")) => {
-                party::left_detail(lang, &view, model, editing.lefts.get(at));
-                return;
+            (Page::AutoBattleData, Some("edit.left")) => {
+                let id = editing.dealt.get(at).copied().flatten();
+                id.map(|id| chip_detail(lang, model, id))
             }
-            (Page::AutoBattleData | Page::Deck, Some("edit.left")) => match editing.lefts.get(at) {
-                Some(Left::Chip(id)) => Some((*id, None)),
-                _ => None,
-            },
             (Page::Folder, Some("edit.left")) => model.save.view_chips().and_then(|v| {
                 let chip = v.chip(v.equipped_folder_index(), at)?;
-                Some((chip.id, Some(chip.code)))
+                Some(folder_chip_detail(lang, model, chip.id, chip.code))
             }),
-            (_, Some("edit.right")) => match editing.entries.get(at) {
-                Some(Entry::Chip(id, code)) => Some((*id, Some(*code))),
-                Some(Entry::Card(id)) => {
-                    show_card_detail(lang, &view, model, *id);
-                    return;
-                }
-                Some(Entry::Part(id)) => {
-                    show_part_detail(&view, model, *id);
-                    return;
-                }
-                Some(Entry::Card4(id)) => {
-                    cards4::detail(lang, &view, model, *id);
-                    return;
-                }
-                Some(Entry::PartyProgram(id)) => {
-                    party::program_detail(lang, &view, model, *id);
-                    return;
-                }
-                Some(Entry::Counted(id) | Entry::Program(id)) => Some((*id, None)),
-                None => None,
-            },
             (Page::Cards, Some("edit.left")) => {
                 let card = model.save.view_patch_card56s().and_then(|v| v.patch_card(at));
-                if let Some(card) = card {
-                    show_card_detail(lang, &view, model, card.id);
-                    return;
-                }
-                None
+                card.map(|card| card_detail(lang, model, card.id))
             }
+            (_, Some("edit.right")) => editing.entries.get(at).map(|entry| match entry {
+                Entry::Chip(id, code) => folder_chip_detail(lang, model, *id, *code),
+                Entry::Card(id) => card_detail(lang, model, *id),
+                Entry::Part(id) => part_detail(model, *id),
+                Entry::Counted(id) => chip_detail(lang, model, *id),
+            }),
             _ => None,
         };
-        let Some((id, code)) = chip else {
-            view.set_detail_name("".into());
-            view.set_detail_code("".into());
-            view.set_detail_text("".into());
-            view.set_detail_image(Image::default());
-            view.set_detail_facts(list(vec![]));
-            return;
-        };
-        let info = model.assets.chip(id);
-        view.set_detail_name(build_view::chip_name(lang, model, id).into());
-        view.set_detail_code(code.map(|c| c.to_string()).unwrap_or_default().into());
-        view.set_detail_text(
-            info.as_ref()
-                .and_then(|i| i.description())
-                .map(|d| build_view::one_line(&d))
-                .unwrap_or_default()
-                .into(),
-        );
-        view.set_detail_image(
-            info.as_ref()
-                .map(|i| build_view::picture(&i.image()))
-                .unwrap_or_default(),
-        );
-        let mut facts = vec![];
-        if let Some(info) = &info {
-            if info.attack_power() > 0 {
-                facts.push(fact(t!(lang, "folder-sort-attack"), info.attack_power().to_string()));
-            }
-            if model.assets.chips_have_mb() {
-                facts.push(fact(t!(lang, "folder-sort-mb"), format!("{} MB", info.mb())));
-            }
-        }
-        let copies = (page == Page::Folder)
-            .then(|| model.save.view_chips())
-            .flatten()
-            .map(|v| {
-                let folder = v.equipped_folder_index();
-                (0..v.folder_size())
-                    .filter(|&s| v.chip(folder, s).is_some_and(|c| c.id == id))
-                    .count()
-            });
-        if let Some(copies) = copies {
-            facts.push(fact(t!(lang, "edit-copies"), copies.to_string()));
-        }
-        view.set_detail_facts(list(facts));
+        let detail = detail.unwrap_or_default();
+        view.set_detail_name(detail.name.into());
+        view.set_detail_code(detail.code.into());
+        view.set_detail_text(detail.text.into());
+        view.set_detail_image(detail.image);
+        let facts = detail.facts.into_iter().map(|(label, value)| Fact {
+            label: label.into(),
+            value: value.into(),
+        });
+        view.set_detail_facts(list(facts.collect()));
+        view.set_detail_gauge(list(detail.gauge));
     }
 
     /// A control of the editor's.
@@ -525,20 +414,21 @@ impl App {
             "edit.file" => self.pick_file(),
             "edit.sort" => self.edit_key(EditKey::Sort),
             "edit.clear" => {
-                let edit = match self.editing.as_ref().map(|e| (e.page(), e.party_slot)) {
-                    Some((Page::Folder | Page::Deck, _)) => Edit::Chips(ChipEdit::ClearFolder),
-                    Some((Page::Navicust, _)) => Edit::Navicust(NavicustEdit::ClearAll),
-                    Some((Page::Cards, _)) => Edit::PatchCard56s(PatchCard56Edit::ClearAll),
-                    Some((Page::Cards4, _)) => cards4::clear(),
-                    Some((Page::AutoBattleData, _)) => abd::clear(),
-                    Some((Page::Party, slot)) => party::clear(slot),
-                    None => return,
+                let Some(editing) = &mut self.editing else { return };
+                let edit = match editing.page() {
+                    Page::Folder => Edit::Chips(ChipEdit::ClearFolder),
+                    Page::Navicust => Edit::Navicust(NavicustEdit::ClearAll),
+                    Page::Cards => Edit::PatchCard56s(PatchCard56Edit::ClearAll),
+                    Page::AutoBattleData => abd::clear(),
+                    Page::Own(_) => {
+                        let own = self.library.model.as_ref().and_then(own::of);
+                        let Some(own) = own else { return };
+                        own.clear(&mut editing.own)
+                    }
                 };
-                if let Some(editing) = &mut self.editing {
-                    editing.tags.clear();
-                    editing.replacing = None;
-                    editing.moving = None;
-                }
+                editing.tags.clear();
+                editing.replacing = None;
+                editing.moving = None;
                 self.apply(edit);
             }
             "edit.left" => self.left_chosen(at),
@@ -562,6 +452,7 @@ impl App {
         editing.search.clear();
         editing.replacing = None;
         editing.moving = None;
+        editing.own = State::default();
         editing.message.clear();
         let main = match editing.page() {
             Page::Navicust => "edit.right",
@@ -615,21 +506,8 @@ impl App {
                 editing.replacing = Some(slot);
                 self.nav.focus("edit.right", 0);
             }
-            Page::Deck => {
-                // (The navi's card comes before the slots'.)
-                editing.replacing = deck::slot_at(slot);
-                self.nav.focus("edit.right", 0);
-            }
-            Page::Cards4 => {
-                // (To the cards that go in this slot.)
-                let first = editing
-                    .entries
-                    .iter()
-                    .position(|e| matches!(e, Entry::Card4(id) if cards4::slot_of(self.library.model.as_ref(), *id) == Some(slot)));
-                self.nav.focus("edit.right", first.unwrap_or(0) as i32);
-            }
             Page::AutoBattleData => {
-                if let Some(Left::Chip(id)) = editing.lefts.get(slot) {
+                if let Some(Some(id)) = editing.dealt.get(slot) {
                     let row = editing
                         .entries
                         .iter()
@@ -639,14 +517,7 @@ impl App {
                     }
                 }
             }
-            Page::Party => match editing.lefts.get(slot).cloned() {
-                Some(Left::Member(member)) => self.pick_member(member),
-                Some(Left::PartyProgram { slot, .. } | Left::PartyEnd(slot)) => {
-                    editing.party_slot = slot;
-                    self.nav.focus("edit.right", 0);
-                }
-                _ => {}
-            },
+            Page::Own(_) => self.own_entered(Row::Left(slot)),
             Page::Navicust | Page::Cards => {}
         }
     }
@@ -655,6 +526,10 @@ impl App {
     /// being replaced, if one is), the parts' is held, the cards' added.
     fn right_chosen(&mut self, at: usize) {
         let Some(editing) = &self.editing else { return };
+        if matches!(editing.page(), Page::Own(_)) {
+            self.own_entered(Row::Right(at));
+            return;
+        }
         let Some(entry) = editing.entries.get(at).cloned() else {
             return;
         };
@@ -664,18 +539,36 @@ impl App {
             Entry::Card(id) => {
                 self.apply(Edit::PatchCard56s(PatchCard56Edit::AddCard { id }));
             }
-            Entry::Card4(id) => self.apply(cards4::add(id)),
             Entry::Counted(id) => {
                 if let Some(editing) = &mut self.editing {
                     editing.counting = Some((id, at));
                 }
                 self.nav.focus("edit.used", 0);
             }
-            Entry::Program(id) => self.put_program(id),
-            Entry::PartyProgram(program) => {
-                let slot = self.editing.as_ref().map_or(0, |e| e.party_slot);
-                self.apply(party::add(slot, program));
+        }
+    }
+
+    /// Enter on a row of the game's own page.
+    fn own_entered(&mut self, row: Row) {
+        let (Some(editing), Some(model)) = (&mut self.editing, &self.library.model) else {
+            return;
+        };
+        let lang = &self.config.language;
+        let Some(then) = own::of(model).map(|own| own.enter(lang, row, &mut editing.own)) else {
+            return;
+        };
+        editing.message.clear();
+        match then {
+            Then::Nothing => {}
+            Then::Right(row) => self.nav.focus("edit.right", row as i32),
+            Then::Edit(edit, to) => {
+                self.apply(edit);
+                if let Some(row) = to {
+                    self.nav.focus("edit.left", row as i32);
+                }
             }
+            Then::Say(why_not) => editing.message = why_not,
+            Then::Pick(choices) => self.pick_one_of(choices),
         }
     }
 
@@ -771,8 +664,11 @@ impl App {
         let at = focus.as_ref().map(|k| k.index.max(0) as usize).unwrap_or(0);
         match (key, page) {
             (EditKey::Sort, _) => {
-                let Some(editing) = &mut self.editing else { return };
-                editing.sort = (editing.sort + 1) % editing.sorts().len();
+                let (Some(editing), Some(model)) = (&mut self.editing, &self.library.model) else {
+                    return;
+                };
+                let sorts = sort_names(&self.config.language, model, editing).len();
+                editing.sort = (editing.sort + 1) % sorts.max(1);
             }
             (EditKey::Regular, Page::Navicust) | (EditKey::Compress, Page::Navicust) => {
                 self.turn_held(key == EditKey::Compress);
@@ -799,19 +695,14 @@ impl App {
                     self.apply(Edit::PatchCard56s(PatchCard56Edit::RemoveCard { slot: at }));
                 }
             }
-            (EditKey::Regular, Page::Cards4) if on("edit.left") => self.apply(cards4::toggle(at)),
-            (EditKey::Remove, Page::Cards4) if on("edit.left") => self.apply(cards4::remove(at)),
-            (EditKey::Remove, Page::Deck) if on("edit.left") => {
-                if let Some(slot) = deck::slot_at(at) {
-                    self.apply(Edit::Chips(ChipEdit::SetChip { slot, chip: None }));
-                }
-            }
-            (EditKey::Remove, Page::Party) if on("edit.left") => {
-                let left = self.editing.as_ref().and_then(|e| e.lefts.get(at).cloned());
-                match left {
-                    Some(Left::PartyProgram { slot, at, .. }) => self.apply(party::remove(slot, at)),
-                    Some(Left::Member(slot)) => self.apply(party::clear(slot)),
-                    _ => {}
+            (EditKey::Regular | EditKey::Remove, Page::Own(_)) if on("edit.left") => {
+                let own = self.library.model.as_ref().and_then(own::of);
+                let edit = own.and_then(|own| match key {
+                    EditKey::Remove => own.remove(at),
+                    _ => own.switch(at),
+                });
+                if let Some(edit) = edit {
+                    self.apply(edit);
                 }
             }
             (EditKey::Remove, Page::AutoBattleData) if on("edit.right") || on("edit.used") || on("edit.second") => {
@@ -852,7 +743,7 @@ impl App {
             Page::Cards => model.save.view_patch_card56s().map(|v| v.count()).unwrap_or(0),
             Page::Navicust => self.installed_slots().len(),
             // (Their rows don't move.)
-            Page::Cards4 | Page::AutoBattleData | Page::Deck | Page::Party => 0,
+            Page::AutoBattleData | Page::Own(_) => 0,
         }
     }
 
@@ -989,7 +880,7 @@ impl App {
         let edit = match editing.page() {
             Page::Folder => Edit::Chips(ChipEdit::MoveChip { from, to }),
             Page::Cards => Edit::PatchCard56s(PatchCard56Edit::MoveCard { from, to }),
-            Page::Navicust | Page::Cards4 | Page::AutoBattleData | Page::Deck | Page::Party => return false,
+            Page::Navicust | Page::AutoBattleData | Page::Own(_) => return false,
         };
         self.apply(edit);
         self.follow_tags();
@@ -1030,39 +921,17 @@ impl App {
             .focused()
             .is_some_and(|k| k.id == "edit.left" || k.id == "edit.installed");
         if !on_left && editing.page() != Page::Navicust {
-            let back = editing.replacing.take();
-            let row = match editing.page() {
-                Page::Deck => back.map(deck::row_of),
-                _ => back,
+            let own = self.library.model.as_ref().and_then(own::of);
+            let row = match (editing.page(), own) {
+                (Page::Own(_), Some(own)) => own.back(&mut editing.own),
+                _ => editing.replacing.take().unwrap_or(0),
             };
-            self.nav.focus("edit.left", row.unwrap_or(0) as i32);
+            self.nav.focus("edit.left", row as i32);
             self.show_edit();
             return true;
         }
         self.cancel_edit();
         true
-    }
-
-    // ---- The program deck ----
-
-    /// A program (or a navi) put in the deck's slot chosen, or its first
-    /// empty one.
-    fn put_program(&mut self, id: usize) {
-        let lang = self.config.language.clone();
-        let (Some(editing), Some(model)) = (&mut self.editing, &self.library.model) else {
-            return;
-        };
-        let Some(slot) = editing.replacing.or_else(|| deck::first_empty(model)) else {
-            editing.message = t!(&lang, "edit-folder-full");
-            return;
-        };
-        if let Some(why) = deck::why_not(&lang, model, slot, id) {
-            editing.message = why;
-            return;
-        }
-        editing.replacing = None;
-        self.apply(deck::put(slot, id));
-        self.nav.focus("edit.left", deck::row_of(slot) as i32);
     }
 
     // ---- The auto battle data ----
@@ -1349,9 +1218,8 @@ impl App {
 
     fn pick_navi(&mut self) {
         let Some(model) = &self.library.model else { return };
-        if let Some(file) = party::file(model) {
-            let (crosses, rows, on) = party::cross_choices(model, file);
-            self.open_pick(Pick::Edit(EditPick::Cross(crosses)), rows, on);
+        if let Some(navis) = own::of(model).and_then(|own| own.navis()) {
+            self.pick_one_of(navis);
             return;
         }
         let current = model.save.view_navi().map(|n| n.navi());
@@ -1374,44 +1242,22 @@ impl App {
         self.open_pick(Pick::Navi(ids), rows, on);
     }
 
-    /// BN5 DS: which of the cartridge's files is played.
+    /// Which of the save's files is played.
     fn pick_file(&mut self) {
-        let lang = self.config.language.clone();
-        let Some(model) = &self.library.model else { return };
-        let Some(file) = party::file(model) else { return };
-        let slots = file.slots().to_vec();
-        let rows = slots
-            .iter()
-            .map(|&slot| PickRow {
-                text: t!(&lang, "save-file", num = slot as usize + 1).into(),
-                on: slot == file.slot(),
-                enabled: true,
-                ..Default::default()
-            })
-            .collect();
-        let on = slots.iter().position(|&s| s == file.slot()).unwrap_or(0);
-        self.open_pick(Pick::Edit(EditPick::File(slots)), rows, on);
-    }
-
-    /// BN5 DS: who a party slot fields.
-    fn pick_member(&mut self, slot: usize) {
-        let lang = self.config.language.clone();
-        let Some(model) = &self.library.model else { return };
-        let Some(file) = party::file(model) else { return };
-        let (choices, rows, on) = party::member_choices(&lang, model, file, slot);
-        self.open_pick(Pick::Edit(EditPick::Member(slot, choices)), rows, on);
-    }
-
-    /// A choice from one of the editor's own lists.
-    pub(super) fn picked_edit(&mut self, pick: EditPick, at: usize) {
-        let edit = match pick {
-            EditPick::Cross(crosses) => crosses.get(at).map(|c| party::set_cross(*c)),
-            EditPick::File(slots) => slots.get(at).map(|s| party::play_file(*s)),
-            EditPick::Member(slot, choices) => choices.get(at).map(|navi| party::set_member(slot, *navi)),
-        };
-        if let Some(edit) = edit {
-            self.apply(edit);
+        let own = self.library.model.as_ref().and_then(own::of);
+        if let Some(files) = own.and_then(|own| own.files(&self.config.language)) {
+            self.pick_one_of(files);
         }
+    }
+
+    /// A list opened whose rows are each an edit.
+    fn pick_one_of(&mut self, choices: Choices) {
+        let Choices { rows, edits, on } = choices;
+        self.open_pick(Pick::Edit(edits), rows, on);
+    }
+
+    pub(super) fn picked_edit(&mut self, edit: Edit) {
+        self.apply(edit);
         self.show_edit();
     }
 
@@ -1447,7 +1293,6 @@ impl App {
                 self.hand_over();
             }
         }
-        self.library.read_again();
         self.rescan();
     }
 
@@ -1501,7 +1346,6 @@ impl App {
         let Some(editing) = &self.editing else { return vec![] };
         let lang = &self.config.language;
         let focus = self.nav.focused().map(|k| k.id.as_str()).unwrap_or("");
-        let at = self.nav.focused().map_or(0, |k| k.index.max(0) as usize);
         let enter = if pad { vec!["A"] } else { vec!["Enter"] };
         let escape = if pad { vec!["B"] } else { vec!["Esc"] };
         let mut hints = vec![];
@@ -1557,24 +1401,19 @@ impl App {
                 hints.push((enter, t!(lang, "hint-pick-up")));
                 hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove")));
             }
-            (Page::Cards4, "edit.left") => {
-                hints.push((enter, t!(lang, "hint-replace")));
-                hints.push((if pad { vec!["Y"] } else { vec!["R"] }, t!(lang, "hint-switch")));
-                hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove")));
-            }
-            (Page::Deck, "edit.left") => {
-                hints.push((enter, t!(lang, "hint-replace")));
-                hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove")));
-            }
-            (Page::Party, "edit.left") => {
-                let member = matches!(editing.lefts.get(at), Some(Left::Member(_)));
-                let what = if member {
-                    t!(lang, "hint-choose")
-                } else {
-                    t!(lang, "hint-add")
-                };
-                hints.push((enter, what));
-                hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove")));
+            (Page::Own(_), "edit.left" | "edit.right") => {
+                let row = self.nav.focused().and_then(row_of);
+                let own = self.library.model.as_ref().and_then(own::of);
+                if let Some((row, own)) = row.zip(own) {
+                    let does = own.hints(lang, row, &editing.own);
+                    hints.push((enter, does.enter));
+                    if does.switch {
+                        hints.push((if pad { vec!["Y"] } else { vec!["R"] }, t!(lang, "hint-switch")));
+                    }
+                    if does.remove {
+                        hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove")));
+                    }
+                }
             }
             (Page::AutoBattleData, "edit.right" | "edit.used" | "edit.second") => {
                 hints.push((
@@ -1586,10 +1425,7 @@ impl App {
                 }
                 hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-zero")));
             }
-            (Page::Folder | Page::Deck, "edit.right") if editing.replacing.is_some() => {
-                hints.push((enter, t!(lang, "hint-put-in")))
-            }
-            (Page::Cards4 | Page::Party, "edit.right") => hints.push((enter, t!(lang, "hint-put-in"))),
+            (Page::Folder, "edit.right") if editing.replacing.is_some() => hints.push((enter, t!(lang, "hint-put-in"))),
             (Page::Navicust, "edit.right") => hints.push((enter, t!(lang, "hint-take"))),
             (Page::Cards, "edit.right") => hints.push((enter, t!(lang, "hint-add"))),
             _ => hints.push((enter, t!(lang, "hint-choose"))),
@@ -1619,6 +1455,28 @@ impl App {
 }
 
 // ---- What the editor shows ----
+
+/// The row of the lists `key` is, if it is one.
+fn row_of(key: &Key) -> Option<Row> {
+    let at = key.index.max(0) as usize;
+    match key.id.as_str() {
+        "edit.left" => Some(Row::Left(at)),
+        "edit.right" => Some(Row::Right(at)),
+        _ => None,
+    }
+}
+
+/// A game's own page.
+fn show_lists(view: &EditView, lists: Lists) {
+    view.set_deck(list(lists.deck));
+    view.set_left(list(lists.left));
+    view.set_left_title(lists.left_title.into());
+    view.set_left_count(lists.left_count.into());
+    view.set_left_short(lists.left_short);
+    view.set_counts(list(lists.counts));
+    view.set_right(list(lists.right));
+    view.set_right_title(lists.right_title.into());
+}
 
 fn show_folder(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, editing: &mut Editing) {
     let Some(chips) = model.save.view_chips() else { return };
@@ -1774,7 +1632,7 @@ fn chip_entries(model: &SaveModel, sort: Sort) -> Vec<(usize, String, ChipCode)>
             Sort::Attack => b.3 .0.cmp(&a.3 .0),
             Sort::Element => a.3 .1.cmp(&b.3 .1),
             Sort::Mb => a.3 .2.cmp(&b.3 .2),
-            Sort::Used | Sort::Color | Sort::Hp | Sort::Speed => std::cmp::Ordering::Equal,
+            Sort::Used | Sort::Color => std::cmp::Ordering::Equal,
         };
         by.then(a.0.cmp(&b.0)).then(a.2.cmp(&b.2))
     });
@@ -2022,46 +1880,41 @@ fn show_cards(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, edi
     editing.entries = ids.into_iter().map(|(id, _, _)| Entry::Card(id)).collect();
 }
 
-fn show_card_detail(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, id: usize) {
+/// A chip, with the code it has or would have in the folder, and how many
+/// of it the folder has.
+fn folder_chip_detail(lang: &LanguageIdentifier, model: &SaveModel, id: usize, code: ChipCode) -> Detail {
+    let mut detail = chip_detail(lang, model, id);
+    detail.code = code.to_string();
+    if let Some(chips) = model.save.view_chips() {
+        let folder = chips.equipped_folder_index();
+        let copies = (0..chips.folder_size()).filter(|&s| chips.chip(folder, s).is_some_and(|c| c.id == id));
+        detail.facts.push((t!(lang, "edit-copies"), copies.count().to_string()));
+    }
+    detail
+}
+
+fn card_detail(lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> Detail {
     let info = model.assets.patch_card56(id);
-    view.set_detail_name(
-        info.as_ref()
-            .and_then(|c| c.name())
-            .unwrap_or_else(|| t!(lang, "build-patch-card-unknown", id = id as i64))
-            .into(),
-    );
-    view.set_detail_code("".into());
-    view.set_detail_image(Image::default());
+    let name = info.as_ref().and_then(|c| c.name());
     let effects = info.as_ref().map(|c| c.effects()).unwrap_or_default();
-    let text: Vec<String> = effects.iter().filter_map(|e| e.name.clone()).collect();
-    view.set_detail_text(text.join("\n").into());
-    let facts = info.map(|c| vec![fact(t!(lang, "folder-sort-mb"), format!("{} MB", c.mb()))]);
-    view.set_detail_facts(list(facts.unwrap_or_default()));
-}
-
-fn show_part_detail(view: &EditView, model: &SaveModel, id: usize) {
-    let info = model.assets.navicust_part(id);
-    view.set_detail_name(info.as_ref().and_then(|p| p.name()).unwrap_or_default().into());
-    view.set_detail_code("".into());
-    view.set_detail_image(Image::default());
-    let text = info.and_then(|p| p.description()).map(|d| build_view::one_line(&d));
-    view.set_detail_text(text.unwrap_or_default().into());
-    view.set_detail_facts(list(vec![]));
-}
-
-fn fact(label: String, value: String) -> Fact {
-    Fact {
-        label: label.into(),
-        value: value.into(),
+    let effects: Vec<String> = effects.iter().filter_map(|e| e.name.clone()).collect();
+    let mb = info.map(|c| (t!(lang, "folder-sort-mb"), format!("{} MB", c.mb())));
+    Detail {
+        name: name.unwrap_or_else(|| t!(lang, "build-patch-card-unknown", id = id as i64)),
+        text: effects.join("\n"),
+        facts: mb.into_iter().collect(),
+        ..Default::default()
     }
 }
 
-fn navi_name(model: &SaveModel, id: usize) -> String {
-    model
-        .assets
-        .navi(id)
-        .and_then(|n| n.name())
-        .unwrap_or_else(|| format!("#{id}"))
+fn part_detail(model: &SaveModel, id: usize) -> Detail {
+    let info = model.assets.navicust_part(id);
+    let text = info.as_ref().and_then(|p| p.description());
+    Detail {
+        name: info.and_then(|p| p.name()).unwrap_or_default(),
+        text: text.map(|d| build_view::one_line(&d)).unwrap_or_default(),
+        ..Default::default()
+    }
 }
 
 fn fonts_of(model: &SaveModel) -> &'static str {
@@ -2070,12 +1923,25 @@ fn fonts_of(model: &SaveModel) -> &'static str {
 
 fn page_name(lang: &LanguageIdentifier, page: Page) -> String {
     match page {
-        Page::Folder => t!(lang, "save-tab-folder"),
-        Page::Navicust => t!(lang, "save-tab-navicust"),
-        Page::Cards | Page::Cards4 => t!(lang, "save-tab-patch-cards"),
-        Page::AutoBattleData => t!(lang, "save-tab-auto-battle-data"),
-        Page::Deck => t!(lang, "save-tab-program-deck"),
-        Page::Party => t!(lang, "save-tab-party"),
+        Page::Folder => Tab::Folder,
+        Page::Navicust => Tab::Navicust,
+        Page::Cards => Tab::PatchCards,
+        Page::AutoBattleData => Tab::AutoBattleData,
+        Page::Own(tab) => tab,
+    }
+    .title(lang)
+}
+
+/// What the page's right list can be sorted by.
+fn sort_names(lang: &LanguageIdentifier, model: &SaveModel, editing: &Editing) -> Vec<String> {
+    let page = editing.page();
+    match page {
+        Page::Own(_) => own::of(model).map(|own| own.sorts(lang)).unwrap_or_default(),
+        _ => editing
+            .sorts()
+            .iter()
+            .map(|sort| sort_name(lang, page, *sort))
+            .collect(),
     }
 }
 
@@ -2091,62 +1957,9 @@ fn sort_name(lang: &LanguageIdentifier, page: Page, sort: Sort) -> String {
         (_, Sort::Id) => t!(lang, "folder-sort-id"),
         (_, Sort::Name) => t!(lang, "folder-sort-name"),
         (_, Sort::Code) => t!(lang, "folder-sort-code"),
-        (Page::Deck, Sort::Attack) => t!(lang, "folder-sort-ap"),
         (_, Sort::Attack) => t!(lang, "folder-sort-attack"),
         (_, Sort::Mb) => t!(lang, "folder-sort-mb"),
         (_, Sort::Element) => t!(lang, "folder-sort-element"),
-        (_, Sort::Hp) => t!(lang, "folder-sort-hp"),
-        (_, Sort::Speed) => t!(lang, "folder-sort-sp"),
         (_, Sort::Color) => t!(lang, "navicust-sort-color"),
-    }
-}
-
-/// Why a chip can't go in, said.
-fn reason(lang: &LanguageIdentifier, kind: BuildViolationKind) -> String {
-    match kind {
-        BuildViolationKind::ChipIllegalForGame => t!(lang, "build-violation-chip-illegal-for-game"),
-        BuildViolationKind::ChipCodeUnavailable => t!(lang, "build-violation-chip-code-unavailable"),
-        BuildViolationKind::TooManyCopiesOfChip { used, limit } => t!(
-            lang,
-            "build-violation-too-many-copies-of-chip",
-            used = used as i64,
-            limit = limit as i64
-        ),
-        BuildViolationKind::TooManyNaviChips { used, limit } => t!(
-            lang,
-            "build-violation-too-many-navi-chips",
-            used = used as i64,
-            limit = limit as i64
-        ),
-        BuildViolationKind::TooManyMegaChips { used, limit } => t!(
-            lang,
-            "build-violation-too-many-mega-chips",
-            used = used as i64,
-            limit = limit as i64
-        ),
-        BuildViolationKind::TooManyGigaChips { used, limit } => t!(
-            lang,
-            "build-violation-too-many-giga-chips",
-            used = used as i64,
-            limit = limit as i64
-        ),
-        BuildViolationKind::TooManyDarkChips { used, limit } => t!(
-            lang,
-            "build-violation-too-many-dark-chips",
-            used = used as i64,
-            limit = limit as i64
-        ),
-        BuildViolationKind::RegularChipExceedsMemory { used, limit } => t!(
-            lang,
-            "build-violation-regular-chip-exceeds-memory",
-            used = used as i64,
-            limit = limit as i64
-        ),
-        BuildViolationKind::TagChipsExceedMemory { used, limit } => t!(
-            lang,
-            "build-violation-tag-chips-exceed-memory",
-            used = used as i64,
-            limit = limit as i64
-        ),
     }
 }

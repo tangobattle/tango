@@ -7194,7 +7194,6 @@ dependencies = [
  "discord-ipc",
  "embed-resource",
  "env_logger",
- "fluent-templates",
  "futures",
  "getrandom 0.2.16",
  "hqx",
@@ -7216,10 +7215,12 @@ dependencies = [
  "serde_json",
  "slint",
  "tango-gamesupport",
- "tango-gamesupport-bcc-dataview",
- "tango-gamesupport-bn4-dataview",
- "tango-gamesupport-bn5ds-dataview",
+ "tango-gamesupport-bcc-ui",
+ "tango-gamesupport-bn4-ui",
+ "tango-gamesupport-bn5ds-ui",
  "tango-gamesupport-common-dataview",
+ "tango-gamesupport-common-ui",
+ "tango-i18n",
  "tango-library",
  "tango-lobby",
  "tango-match",
@@ -7300,6 +7301,18 @@ dependencies = [
  "byteorder",
  "image",
  "tango-gamesupport-common-dataview",
+]
+
+[[package]]
+name = "tango-gamesupport-bcc-ui"
+version = "0.1.0"
+dependencies = [
+ "tango-gamesupport-bcc-dataview",
+ "tango-gamesupport-common-dataview",
+ "tango-gamesupport-common-ui",
+ "tango-i18n",
+ "tango-ui",
+ "unic-langid",
 ]
 
 [[package]]
@@ -7409,6 +7422,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "tango-gamesupport-bn4-ui"
+version = "0.1.0"
+dependencies = [
+ "tango-gamesupport-bn4-dataview",
+ "tango-gamesupport-common-dataview",
+ "tango-gamesupport-common-ui",
+ "tango-i18n",
+ "tango-library",
+ "tango-ui",
+ "unic-langid",
+]
+
+[[package]]
 name = "tango-gamesupport-bn5"
 version = "0.1.0"
 dependencies = [
@@ -7459,6 +7485,19 @@ dependencies = [
  "ndarray",
  "num-traits",
  "tango-gamesupport-common-dataview",
+]
+
+[[package]]
+name = "tango-gamesupport-bn5ds-ui"
+version = "0.1.0"
+dependencies = [
+ "slint",
+ "tango-gamesupport-bn5ds-dataview",
+ "tango-gamesupport-common-dataview",
+ "tango-gamesupport-common-ui",
+ "tango-i18n",
+ "tango-ui",
+ "unic-langid",
 ]
 
 [[package]]
@@ -7514,6 +7553,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tango-gamesupport-common-ui"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "slint",
+ "tango-gamesupport-common-dataview",
+ "tango-i18n",
+ "tango-ui",
+ "unic-langid",
+]
+
+[[package]]
 name = "tango-gamesupport-exe45"
 version = "0.1.0"
 dependencies = [
@@ -7560,6 +7611,15 @@ dependencies = [
  "image",
  "num-traits",
  "tango-gamesupport-common-dataview",
+]
+
+[[package]]
+name = "tango-i18n"
+version = "0.1.0"
+dependencies = [
+ "fluent-templates",
+ "tango-library",
+ "unic-langid",
 ]
 
 [[package]]

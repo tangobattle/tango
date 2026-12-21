@@ -1,0 +1,18 @@
+[package]
+name = "tango-gamesupport-bcc-ui"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+# Battle Chip Challenge's program deck: shown, worded, and edited.
+
+[dependencies]
+tango-gamesupport-common-dataview = { path = "../tango-gamesupport-common-dataview" }
+tango-gamesupport-common-ui = { path = "../tango-gamesupport-common-ui" }
+tango-gamesupport-bcc-dataview = { path = "../tango-gamesupport-bcc-dataview" }
+tango-i18n = { path = "../tango-i18n" }
+tango-ui = { path = "../tango-ui" }
+unic-langid.workspace = true
+
+[lints]
+workspace = true

@@ -426,6 +426,74 @@ patch-card-sort-id = ID
 patch-card-sort-name = 名前
 patch-card-sort-mb = MB
 patch-card4-none = なし
+mod-card-max-hp = HP+{ $amount }
+mod-card-buster-attack = バスター攻撃力{ $level }
+mod-card-b-button = Bボタン:{ $shot }
+mod-card-b-charge = チャージショット:{ $shot }
+mod-card-b-left = B+←:{ $shot }
+mod-card-custom = カスタム+{ $amount }
+mod-card-mega-folder = メガフォルダ+{ $amount }
+mod-card-giga-folder = ギガフォルダ+{ $amount }
+mod-card-triple-supporter = ラッシュ・ビート・タンゴ
+mod-card-full-synchro = 最初からフルシンクロ
+mod-card-all-guard = オールガード
+mod-card-panel-step = { $panel ->
+    [broken] パネルチェンジ:アナ
+    [cracked] パネルチェンジ:ヒビ
+    [metal] パネルチェンジ:メタル
+   *[holy] パネルチェンジ:ホーリー
+}
+mod-card-aura = { $aura ->
+    [barrier-100] 最初からバリア100
+    [barrier-200] 最初からバリア200
+   *[life-aura] 最初からライフオーラ
+}
+mod-card-soul = { $soul ->
+    [roll] ロールソウルで開始
+    [guts] ガッツソウルで開始
+    [wind] ウインドソウルで開始
+    [search] サーチソウルで開始
+    [fire] ファイアソウルで開始
+    [thunder] サンダーソウルで開始
+    [proto] ブルースソウルで開始
+    [number] ナンバーソウルで開始
+    [metal] メタルソウルで開始
+    [junk] ジャンクソウルで開始
+    [aqua] アクアソウルで開始
+   *[wood] ウッドソウルで開始
+}
+mod-card-color = { $color ->
+    [red] ロックマンカラー:レッド
+    [yellow] ロックマンカラー:イエロー
+    [white] ロックマンカラー:ホワイト
+   *[green] ロックマンカラー:グリーン
+}
+mod-card-pet-menu = { $color ->
+    [blue] PET画面カラー:ブルー
+    [pink] PET画面カラー:ピンク
+    [green] PET画面カラー:グリーン
+   *[black] PET画面カラー:ブラック
+}
+mod-card-shot = { $shot ->
+    [zap-ring] ザップリング
+    [water-gun] バブルショット
+    [flower] ちょうはつ
+    [reflect] リフレクト
+    [guts-machine-gun] マシンガン
+    [trap] アンチチップ
+    [cracked-panel] クラックバスター
+    [poison-panel] ポイズンバスター
+    [grass-panel] グラスバスター
+   *[ice-panel] アイスバスター
+}
+mod-card-bug = { $bug ->
+    [confused] いどうバグ+1
+    [auto-move] いどうバグ+2
+    [hp] バトルHPバグ+{ $amount }
+    [custom-hp] カスタムHPバグ+1
+    [custom-less] カスタムHPバグ+2
+   *[poison-step] パネルバグ+3
+}
 auto-battle-data-secondary-standard-chips = スタンダードチップ（補助）
 auto-battle-data-standard-chips = スタンダードチップ
 auto-battle-data-mega-chips = メガチップ

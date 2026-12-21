@@ -1,0 +1,21 @@
+[package]
+name = "tango-i18n"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+# The app's strings and the `t!` that looks them up. A crate of its own so
+# that the games' UI crates, which are below the app, say things in the same
+# words it does.
+
+[dependencies]
+fluent-templates.workspace = true
+unic-langid.workspace = true
+
+[dev-dependencies]
+# The languages every string has to be in.
+tango-library = { path = "../tango-library", default-features = false }
+
+[lints]
+workspace = true

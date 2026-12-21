@@ -17,10 +17,13 @@ path = "src/main.rs"
 tango-ui = { path = "../tango-ui" }
 tango-gamesupport = { path = "../tango-gamesupport" }
 tango-gamesupport-common-dataview = { path = "../tango-gamesupport-common-dataview" }
-# The games whose saves have something no other's do, read as their own.
-tango-gamesupport-bcc-dataview = { path = "../tango-gamesupport-bcc-dataview" }
-tango-gamesupport-bn4-dataview = { path = "../tango-gamesupport-bn4-dataview" }
-tango-gamesupport-bn5ds-dataview = { path = "../tango-gamesupport-bn5ds-dataview" }
+tango-gamesupport-common-ui = { path = "../tango-gamesupport-common-ui" }
+# The games whose saves have something no other's do, each its own UI for it
+# (src/own.rs).
+tango-gamesupport-bcc-ui = { path = "../tango-gamesupport-bcc-ui", optional = true }
+tango-gamesupport-bn4-ui = { path = "../tango-gamesupport-bn4-ui", optional = true }
+tango-gamesupport-bn5ds-ui = { path = "../tango-gamesupport-bn5ds-ui", optional = true }
+tango-i18n = { path = "../tango-i18n" }
 # `native` (files on disk, HTTP over reqwest, Steam's BNLC) on the desktop;
 # in a browser, `web::storage` and `web::http` stand in for it.
 tango-library = { path = "../tango-library", default-features = false }
@@ -39,7 +42,6 @@ chrono = { workspace = true, features = ["clock"] }
 futures.workspace = true
 tokio-util.workspace = true
 base64.workspace = true
-fluent-templates.workspace = true
 image = { workspace = true, features = ["png", "tga"] }
 # The picture's filters, on the CPU.
 hqx = "0.1"
@@ -163,13 +165,13 @@ web-sys = { version = "0.3", features = [
 
 [features]
 default = ["gamesupport-all"]
-gamesupport-bcc = ["tango-library/gamesupport-bcc"]
+gamesupport-bcc = ["tango-library/gamesupport-bcc", "dep:tango-gamesupport-bcc-ui"]
 gamesupport-bn1 = ["tango-library/gamesupport-bn1"]
 gamesupport-bn2 = ["tango-library/gamesupport-bn2"]
 gamesupport-bn3 = ["tango-library/gamesupport-bn3"]
-gamesupport-bn4 = ["tango-library/gamesupport-bn4"]
+gamesupport-bn4 = ["tango-library/gamesupport-bn4", "dep:tango-gamesupport-bn4-ui"]
 gamesupport-bn5 = ["tango-library/gamesupport-bn5"]
-gamesupport-bn5ds = ["tango-library/gamesupport-bn5ds"]
+gamesupport-bn5ds = ["tango-library/gamesupport-bn5ds", "dep:tango-gamesupport-bn5ds-ui"]
 gamesupport-bn6 = ["tango-library/gamesupport-bn6"]
 gamesupport-exe45 = ["tango-library/gamesupport-exe45"]
 gamesupport-exeoss = ["tango-library/gamesupport-exeoss"]

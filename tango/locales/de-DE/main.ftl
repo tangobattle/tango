@@ -454,6 +454,74 @@ patch-card-sort-id = ID
 patch-card-sort-name = Name
 patch-card-sort-mb = MB
 patch-card4-none = Keine
+mod-card-max-hp = Max. HP +{ $amount }
+mod-card-buster-attack = Buster-Angriff { $level }
+mod-card-b-button = B-Taste: { $shot }
+mod-card-b-charge = B aufgeladen: { $shot }
+mod-card-b-left = B + ←: { $shot }
+mod-card-custom = Custom +{ $amount }
+mod-card-mega-folder = Mega Chips +{ $amount }
+mod-card-giga-folder = Giga Chips +{ $amount }
+mod-card-triple-supporter = Triple Supporter
+mod-card-full-synchro = Full Synchro
+mod-card-all-guard = All Guard
+mod-card-panel-step = { $panel ->
+    [broken] Schritt: zerstörtes Panel
+    [cracked] Schritt: rissiges Panel
+    [metal] Schritt: Metallpanel
+   *[holy] Schritt: heiliges Panel
+}
+mod-card-aura = { $aura ->
+    [barrier-100] Barrier 100
+    [barrier-200] Barrier 200
+   *[life-aura] LifeAura
+}
+mod-card-soul = { $soul ->
+    [roll] Roll Soul
+    [guts] Guts Soul
+    [wind] Wind Soul
+    [search] Search Soul
+    [fire] Fire Soul
+    [thunder] Thunder Soul
+    [proto] Proto Soul
+    [number] Number Soul
+    [metal] Metal Soul
+    [junk] Junk Soul
+    [aqua] Aqua Soul
+   *[wood] Wood Soul
+}
+mod-card-color = { $color ->
+    [red] Roter MegaMan
+    [yellow] Gelber MegaMan
+    [white] Weißer MegaMan
+   *[green] Grüner MegaMan
+}
+mod-card-pet-menu = { $color ->
+    [blue] PET-Menü: Blau
+    [pink] PET-Menü: Rosa
+    [green] PET-Menü: Grün
+   *[black] PET-Menü: Schwarz
+}
+mod-card-shot = { $shot ->
+    [zap-ring] Zap Ring
+    [water-gun] Wasserpistole
+    [flower] Blume
+    [reflect] Reflektor
+    [guts-machine-gun] Guts Machine Gun
+    [trap] Zufälliger Fallen-Chip
+    [cracked-panel] Rissiges Panel
+    [poison-panel] Giftpanel
+    [grass-panel] Graspanel
+   *[ice-panel] Eispanel
+}
+mod-card-bug = { $bug ->
+    [confused] Startet den Kampf verwirrt
+    [auto-move] Bewegt sich von selbst nach vorn
+    [hp] HP-Bug
+    [custom-hp] Custom-HP-Bug
+    [custom-less] Custom −1
+   *[poison-step] Schritt: Giftpanel
+}
 auto-battle-data-secondary-standard-chips = Standard Chips (sekundär)
 auto-battle-data-standard-chips = Standard Chips
 auto-battle-data-mega-chips = Mega Chips

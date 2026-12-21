@@ -425,6 +425,74 @@ patch-card-sort-id = ID
 patch-card-sort-name = 名称
 patch-card-sort-mb = MB
 patch-card4-none = 无
+mod-card-max-hp = HP+{ $amount }
+mod-card-buster-attack = 子弹攻击力{ $level }
+mod-card-b-button = B键：{ $shot }
+mod-card-b-charge = 集气射击：{ $shot }
+mod-card-b-left = B+←：{ $shot }
+mod-card-custom = 改装+{ $amount }
+mod-card-mega-folder = MEGA文件+{ $amount }
+mod-card-giga-folder = GIGA文件+{ $amount }
+mod-card-triple-supporter = 莱西・比特・探戈
+mod-card-full-synchro = 开场完全同步
+mod-card-all-guard = 全部防御
+mod-card-panel-step = { $panel ->
+    [broken] 地面转换：洞穴
+    [cracked] 地面转换：裂痕
+    [metal] 地面转换：金属
+   *[holy] 地面转换：神圣
+}
+mod-card-aura = { $aura ->
+    [barrier-100] 开场防护罩100
+    [barrier-200] 开场防护罩200
+   *[life-aura] 开场生命灵光
+}
+mod-card-soul = { $soul ->
+    [roll] 以萝露之魂开始
+    [guts] 以气力之魂开始
+    [wind] 以风之魂开始
+    [search] 以侦察之魂开始
+    [fire] 以火焰之魂开始
+    [thunder] 以闪电之魂开始
+    [proto] 以布鲁斯之魂开始
+    [number] 以数字之魂开始
+    [metal] 以金属之魂开始
+    [junk] 以废铁之魂开始
+    [aqua] 以水之魂开始
+   *[wood] 以木之魂开始
+}
+mod-card-color = { $color ->
+    [red] 洛克人颜色：红色
+    [yellow] 洛克人颜色：黄色
+    [white] 洛克人颜色：白色
+   *[green] 洛克人颜色：绿色
+}
+mod-card-pet-menu = { $color ->
+    [blue] PET画面颜色：蓝色
+    [pink] PET画面颜色：粉红色
+    [green] PET画面颜色：绿色
+   *[black] PET画面颜色：黑色
+}
+mod-card-shot = { $shot ->
+    [zap-ring] 电磁环
+    [water-gun] 泡沫散弹
+    [flower] 挑衅
+    [reflect] 反射
+    [guts-machine-gun] 气力机枪
+    [trap] 反芯片
+    [cracked-panel] 裂缝子弹
+    [poison-panel] 毒气子弹
+    [grass-panel] 草地子弹
+   *[ice-panel] 冰冻子弹
+}
+mod-card-bug = { $bug ->
+    [confused] 边界移动BUG+1
+    [auto-move] 边界移动BUG+2
+    [hp] 战斗HP BUG+{ $amount }
+    [custom-hp] 改装HP BUG+1
+    [custom-less] 改装HP BUG+2
+   *[poison-step] 地面BUG+3
+}
 auto-battle-data-secondary-standard-chips = 标准芯片（副）
 auto-battle-data-standard-chips = 标准芯片
 auto-battle-data-mega-chips = MEGA 芯片

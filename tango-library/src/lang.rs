@@ -1,9 +1,8 @@
 //! The locale set, shared by the app's own Fluent bundles and the
 //! per-family game-name bundles in [`crate::game`].
 //!
-//! Only the identifiers live here. The app's translated strings stay
-//! with the frontend that renders them; the game families carry their
-//! own bundles.
+//! Only the identifiers live here. The app's translated strings are
+//! `tango-i18n`'s; the game families carry their own bundles.
 
 /// Strings a locale doesn't translate fall back to this one.
 pub const FALLBACK_LANG: unic_langid::LanguageIdentifier = unic_langid::langid!("en-US");

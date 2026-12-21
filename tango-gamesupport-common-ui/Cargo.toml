@@ -1,0 +1,20 @@
+[package]
+name = "tango-gamesupport-common-ui"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+# What the app asks a game's own UI crate (`tango-gamesupport-<game>-ui`)
+# for, and what those crates and the app both draw and word a build with.
+# Only the app pulls these in: nothing headless is above them.
+
+[dependencies]
+tango-gamesupport-common-dataview = { path = "../tango-gamesupport-common-dataview" }
+tango-i18n = { path = "../tango-i18n" }
+tango-ui = { path = "../tango-ui" }
+image.workspace = true
+slint.workspace = true
+unic-langid.workspace = true
+
+[lints]
+workspace = true

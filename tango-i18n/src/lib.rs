@@ -1,4 +1,6 @@
-//! The app's strings, in every language Tango has (`locales/`).
+//! The app's strings, in every language Tango has, and [`t!`], which looks
+//! them up. Their files are the app's own (`tango/locales`), where Crowdin
+//! reads and writes them.
 
 pub use fluent_templates::fluent_bundle::FluentValue;
 use fluent_templates::Loader;
@@ -6,7 +8,7 @@ use unic_langid::LanguageIdentifier;
 
 fluent_templates::static_loader! {
     static STRINGS = {
-        locales: "./locales",
+        locales: "../tango/locales",
         fallback_language: "en-US",
         // (Otherwise what is put into a string is wrapped in invisible
         // direction marks, which end up in what is copied.)
@@ -33,7 +35,7 @@ pub fn t(lang: &LanguageIdentifier, key: &str, args: &[(&'static str, FluentValu
 #[macro_export]
 macro_rules! t {
     ($lang:expr, $key:literal $(, $k:ident = $v:expr)* $(,)?) => {
-        $crate::i18n::t($lang, $key, &[$((stringify!($k), $crate::i18n::FluentValue::from($v))),*])
+        $crate::t($lang, $key, &[$((stringify!($k), $crate::FluentValue::from($v))),*])
     };
 }
 
@@ -88,7 +90,18 @@ mod tests {
         out
     }
 
-    /// Every key the UI and the app ask for exists.
+    /// The crates in the workspace that say something: the app, and the
+    /// games' UI.
+    fn speakers() -> Vec<String> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        std::fs::read_dir(root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name == "tango" || (name.starts_with("tango-gamesupport-") && name.ends_with("-ui")))
+            .collect()
+    }
+
+    /// Every key the UI, the app and the games ask for exists.
     #[test]
     fn every_key_used_exists() {
         let mut keys = vec![];
@@ -96,7 +109,12 @@ mod tests {
             keys.extend(literals(text, "Tr.t(").iter().map(|k| k.to_string()));
             keys.extend(literals(text, "Tr.up(").iter().map(|k| k.to_string()));
         }
-        for text in &sources("src", "rs") {
+        let speakers = speakers();
+        assert!(speakers.len() > 1, "found only {speakers:?}");
+        for text in speakers
+            .iter()
+            .flat_map(|name| sources(&format!("../{name}/src"), "rs"))
+        {
             for (at, call) in text.match_indices("t!(") {
                 // (Not the end of another macro's name: `assert!(`.)
                 if text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
@@ -118,7 +136,7 @@ mod tests {
     }
 
     fn in_files(key: &str) -> bool {
-        sources("locales/en-US", "ftl")
+        sources("../tango/locales/en-US", "ftl")
             .iter()
             .any(|text| text.lines().any(|line| line.starts_with(&format!("{key} ="))))
     }
@@ -127,7 +145,7 @@ mod tests {
     #[test]
     fn every_string_is_in_every_language() {
         let read = |lang: &LanguageIdentifier| {
-            let path = format!("{}/locales/{lang}/main.ftl", env!("CARGO_MANIFEST_DIR"));
+            let path = format!("{}/../tango/locales/{lang}/main.ftl", env!("CARGO_MANIFEST_DIR"));
             std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
         };
         let keys = |text: &str| -> Vec<String> {

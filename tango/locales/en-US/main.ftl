@@ -457,6 +457,74 @@ patch-card-sort-id = ID
 patch-card-sort-name = ABCDE
 patch-card-sort-mb = MB
 patch-card4-none = None
+mod-card-max-hp = Max HP +{ $amount }
+mod-card-buster-attack = Buster Attack { $level }
+mod-card-b-button = B Button { $shot }
+mod-card-b-charge = B Charge { $shot }
+mod-card-b-left = B + ← { $shot }
+mod-card-custom = Custom +{ $amount }
+mod-card-mega-folder = Mega Chip +{ $amount }
+mod-card-giga-folder = Giga Chip +{ $amount }
+mod-card-triple-supporter = Triple Supporter
+mod-card-full-synchro = Full Synchro
+mod-card-all-guard = All Guard
+mod-card-panel-step = { $panel ->
+    [broken] Broken Panel Step
+    [cracked] Cracked Panel Step
+    [metal] Metal Panel Step
+   *[holy] Holy Panel Step
+}
+mod-card-aura = { $aura ->
+    [barrier-100] Barrier 100
+    [barrier-200] Barrier 200
+   *[life-aura] LifeAura
+}
+mod-card-soul = { $soul ->
+    [roll] Roll Soul
+    [guts] Guts Soul
+    [wind] Wind Soul
+    [search] Search Soul
+    [fire] Fire Soul
+    [thunder] Thunder Soul
+    [proto] Proto Soul
+    [number] Number Soul
+    [metal] Metal Soul
+    [junk] Junk Soul
+    [aqua] Aqua Soul
+   *[wood] Wood Soul
+}
+mod-card-color = { $color ->
+    [red] Red MegaMan
+    [yellow] Yellow MegaMan
+    [white] White MegaMan
+   *[green] Green MegaMan
+}
+mod-card-pet-menu = { $color ->
+    [blue] Blue PET menu
+    [pink] Pink PET menu
+    [green] Green PET menu
+   *[black] Black PET menu
+}
+mod-card-shot = { $shot ->
+    [zap-ring] Zap Ring
+    [water-gun] Water Gun
+    [flower] Flower
+    [reflect] Reflect
+    [guts-machine-gun] Guts Machine Gun
+    [trap] Random trap chip
+    [cracked-panel] Cracked Panel
+    [poison-panel] Poison Panel
+    [grass-panel] Grass Panel
+   *[ice-panel] Ice Panel
+}
+mod-card-bug = { $bug ->
+    [confused] Start battle Confused
+    [auto-move] Auto-move forward
+    [hp] HP Bug
+    [custom-hp] Custom HP Bug
+    [custom-less] Custom −1
+   *[poison-step] Poison Panel Step
+}
 auto-battle-data-secondary-standard-chips = Standard chips (secondary)
 auto-battle-data-standard-chips = Standard chips
 auto-battle-data-mega-chips = Mega chips

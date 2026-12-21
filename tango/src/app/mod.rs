@@ -102,8 +102,8 @@ enum Pick {
     /// A render's scale: 0 as it is, else 1 to 10.
     RenderScale,
     Navi(Vec<usize>),
-    /// One of the editor's own.
-    Edit(edit::EditPick),
+    /// In the editor, what each row changes.
+    Edit(Vec<tango_gamesupport_common_dataview::model::Edit>),
 }
 
 /// A question.
@@ -397,7 +397,8 @@ impl App {
             let first = !std::mem::replace(&mut app.scanned, true);
             if first {
                 app.library.scanned_first(&app.config, &app.config.language);
-            } else {
+            } else if app.editing.is_none() {
+                // (What is being edited stays, until it is saved or not.)
                 app.library.load(&app.config);
             }
             #[cfg(target_arch = "wasm32")]
@@ -1487,12 +1488,6 @@ impl App {
             self.picked_setting(&pick, at);
             return;
         }
-        if let Pick::Edit(pick) = pick {
-            let pick = pick.clone();
-            self.close();
-            self.picked_edit(pick, at);
-            return;
-        }
         enum Then {
             Patch(Option<String>),
             Version(semver::Version),
@@ -1504,6 +1499,7 @@ impl App {
             ReplayWhen,
             RenderScale,
             Navi(usize),
+            Edit(tango_gamesupport_common_dataview::model::Edit),
         }
         let then = match pick {
             Pick::Patch(names) => names.get(at).cloned().map(Then::Patch),
@@ -1516,6 +1512,7 @@ impl App {
             Pick::ReplayWhen => Some(Then::ReplayWhen),
             Pick::RenderScale => Some(Then::RenderScale),
             Pick::Navi(ids) => ids.get(at).copied().map(Then::Navi),
+            Pick::Edit(edits) => edits.get(at).cloned().map(Then::Edit),
             _ => None,
         };
         let Some(then) = then else { return };
@@ -1538,6 +1535,7 @@ impl App {
             Then::ReplayWhen => self.pick_replay_when(at),
             Then::RenderScale => self.pick_render_scale(at),
             Then::Navi(id) => self.picked_navi(id),
+            Then::Edit(edit) => self.picked_edit(edit),
             Then::Menu => match at {
                 0 => {
                     if let Some(path) = self.library.selection.save() {

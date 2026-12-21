@@ -480,6 +480,9 @@ struct Scope {
 pub struct Nav {
     registry: Rc<RefCell<Registry>>,
     focus: Option<Key>,
+    /// The focus is only somewhere: neither what is wanted nor the main
+    /// control exists yet. It goes to either as soon as it does.
+    stands_in: bool,
     /// Where the focus should be once that control exists (a screen just
     /// shown, a dialog just opened).
     wanted: Option<Key>,
@@ -518,6 +521,7 @@ impl Nav {
                 ..Default::default()
             })),
             focus: None,
+            stands_in: false,
             wanted: None,
             view: String::new(),
             main: None,
@@ -569,7 +573,7 @@ impl Nav {
         self.edit = None;
         let left = match self.scopes.first() {
             Some(scope) => scope.under.clone(),
-            None => self.focus.take(),
+            None => self.leave(),
         };
         if let Some(key) = left {
             self.memory.insert(std::mem::take(&mut self.view), key);
@@ -589,9 +593,7 @@ impl Nav {
             return;
         }
         self.edit = None;
-        // (Or where it was going: what opens as the app starts can come
-        // before the focus has landed.)
-        let under = self.focus.take().or_else(|| self.wanted.take());
+        let under = self.leave();
         self.scopes.push(Scope {
             prefix: prefix.to_string(),
             main: main.clone(),
@@ -646,16 +648,28 @@ impl Nav {
         }
     }
 
+    /// The focus leaves where it is, to come back later: to where it was
+    /// going, if it hadn't landed yet (what opens as the app starts can come
+    /// before it has).
+    fn leave(&mut self) -> Option<Key> {
+        let focus = self.focus.take().filter(|_| !self.stands_in);
+        focus.or_else(|| self.wanted.take())
+    }
+
     fn take(&mut self, key: Key) {
         if self.registry.borrow().lists.contains_key(&key.id) {
             self.rows.insert(key.id.clone(), key.index);
         }
         self.focus = Some(key);
+        self.stands_in = false;
         self.wanted = None;
     }
 
     /// Enter was pressed on the focused control: the cursor snaps in.
     pub fn pressed(&mut self, ui: &AppWindow) {
+        // (Used, it is where the focus is meant to be.)
+        self.stands_in = false;
+        self.wanted = None;
         self.press_seq += 1;
         ui.global::<tango_ui::Nav>().set_press_seq(self.press_seq);
     }
@@ -678,13 +692,15 @@ impl Nav {
 
     /// Where the focus should go now: what is wanted, if it exists; else
     /// where it is, if that still does (a list whose rows went: its last
-    /// row); else the main control, else the first in reading order.
-    fn settled(&self) -> Option<Key> {
+    /// row); else the main control. With none of them there, where it can
+    /// stand until one is (`true`): the first in reading order.
+    fn settled(&self) -> Option<(Key, bool)> {
         let registry = self.registry.borrow();
         let scope = self.scope();
         let fits = |key: &Key| key.id.starts_with(scope) && registry.holds(key);
+        let focus = self.focus.as_ref().filter(|_| !self.stands_in);
         let shrunk = || {
-            let key = self.focus.as_ref().filter(|k| k.id.starts_with(scope))?;
+            let key = focus.filter(|k| k.id.starts_with(scope))?;
             let rows = registry.lists.get(&key.id)?.rows;
             (rows > 0).then(|| Key::new(&key.id, key.index.clamp(0, rows - 1)))
         };
@@ -695,31 +711,33 @@ impl Nav {
         self.wanted
             .clone()
             .filter(|k| fits(k))
-            .or_else(|| self.focus.clone().filter(|k| fits(k)))
+            .or_else(|| focus.cloned().filter(|k| fits(k)))
             .or_else(shrunk)
             .or_else(|| main().filter(|k| fits(k)))
+            .map(|key| (key, false))
             .or_else(|| {
-                reading_order(registry.candidates(scope, None, &self.row_of()))
-                    .into_iter()
-                    .next()
+                let order = reading_order(registry.candidates(scope, None, &self.row_of()));
+                Some((order.into_iter().next()?, true))
             })
+    }
+
+    /// Keep the one focus: whether it came to what was wanted.
+    fn land(&mut self) -> bool {
+        let Some((key, stands_in)) = self.settled() else {
+            self.focus = None;
+            return false;
+        };
+        let arrived = self.wanted.as_ref() == Some(&key);
+        // (What was wanted stays wanted: it may exist a moment later.)
+        let wanted = self.wanted.take().filter(|_| !arrived);
+        self.take(key);
+        (self.wanted, self.stands_in) = (wanted, stands_in);
+        arrived
     }
 
     /// Keep the one focus, then tell the UI where it and the cursor are.
     pub fn settle(&mut self, ui: &AppWindow) {
-        let next = self.settled();
-        let arrived = next.is_some() && next == self.wanted;
-        match next {
-            Some(key) => {
-                // (What was wanted stays wanted: it may exist a moment
-                // later.)
-                let wanted = self.wanted.take().filter(|_| !arrived);
-                self.take(key);
-                self.wanted = wanted;
-            }
-            None => self.focus = None,
-        }
-        if arrived {
+        if self.land() {
             if std::mem::take(&mut self.reveal_due) {
                 self.reveal(ui);
             }
@@ -1111,14 +1129,49 @@ mod tests {
         Registry::place(&registry, "fight", 0, rect(0.0, 100.0, 100.0, 40.0), true);
         Registry::place(&registry, "games.tile", 0, rect(0.0, 50.0, 100.0, 40.0), true);
         nav.enter("play", "game");
-        assert_eq!(nav.settled(), Some(Key::new("game", 0)));
+        assert!(nav.land());
+        assert_eq!(nav.focused(), Some(&Key::new("game", 0)));
         nav.take(Key::new("fight", 0));
         nav.open("games.", Key::new("games.tile", 0));
-        assert_eq!(nav.settled(), Some(Key::new("games.tile", 0)));
-        nav.take(Key::new("games.tile", 0));
+        assert!(nav.land());
         assert_eq!(nav.pointed("game", 0), Did::Nothing);
         assert_eq!(nav.focused(), Some(&Key::new("games.tile", 0)));
         nav.close("games.");
-        assert_eq!(nav.settled(), Some(Key::new("fight", 0)));
+        assert!(nav.land());
+        assert_eq!(nav.focused(), Some(&Key::new("fight", 0)));
+    }
+
+    /// Before a screen's own controls exist the focus stands on whatever
+    /// does, and that isn't where it stays: with the control it was last on
+    /// disabled, it goes to the main one.
+    #[test]
+    fn a_stand_in_gives_way_to_the_main_control() {
+        let mut nav = Nav::new(|| {});
+        let registry = nav.registry();
+        let place = |id: &str, y: f32, enabled| {
+            let token = Registry::register(&registry, id, 0, NavKind::Button);
+            Registry::place(&registry, id, 0, rect(0.0, y, 100.0, 40.0), enabled);
+            token
+        };
+        let _tab = place("tab", 0.0, true);
+        let first = [place("edit.left", 100.0, true), place("edit.save", 200.0, true)];
+        nav.enter("edit", "edit.left");
+        nav.land();
+        nav.take(Key::new("edit.save", 0));
+        nav.enter("play", "saves");
+        drop(first);
+        nav.land();
+        assert_eq!(nav.focused(), Some(&Key::new("tab", 0)));
+        // Back on it, before it is made; then made, with nothing to save.
+        nav.enter("edit", "edit.left");
+        nav.land();
+        assert_eq!(nav.focused(), Some(&Key::new("tab", 0)));
+        let _again = [place("edit.left", 100.0, true), place("edit.save", 200.0, false)];
+        nav.land();
+        assert_eq!(nav.focused(), Some(&Key::new("edit.left", 0)));
+        // One that was moved to is where it stays.
+        nav.take(Key::new("tab", 0));
+        nav.land();
+        assert_eq!(nav.focused(), Some(&Key::new("tab", 0)));
     }
 }

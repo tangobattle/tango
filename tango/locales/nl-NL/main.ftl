@@ -454,6 +454,74 @@ patch-card-sort-id = ID
 patch-card-sort-name = Naam
 patch-card-sort-mb = MB
 patch-card4-none = Geen
+mod-card-max-hp = Max. HP +{ $amount }
+mod-card-buster-attack = Buster-aanval { $level }
+mod-card-b-button = B-knop: { $shot }
+mod-card-b-charge = B opgeladen: { $shot }
+mod-card-b-left = B + ←: { $shot }
+mod-card-custom = Custom +{ $amount }
+mod-card-mega-folder = Mega chips +{ $amount }
+mod-card-giga-folder = Giga chips +{ $amount }
+mod-card-triple-supporter = Triple Supporter
+mod-card-full-synchro = Full Synchro
+mod-card-all-guard = All Guard
+mod-card-panel-step = { $panel ->
+    [broken] Stap: kapot paneel
+    [cracked] Stap: gebarsten paneel
+    [metal] Stap: metalen paneel
+   *[holy] Stap: heilig paneel
+}
+mod-card-aura = { $aura ->
+    [barrier-100] Barrier 100
+    [barrier-200] Barrier 200
+   *[life-aura] LifeAura
+}
+mod-card-soul = { $soul ->
+    [roll] Roll Soul
+    [guts] Guts Soul
+    [wind] Wind Soul
+    [search] Search Soul
+    [fire] Fire Soul
+    [thunder] Thunder Soul
+    [proto] Proto Soul
+    [number] Number Soul
+    [metal] Metal Soul
+    [junk] Junk Soul
+    [aqua] Aqua Soul
+   *[wood] Wood Soul
+}
+mod-card-color = { $color ->
+    [red] Rode MegaMan
+    [yellow] Gele MegaMan
+    [white] Witte MegaMan
+   *[green] Groene MegaMan
+}
+mod-card-pet-menu = { $color ->
+    [blue] PET-menu: blauw
+    [pink] PET-menu: roze
+    [green] PET-menu: groen
+   *[black] PET-menu: zwart
+}
+mod-card-shot = { $shot ->
+    [zap-ring] Zap Ring
+    [water-gun] Waterpistool
+    [flower] Bloem
+    [reflect] Weerkaatsing
+    [guts-machine-gun] Guts Machine Gun
+    [trap] Willekeurige valchip
+    [cracked-panel] Gebarsten paneel
+    [poison-panel] Gifpaneel
+    [grass-panel] Graspaneel
+   *[ice-panel] IJspaneel
+}
+mod-card-bug = { $bug ->
+    [confused] Begint het gevecht verward
+    [auto-move] Loopt vanzelf naar voren
+    [hp] HP-bug
+    [custom-hp] Custom-HP-bug
+    [custom-less] Custom −1
+   *[poison-step] Stap: gifpaneel
+}
 auto-battle-data-secondary-standard-chips = Standaard chips (secundair)
 auto-battle-data-standard-chips = Standaard chips
 auto-battle-data-mega-chips = Mega chips

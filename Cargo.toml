@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "tango",
     "tango-gamesupport",
+    "tango-i18n",
     "tango-library",
     "tango-lobby",
     "tango-net-protocol",
@@ -23,6 +24,7 @@ members = [
 default-members = [
     "tango",
     "tango-gamesupport",
+    "tango-i18n",
     "tango-library",
     "tango-lobby",
     "tango-net-protocol",

@@ -1,15 +1,13 @@
 //! What in a build breaks its game's rules, said in a line each: for the
 //! save view, and for the card that warns of an opponent's build.
 
-use crate::build_view::{self, bcc_of, bn4_of, bn5ds_of, Tab};
-use crate::t;
-use tango_gamesupport_bcc_dataview::build::{DeckViolation, DeckViolationKind};
-use tango_gamesupport_bn4_dataview::build::PatchCard4ViolationKind;
-use tango_gamesupport_bn5ds_dataview::build::PartycustViolationKind;
+use crate::{own, t};
 use tango_gamesupport_common_dataview::build::{
     self, BuildViolation, BuildViolationKind, NavicustViolationKind, PatchCardViolationKind,
 };
 use tango_gamesupport_common_dataview::model::SaveModel;
+use tango_gamesupport_common_ui::words::{grouped, named, said};
+use tango_gamesupport_common_ui::Tab;
 use unic_langid::LanguageIdentifier;
 
 /// Every rule `model` breaks, one line each.
@@ -28,13 +26,9 @@ pub fn on_tab(lang: &LanguageIdentifier, model: &SaveModel, tab: Tab) -> Vec<Str
 /// Every rule broken, with the tab it's broken on.
 fn found(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<(Tab, String)> {
     let mut out = common(lang, model);
-    out.extend(
-        patch_cards4(lang, model)
-            .into_iter()
-            .map(|line| (Tab::PatchCards, line)),
-    );
-    out.extend(deck(lang, model).into_iter().map(|line| (Tab::ProgramDeck, line)));
-    out.extend(party(lang, model).into_iter().map(|line| (Tab::Party, line)));
+    if let Some(own) = own::of(model) {
+        out.extend(own.problems(lang).into_iter().map(|line| (own.tab(), line)));
+    }
     out
 }
 
@@ -86,38 +80,6 @@ pub fn reason(lang: &LanguageIdentifier, kind: BuildViolationKind) -> String {
             limit = limit as i64
         ),
     }
-}
-
-/// "What: why", or only why when there's no what.
-fn said(lang: &LanguageIdentifier, subject: &str, reason: String) -> String {
-    if subject.is_empty() {
-        reason
-    } else {
-        t!(lang, "build-violation", subject = subject.to_string(), reason = reason)
-    }
-}
-
-/// Findings, grouped by what's wrong with them, in the order first met.
-fn grouped<K: PartialEq, T>(findings: impl IntoIterator<Item = (K, T)>) -> Vec<(K, Vec<T>)> {
-    let mut groups: Vec<(K, Vec<T>)> = vec![];
-    for (kind, finding) in findings {
-        match groups.iter_mut().find(|(k, _)| *k == kind) {
-            Some((_, group)) => group.push(finding),
-            None => groups.push((kind, vec![finding])),
-        }
-    }
-    groups
-}
-
-/// Names, each once, joined.
-fn named(names: impl IntoIterator<Item = String>) -> String {
-    let mut seen = vec![];
-    for name in names {
-        if !seen.contains(&name) {
-            seen.push(name);
-        }
-    }
-    seen.join(", ")
 }
 
 /// The rules every game with a folder shares.
@@ -233,139 +195,4 @@ fn common(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<(Tab, String)> {
         out.push((Tab::Navicust, t!(lang, "build-violation-navicust-materialization")));
     }
     out
-}
-
-/// BN4's Mod Cards.
-fn patch_cards4(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<String> {
-    let Some((save, assets)) = bn4_of(model) else {
-        return vec![];
-    };
-    tango_gamesupport_bn4_dataview::build::patch_card4_violations(save, assets)
-        .into_iter()
-        .map(|v| {
-            let card = assets
-                .patch_card4(v.id)
-                .map(|info| info.name)
-                .filter(|name| !name.is_empty())
-                .map_or_else(|| format!("#{}", v.id), str::to_string);
-            let slot = |slot: usize| {
-                build_view::CARD4_SLOTS
-                    .get(slot)
-                    .map_or_else(|| format!("#{}", slot + 1), |label| label.to_string())
-            };
-            let actual_slot = slot(v.slot);
-            let reason = match v.kind {
-                PatchCard4ViolationKind::WrongSlot { expected_slot } => t!(
-                    lang,
-                    "build-violation-patch-card4-wrong-slot-reason",
-                    actual_slot = actual_slot,
-                    expected_slot = slot(expected_slot)
-                ),
-                PatchCard4ViolationKind::NotInCatalog => t!(
-                    lang,
-                    "build-violation-patch-card4-not-in-catalog-reason",
-                    actual_slot = actual_slot
-                ),
-            };
-            said(lang, &card, reason)
-        })
-        .collect()
-}
-
-/// Why program `kind` can't sit in a Battle Chip Challenge deck.
-pub fn deck_reason(lang: &LanguageIdentifier, kind: DeckViolationKind) -> String {
-    match kind {
-        DeckViolationKind::ChipIllegalForProgramDeck => t!(lang, "build-violation-chip-illegal-for-program-deck"),
-        DeckViolationKind::ProgramDeckExceedsMemory { used, limit } => t!(
-            lang,
-            "build-violation-program-deck-exceeds-memory",
-            used = used as i64,
-            limit = limit as i64
-        ),
-        DeckViolationKind::SlotInChipExceedsMemory { used, limit } => t!(
-            lang,
-            "build-violation-slot-in-chip-exceeds-memory",
-            used = used as i64,
-            limit = limit as i64
-        ),
-    }
-}
-
-/// Battle Chip Challenge's program deck.
-fn deck(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<String> {
-    let Some((save, assets)) = bcc_of(model) else {
-        return vec![];
-    };
-    let found = tango_gamesupport_bcc_dataview::build::violations(save, assets);
-    let mut out = vec![];
-    if found.iter().any(|v| matches!(v, DeckViolation::MissingNavi)) {
-        out.push(t!(lang, "build-violation-program-deck-missing-navi"));
-    }
-    let mut chips: Vec<_> = found
-        .iter()
-        .filter_map(|v| match v {
-            DeckViolation::Chip { slot, id, kind } => Some((*id, *slot, *kind)),
-            DeckViolation::MissingNavi => None,
-        })
-        .collect();
-    chips.sort_by_key(|(id, slot, _)| (*id, *slot));
-    for (kind, ids) in grouped(chips.into_iter().map(|(id, _, kind)| (kind, id))) {
-        let subject = named(ids.into_iter().map(|id| {
-            assets
-                .chip_info(id)
-                .and_then(|info| info.name())
-                .unwrap_or_else(|| t!(lang, "build-chip-unknown", id = id as i64))
-        }));
-        out.push(said(lang, &subject, deck_reason(lang, kind)));
-    }
-    out
-}
-
-/// Why a party program breaks the rules; `cost` is what it takes, when
-/// the cart says.
-pub fn party_reason(lang: &LanguageIdentifier, cost: Option<u8>, kind: PartycustViolationKind) -> String {
-    match (cost, kind) {
-        (Some(cost), PartycustViolationKind::GaugeExceeded { used, limit }) => t!(
-            lang,
-            "build-violation-partycust-gauge-with-program",
-            cost = cost as i64,
-            used = used as i64,
-            limit = limit as i64
-        ),
-        (None, PartycustViolationKind::GaugeExceeded { used, limit }) => t!(
-            lang,
-            "build-violation-partycust-gauge",
-            used = used as i64,
-            limit = limit as i64
-        ),
-        (_, PartycustViolationKind::TooManyCopies { used, limit }) => t!(
-            lang,
-            "build-violation-partycust-copies",
-            used = used as i64,
-            limit = limit as i64
-        ),
-    }
-}
-
-/// BN5 DS's party programs.
-fn party(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<String> {
-    let Some((save, cart)) = bn5ds_of(model) else {
-        return vec![];
-    };
-    tango_gamesupport_bn5ds_dataview::build::partycust_violations(save, cart)
-        .into_iter()
-        .map(|v| {
-            let navi = save
-                .view_party()
-                .navi(v.slot)
-                .map_or_else(|| format!("#{}", v.slot + 1), |navi| build_view::navi_name(model, navi));
-            let program = cart.party_program(v.program);
-            let name = program
-                .as_ref()
-                .and_then(|p| p.name())
-                .unwrap_or_else(|| format!("#{}", v.program));
-            let cost = program.as_ref().map(|p| p.cost());
-            said(lang, &format!("{navi}, {name}"), party_reason(lang, cost, v.kind))
-        })
-        .collect()
 }

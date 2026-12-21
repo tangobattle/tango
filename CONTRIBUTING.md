@@ -17,7 +17,7 @@ The portable core can be tested without native library adapters or a ROM:
 ```sh
 cargo test --locked --no-default-features \
   -p tango-library -p tango-match -p tango-net-protocol \
-  -p tango-replay -p tango-gamesupport-common-dataview
+  -p tango-replay -p tango-gamesupport-common-dataview -p tango-i18n
 cargo test --locked --no-default-features --lib -p tango-session
 cargo test --locked --lib -p tango-lobby -p tango-net
 ```
@@ -56,7 +56,16 @@ deploys it.
 Keep game-specific offsets, save formats, and ROM assets in the game's
 `-dataview` crate, and emulator hooks and registrations in its aggregator
 crate. The app draws and edits every game's saves through the shared
-models in `tango-gamesupport-common-dataview`.
+models in `tango-gamesupport-common-dataview`. What one game alone has
+(Battle Chip Challenge's program deck, BN4's mod cards, BN5 DS's party)
+goes in that game's `-ui` crate, which implements
+`tango-gamesupport-common-ui::GameUi`: it says what is shown and what a
+choice does, in the rows `tango-ui` draws. Only the app depends on the
+`-ui` crates.
+
+Every string is in `tango/locales`, in each language, and is looked up by
+`tango-i18n`'s `t!` with a literal key; that crate's tests check that each
+key used exists and that no language lacks one.
 
 `tango-match` defines backend-independent simulation contracts.
 `tango-session` exposes drivers advanced by the host; desktop threads
@@ -122,7 +131,9 @@ can accidentally pull native code into a browser build.
 When adding a game, register its families in
 `tango-library/src/game.rs` and add the corresponding `gamesupport-*`
 feature to the library and the app. Include it in each `gamesupport-all`
-list. The app's game features forward only to the library.
+list. The app's game features forward only to the library, and to the
+game's `-ui` crate if it has one; that crate's `open` also goes in the list
+in `tango/src/own.rs`.
 `tools/check_workspace.py` checks
 registration, feature forwarding, shared dependencies, workspace lints,
 and architectural dependency boundaries.
