@@ -97,12 +97,26 @@ pub trait GameUi {
     /// Enter on `row`.
     fn enter(&self, lang: &LanguageIdentifier, row: Row, state: &mut State) -> Then;
 
-    /// What row `at` of the left list holds, taken out.
+    /// What row `at` of the left list holds, taken out; nothing, if it holds
+    /// nothing.
     fn remove(&self, at: usize) -> Option<Edit>;
 
-    /// What row `at` of the left list holds, turned off or on again.
-    fn switch(&self, _at: usize) -> Option<Edit> {
+    /// Whether what row `at` of the left list holds is on, and the edit that
+    /// turns it the other way; nothing, if it can't be.
+    fn switch(&self, _at: usize) -> Option<(bool, Edit)> {
         None
+    }
+
+    /// The row of the left list that would take row `from`, of either list,
+    /// dragged onto row `onto` of the left one; nothing, if none would.
+    fn lands(&self, _from: Row, _onto: usize, _state: &State) -> Option<usize> {
+        None
+    }
+
+    /// Row `from` let go on row `onto` of the left list, which
+    /// [`GameUi::lands`] says takes it.
+    fn dropped(&self, _lang: &LanguageIdentifier, _from: Row, _onto: usize, _state: &mut State) -> Then {
+        Then::Nothing
     }
 
     /// The button that empties the tab.
@@ -119,7 +133,8 @@ pub trait GameUi {
         None
     }
 
-    fn hints(&self, lang: &LanguageIdentifier, row: Row, state: &State) -> Hints;
+    /// What Enter does on `row`, for the hints.
+    fn enter_hint(&self, lang: &LanguageIdentifier, row: Row, state: &State) -> String;
 
     /// What the save's navi is picked from, where that isn't the navis the
     /// cartridge has.
@@ -183,14 +198,14 @@ pub struct Detail {
     pub gauge: Vec<Color>,
 }
 
-/// What Enter on a row comes to.
+/// What Enter on a row, or a row let go on another, comes to.
 pub enum Then {
     Nothing,
     /// The focus goes to a row of the right list.
     Right(usize),
-    /// The edit is made, and the focus goes to a row of the left list if one
-    /// is named.
-    Edit(Edit, Option<usize>),
+    /// The edits are made, in their order, and the focus goes to a row of
+    /// the left list if one is named.
+    Edit(Vec<Edit>, Option<usize>),
     /// Nothing is changed, and why not is said.
     Say(String),
     Pick(Choices),
@@ -236,12 +251,4 @@ impl Choices {
     pub fn now(&self) -> String {
         self.rows.get(self.on).map(|r| r.text.to_string()).unwrap_or_default()
     }
-}
-
-/// What the keys do on a row.
-pub struct Hints {
-    pub enter: String,
-    /// Whether [`GameUi::switch`] and [`GameUi::remove`] do anything.
-    pub switch: bool,
-    pub remove: bool,
 }

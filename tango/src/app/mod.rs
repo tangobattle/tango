@@ -1970,6 +1970,25 @@ fn wire(app: &Rc<RefCell<App>>) {
     let me = Rc::downgrade(app);
     edit.on_hovered(move |id, index, on| with(&me, move |app| app.edit_hovered(&id, index, on)));
     let me = Rc::downgrade(app);
+    edit.on_act(move |id, index, act| {
+        with(&me, move |app| {
+            app.pointer();
+            app.act_on_row(&id, index, act);
+            app.settle();
+        })
+    });
+    let me = Rc::downgrade(app);
+    let drag = ui.global::<tango_ui::RowDrag>();
+    drag.on_over(move |id, from, x, y| with(&me, move |app| app.row_over(&id, from.max(0) as usize, (x, y))));
+    let me = Rc::downgrade(app);
+    drag.on_dropped(move |id, from, x, y| {
+        with(&me, move |app| {
+            app.pointer();
+            app.row_dropped(&id, from.max(0) as usize, (x, y));
+            app.settle();
+        })
+    });
+    let me = Rc::downgrade(app);
     edit.on_off_press(move |button| {
         with(&me, move |app| {
             app.off_press(button);

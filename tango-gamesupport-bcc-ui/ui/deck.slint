@@ -2,11 +2,11 @@
 // the editor.
 
 import { Theme } from "@tango-ui/theme.slint";
-import { Focusable } from "@tango-ui/nav.slint";
+import { Focusable, Nav } from "@tango-ui/nav.slint";
 import { Sign } from "@tango-ui/sign.slint";
 import { Facts } from "@tango-ui/widgets.slint";
 import { BuildData, LineKind, LineRow } from "@tango-gamesupport-common-ui/build.slint";
-import { EditView, HeldPane, Pane } from "@tango-gamesupport-common-ui/edit.slint";
+import { EditRow, EditView, HeldPane, Pane, RemoveButton, RowAct, RowDrag } from "@tango-gamesupport-common-ui/edit.slint";
 
 // Where a card of the deck sits: its column (the navi's first, with R
 // over it and L under it) and how far down the board.
@@ -37,10 +37,19 @@ component DeckSlot inherits Rectangle {
     in property <string> face;
     in property <string> nav;
     in property <int> index;
+    // The pointer or the focus is on it, and it can be taken out.
+    in property <bool> removable;
+    // It in the editor's list, for one that can be dragged.
+    in property <EditRow> held;
+    property <bool> gone: root.nav != "" && RowDrag.nav == root.nav && RowDrag.on && RowDrag.from == root.index;
+    // What is dragged would go in it.
+    property <bool> taking: root.nav != "" && RowDrag.to == root.index;
     callback hovered(bool);
-    background: root.picked ? Theme.gold-tint : root.empty ? Theme.inset : Theme.raised;
+    callback remove();
+    opacity: root.gone ? 0.35 : 1;
+    background: root.picked || root.taking ? Theme.gold-tint : root.empty ? Theme.inset : Theme.raised;
     border-width: 1px;
-    border-color: root.bad ? Theme.bad-line : root.picked ? Theme.gold : hit.has-hover || hit.focused ? Theme.action : Theme.control;
+    border-color: root.bad ? Theme.bad-line : root.picked || root.taking ? Theme.gold : !RowDrag.on && (hit.has-hover || hit.focused) ? Theme.action : Theme.control;
     accessible-role: button;
     accessible-label: root.name;
     hit := Focusable {
@@ -49,41 +58,74 @@ component DeckSlot inherits Rectangle {
         enabled: root.nav != "";
         changed has-hover => {
             root.hovered(self.has-hover);
+            if !self.has-hover {
+                RowDrag.off(root.nav, root.index);
+            }
         }
-    }
-
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        spacing: 8px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 28px;
-                height: 28px;
-                if !root.empty: Image {
-                    source: root.icon;
-                    image-rendering: pixelated;
+        clicked => {
+            // (A press that became a drag is no click.)
+            if !RowDrag.on {
+                Nav.activate(root.nav, root.index);
+            }
+        }
+        moved => {
+            if self.pressed {
+                RowDrag.move(self.absolute-position, self.mouse-x, self.mouse-y);
+            }
+        }
+        pointer-event(e) => {
+            RowDrag.pointer(e, root.nav, root.index, root.held, root.width, self.absolute-position, self.mouse-x, self.mouse-y);
+            if e.kind == PointerEventKind.down {
+                Nav.point(root.nav, root.index);
+                // (As Del does.)
+                if e.button == PointerEventButton.right && root.removable {
+                    root.remove();
                 }
             }
         }
 
-        VerticalLayout {
-            alignment: center;
-            spacing: 1px;
-            Text {
-                text: root.name;
-                color: root.bad ? Theme.bad : root.empty ? Theme.dim : root.kind == LineKind.mega ? Theme.mega : root.kind == LineKind.giga ? Theme.giga : root.kind == LineKind.dark ? Theme.dark : Theme.text;
-                font-family: root.face;
-                font-size: 13px;
-                font-weight: 700;
-                overflow: elide;
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    if !root.empty: Image {
+                        source: root.icon;
+                        image-rendering: pixelated;
+                    }
+                }
             }
 
-            if !root.empty: Text {
-                text: root.mb;
-                color: root.bad ? Theme.bad : Theme.muted;
-                font-size: 10px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+                Text {
+                    text: root.name;
+                    color: root.bad ? Theme.bad : root.empty ? Theme.dim : root.kind == LineKind.mega ? Theme.mega : root.kind == LineKind.giga ? Theme.giga : root.kind == LineKind.dark ? Theme.dark : Theme.text;
+                    font-family: root.face;
+                    font-size: 13px;
+                    font-weight: 700;
+                    overflow: elide;
+                }
+
+                if !root.empty: Text {
+                    text: root.mb;
+                    color: root.bad ? Theme.bad : Theme.muted;
+                    font-size: 10px;
+                }
+            }
+
+            if root.removable && RowDrag.finger: VerticalLayout {
+                alignment: center;
+                RemoveButton {
+                    clicked => {
+                        root.remove();
+                    }
+                }
             }
         }
     }
@@ -270,6 +312,11 @@ export component DeckEdit inherits Rectangle {
                 face: EditView.face;
                 nav: "edit.left";
                 index: i;
+                held: card;
+                removable: EditView.acts.row == i && EditView.acts.nav == "edit.left" && EditView.acts.remove;
+                remove => {
+                    EditView.act("edit.left", i, RowAct.remove);
+                }
                 hovered(on) => {
                     EditView.hovered("edit.left", i, on);
                 }

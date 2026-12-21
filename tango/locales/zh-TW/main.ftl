@@ -417,6 +417,7 @@ navicust-edit-grid = 領航客製
 navicust-edit-count = { $count } 個程式零件
 navicust-edit-rotate = 旋轉
 navicust-edit-compress = 壓縮
+navicust-edit-uncompress = 解壓縮
 navicust-sort-id = ID
 navicust-sort-name = 名稱
 navicust-sort-color = 顏色

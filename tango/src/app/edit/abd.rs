@@ -79,7 +79,7 @@ pub(super) fn show(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel
         }
     }
     editing.dealt = dealt;
-    view.set_left(list(rows));
+    super::set_left(view, rows);
     view.set_left_title(t!(lang, "save-tab-auto-battle-data").into());
     view.set_left_count(t!(lang, "auto-battle-data-edit-count", count = distinct.len() as i64).into());
     view.set_left_short(false);

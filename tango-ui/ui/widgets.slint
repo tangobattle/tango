@@ -639,9 +639,18 @@ export component ListView inherits Rectangle {
     in property <int> count;
     in property <length> row-height: 56px;
     in property <length> gap: 4px;
+    // What a press begins is a row's own, not the list's scrolling.
+    in property <bool> still;
     out property <length> pitch: root.row-height + root.gap;
     out property <length> row-width: scroller.view-width;
+    out property <length> scroll: scroller.scroll;
     out property <int> focused-row: Nav.id == root.nav ? Nav.index : -1;
+
+    // Scrolls it, as far as it goes.
+    public function scroll-by(by: length) {
+        flick.viewport-y = clamp(flick.viewport-y - by, min(0px, root.height - scroller.content-height), 0px);
+    }
+
     scroller := Scroller {
         width: parent.width;
         height: parent.height;
@@ -655,6 +664,7 @@ export component ListView inherits Rectangle {
     }
 
     flick := Flickable {
+        interactive: !root.still;
         x: 0;
         y: 0;
         width: scroller.view-width;

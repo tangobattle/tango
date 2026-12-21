@@ -418,6 +418,7 @@ navicust-edit-grid = ナビカスタマイザー
 navicust-edit-count = { $count } パーツ
 navicust-edit-rotate = 回転
 navicust-edit-compress = 圧縮
+navicust-edit-uncompress = 解凍
 navicust-sort-id = ID
 navicust-sort-name = 名前
 navicust-sort-color = 色

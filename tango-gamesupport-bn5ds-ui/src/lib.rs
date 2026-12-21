@@ -14,7 +14,7 @@ use tango_gamesupport_bn5ds_dataview::NUM_PARTY_PROGRAMS;
 use tango_gamesupport_common_dataview::model::edit::GameEdit;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
 use tango_gamesupport_common_ui::rows::{self, navi_name};
-use tango_gamesupport_common_ui::{words, Choices, Detail, GameUi, Hints, Identity, Lists, Row, State, Tab, Then};
+use tango_gamesupport_common_ui::{words, Choices, Detail, GameUi, Identity, Lists, Row, State, Tab, Then};
 use tango_i18n::t;
 use tango_ui::{BuildData, BuildLine, EditRow};
 use unic_langid::LanguageIdentifier;
@@ -195,6 +195,26 @@ impl Party<'_> {
             }
         }
         out
+    }
+
+    /// What a row dragged onto row `onto` of the left list would put on that
+    /// row's navi, if it has room: the slot, the program, and the row under
+    /// the slot's programs. The other slot's program goes over to it.
+    fn taken(&self, from: Row, onto: usize, state: &State) -> Option<(usize, usize, usize)> {
+        let left = self.left();
+        let slot = left.get(onto).or(left.last())?.slot();
+        let program = match from {
+            Row::Right(at) => *state.offered.get(at)?,
+            Row::Left(at) => match *left.get(at)? {
+                Left::Program {
+                    slot: from, program, ..
+                } if from != slot => program,
+                _ => return None,
+            },
+        };
+        let end = left.iter().position(|row| matches!(row, Left::End(s) if *s == slot))?;
+        let fits = self.save.view_party().can_add_party_program(slot, self.cart, program);
+        fits.then_some((slot, program, end))
     }
 
     /// Who a slot can field: nobody, or a navi the file recruited that the
@@ -423,17 +443,40 @@ impl GameUi for Party<'_> {
             Row::Right(at) => match state.offered.get(at) {
                 Some(&program) => {
                     let slot = state.slot.unwrap_or(0);
-                    Then::Edit(edit(AddPartyProgram { slot, program }), None)
+                    Then::Edit(vec![edit(AddPartyProgram { slot, program })], None)
                 }
                 None => Then::Nothing,
             },
         }
     }
 
+    fn lands(&self, from: Row, onto: usize, state: &State) -> Option<usize> {
+        self.taken(from, onto, state).map(|(_, _, end)| end)
+    }
+
+    fn dropped(&self, _lang: &LanguageIdentifier, from: Row, onto: usize, state: &mut State) -> Then {
+        let Some((slot, program, end)) = self.taken(from, onto, state) else {
+            return Then::Nothing;
+        };
+        state.slot = Some(slot);
+        let mut edits = vec![];
+        let mut row = end;
+        if let Row::Left(at) = from {
+            edits.extend(self.remove(at));
+            // (What was under it is a row further up.)
+            row -= (at < end) as usize;
+        }
+        edits.push(edit(AddPartyProgram { slot, program }));
+        Then::Edit(edits, Some(row))
+    }
+
     fn remove(&self, at: usize) -> Option<Edit> {
         match *self.left().get(at)? {
             Left::Program { slot, at, .. } => Some(edit(RemovePartyProgram { slot, at })),
-            Left::Member(slot) => Some(edit(ClearPartySlot(slot))),
+            Left::Member(slot) => {
+                self.save.view_party().navi(slot)?;
+                Some(edit(ClearPartySlot(slot)))
+            }
             Left::End(_) => None,
         }
     }
@@ -446,15 +489,11 @@ impl GameUi for Party<'_> {
         self.left().get(at).map(|left| left.slot())
     }
 
-    fn hints(&self, lang: &LanguageIdentifier, row: Row, _state: &State) -> Hints {
-        Hints {
-            enter: match row {
-                Row::Left(at) if matches!(self.left().get(at), Some(Left::Member(_))) => t!(lang, "hint-choose"),
-                Row::Left(_) => t!(lang, "hint-add"),
-                Row::Right(_) => t!(lang, "hint-put-in"),
-            },
-            switch: false,
-            remove: matches!(row, Row::Left(_)),
+    fn enter_hint(&self, lang: &LanguageIdentifier, row: Row, _state: &State) -> String {
+        match row {
+            Row::Left(at) if matches!(self.left().get(at), Some(Left::Member(_))) => t!(lang, "hint-choose"),
+            Row::Left(_) => t!(lang, "hint-add"),
+            Row::Right(_) => t!(lang, "hint-put-in"),
         }
     }
 

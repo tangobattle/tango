@@ -416,6 +416,7 @@ navicust-edit-grid = NaviCust
 navicust-edit-count = { $count } bộ phận
 navicust-edit-rotate = Xoay
 navicust-edit-compress = Nén
+navicust-edit-uncompress = Bỏ nén
 navicust-sort-id = ID
 navicust-sort-name = Tên
 navicust-sort-color = Màu

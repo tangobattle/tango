@@ -443,6 +443,7 @@ navicust-edit-count = { $count ->
 }
 navicust-edit-rotate = Draaien
 navicust-edit-compress = Comprimeren
+navicust-edit-uncompress = Decomprimeren
 navicust-sort-id = ID
 navicust-sort-name = Naam
 navicust-sort-color = Kleur

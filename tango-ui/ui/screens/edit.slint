@@ -5,7 +5,7 @@
 
 import { Theme, Tr } from "../theme.slint";
 import { Button, ButtonKind, KeyCap, Picker, Tab, Title } from "../widgets.slint";
-import { ChoicePane, EditPage, EditView, ListsPage, NaviButton, NavicustPage } from "@tango-gamesupport-common-ui/edit.slint";
+import { ChoicePane, EditPage, EditView, LiftedRow, ListsPage, NaviButton, NavicustPage, RowDrag } from "@tango-gamesupport-common-ui/edit.slint";
 import { OwnEdit } from "../games.slint";
 
 export component EditScreen inherits Rectangle {
@@ -137,5 +137,9 @@ export component EditScreen inherits Rectangle {
             text: Tr.up("save-edit-cancel");
             nav: "edit.cancel";
         }
+    }
+    LiftedRow {
+        visible: RowDrag.on;
+        origin: root.absolute-position;
     }
 }

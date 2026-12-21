@@ -451,6 +451,7 @@ navicust-edit-count = { $count ->
 }
 navicust-edit-rotate = Повернуть
 navicust-edit-compress = Сжать
+navicust-edit-uncompress = Разжать
 navicust-sort-id = ID
 navicust-sort-name = Название
 navicust-sort-color = Цвет

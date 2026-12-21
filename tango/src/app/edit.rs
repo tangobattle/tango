@@ -11,17 +11,19 @@ use crate::library::STORAGE;
 use crate::nav::{Direction, Key};
 use crate::violations::reason;
 use crate::{navicust, own, t};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model as _, ModelRc, VecModel};
 use tango_gamesupport_common_dataview::build::{self, BuildViolationKind, FolderSelections, FolderUsage};
 use tango_gamesupport_common_dataview::model::{
     self, ChipEdit, Edit, NaviEdit, NavicustEdit, PatchCard56Edit, SaveModel,
 };
-use tango_gamesupport_common_dataview::rom::ChipClass;
+use tango_gamesupport_common_dataview::rom::{self, ChipClass};
 use tango_gamesupport_common_dataview::save::{ChipCode, NavicustPart};
 use tango_gamesupport_common_ui::rows::{chip_detail, emblem, emblem_tint, navi_name};
 use tango_gamesupport_common_ui::{Choices, Detail, Lists, Row, State, Tab, Then};
 use tango_library::storage::Storage as _;
-use tango_ui::{BuildCount, EditPage, EditRow, EditView, Fact, GhostCell, NaviPlate, Screen, Shell};
+use tango_ui::{
+    BuildCount, EditPage, EditRow, EditView, Fact, GhostCell, NaviPlate, RowAct, RowActs, RowDrag, Screen, Shell,
+};
 use unic_langid::LanguageIdentifier;
 
 pub use crate::input::EditKey;
@@ -287,6 +289,7 @@ impl App {
         view.set_sort(sorts.get(editing.sort).cloned().unwrap_or_default().into());
         view.set_search(editing.search.as_str().into());
         view.set_holding(editing.held.is_some());
+        view.set_drags(matches!(editing.page(), Page::Folder | Page::Cards | Page::Own(_)));
         match editing.page() {
             Page::Folder => {
                 view.set_page(EditPage::Lists);
@@ -393,6 +396,7 @@ impl App {
             (Some(hovered), _) => Some(hovered),
             _ => focus,
         };
+        view.set_acts(focus.map(|key| self.acts(key)).unwrap_or_else(no_acts));
         let at = focus.map(|k| k.index.max(0) as usize).unwrap_or(at);
         let detail = match (page, focus.map(|k| k.id.as_str())) {
             (Page::Own(_), _) => focus
@@ -462,6 +466,11 @@ impl App {
                 editing.moving = None;
                 self.apply(edit);
             }
+            "edit.turn" | "edit.compress" => {
+                self.turn_held(id == "edit.compress");
+                self.nav.focus("edit.grid", 0);
+            }
+            "edit.put-away" => self.off_press(2),
             "edit.left" => self.left_chosen(at),
             "edit.installed" => self.pick_up(at),
             "edit.right" => self.right_chosen(at),
@@ -549,7 +558,7 @@ impl App {
                     }
                 }
             }
-            Page::Own(_) => self.own_entered(Row::Left(slot)),
+            Page::Own(_) => self.own_does(Row::Left(slot), None),
             Page::Navicust | Page::Cards => {}
         }
     }
@@ -559,14 +568,16 @@ impl App {
     fn right_chosen(&mut self, at: usize) {
         let Some(editing) = &self.editing else { return };
         if matches!(editing.page(), Page::Own(_)) {
-            self.own_entered(Row::Right(at));
+            self.own_does(Row::Right(at), None);
             return;
         }
         let Some(entry) = editing.entries.get(at).cloned() else {
             return;
         };
         match entry {
-            Entry::Chip(id, code) => self.put_chip(id, code),
+            Entry::Chip(id, code) => {
+                self.put_chip(id, code);
+            }
             Entry::Part(id) => self.hold(id),
             Entry::Card(id) => {
                 self.apply(Edit::PatchCard56s(PatchCard56Edit::AddCard { id }));
@@ -580,23 +591,29 @@ impl App {
         }
     }
 
-    /// Enter on a row of the game's own page.
-    fn own_entered(&mut self, row: Row) {
+    /// Enter on a row of the game's own page; or the row let go `onto`
+    /// another of the left list.
+    fn own_does(&mut self, row: Row, onto: Option<usize>) {
         let (Some(editing), Some(model)) = (&mut self.editing, &self.library.model) else {
             return;
         };
         let lang = &self.config.language;
-        let Some(then) = own::of(model).map(|own| own.enter(lang, row, &mut editing.own)) else {
-            return;
+        let Some(own) = own::of(model) else { return };
+        let then = match onto {
+            Some(onto) => own.dropped(lang, row, onto, &mut editing.own),
+            None => own.enter(lang, row, &mut editing.own),
         };
+        drop(own);
         editing.message.clear();
         match then {
             Then::Nothing => {}
             Then::Right(row) if self.nav.by_keys() => self.nav.focus("edit.right", row as i32),
             // (The pointer goes there by itself.)
             Then::Right(_) => {}
-            Then::Edit(edit, to) => {
-                self.apply(edit);
+            Then::Edit(edits, to) => {
+                for edit in edits {
+                    self.apply(edit);
+                }
                 if let Some(row) = to {
                     self.nav.focus("edit.left", row as i32);
                 }
@@ -606,12 +623,16 @@ impl App {
         }
     }
 
-    fn put_chip(&mut self, id: usize, code: ChipCode) {
+    /// A chip of the library put in the folder, in the slot being replaced or
+    /// at the top; or why it can't be is said, and it isn't.
+    fn put_chip(&mut self, id: usize, code: ChipCode) -> bool {
         let lang = self.config.language.clone();
         let (Some(editing), Some(model)) = (&mut self.editing, &self.library.model) else {
-            return;
+            return false;
         };
-        let Some(view) = model.save.view_chips() else { return };
+        let Some(view) = model.save.view_chips() else {
+            return false;
+        };
         let folder = view.equipped_folder_index();
         let size = view.folder_size();
         let filled = (0..size).filter(|&s| view.chip(folder, s).is_some()).count();
@@ -619,7 +640,7 @@ impl App {
         drop(view);
         if replacing.is_none() && filled >= size {
             editing.message = t!(&lang, "edit-folder-full");
-            return;
+            return false;
         }
         let limits = model
             .save
@@ -648,7 +669,7 @@ impl App {
         let issues = usage.chip_issues(model.assets.as_ref(), id, &limits, 1);
         if let Some(issue) = issues.first() {
             editing.message = reason(&lang, *issue);
-            return;
+            return false;
         }
         editing.message.clear();
         editing.replacing = None;
@@ -671,6 +692,7 @@ impl App {
             })),
         }
         self.follow_tags();
+        true
     }
 
     /// The Tag chips picked, as the save now has them.
@@ -691,7 +713,9 @@ impl App {
 
     /// One of the editor's keys.
     pub(super) fn edit_key(&mut self, key: EditKey) {
-        let Some(editing) = &self.editing else { return };
+        let Some(editing) = &mut self.editing else { return };
+        // (What was said was about the edit before.)
+        editing.message.clear();
         let page = editing.page();
         let focus = self.nav.focused().cloned();
         let on = |id: &str| focus.as_ref().is_some_and(|k| k.id == id);
@@ -707,10 +731,11 @@ impl App {
             (EditKey::Regular, Page::Navicust) | (EditKey::Compress, Page::Navicust) => {
                 self.turn_held(key == EditKey::Compress);
             }
+            (EditKey::Remove, Page::Navicust) if on("edit.grid") => self.off_press(2),
             (EditKey::Regular, Page::Folder) if on("edit.left") => self.toggle_regular(at),
             (EditKey::Tag, Page::Folder) if on("edit.left") => self.toggle_tag(at),
             (EditKey::Move, Page::Folder | Page::Cards) if on("edit.left") => {
-                let filled = self.left_filled();
+                let filled = self.movable();
                 let Some(editing) = &mut self.editing else { return };
                 editing.moving = match editing.moving {
                     Some(_) => None,
@@ -719,13 +744,15 @@ impl App {
                 };
             }
             (EditKey::Remove, Page::Folder) if on("edit.left") => {
-                if self.left_filled() > at {
+                if at < self.movable() {
+                    self.let_go();
                     self.apply(Edit::Chips(ChipEdit::RemoveChip { slot: at }));
                     self.follow_tags();
                 }
             }
             (EditKey::Remove, Page::Cards) if on("edit.left") => {
-                if self.left_filled() > at {
+                if at < self.movable() {
+                    self.let_go();
                     self.apply(Edit::PatchCard56s(PatchCard56Edit::RemoveCard { slot: at }));
                 }
             }
@@ -733,7 +760,7 @@ impl App {
                 let own = self.library.model.as_ref().and_then(own::of);
                 let edit = own.and_then(|own| match key {
                     EditKey::Remove => own.remove(at),
-                    _ => own.switch(at),
+                    _ => own.switch(at).map(|(_, edit)| edit),
                 });
                 if let Some(edit) = edit {
                     self.apply(edit);
@@ -760,8 +787,180 @@ impl App {
         self.show_edit();
     }
 
-    /// How many rows of the left list hold something.
-    fn left_filled(&self) -> usize {
+    /// What can be done with row `key`, which has its buttons out.
+    fn acts(&self, key: &Key) -> RowActs {
+        let (Some(editing), Some(model)) = (&self.editing, &self.library.model) else {
+            return no_acts();
+        };
+        let at = key.index.max(0) as usize;
+        let none = RowActs {
+            nav: key.id.as_str().into(),
+            row: key.index,
+            ..no_acts()
+        };
+        match (editing.page(), key.id.as_str()) {
+            (Page::Folder, "edit.left") if at < self.movable() => {
+                let Some(chips) = model.save.view_chips() else {
+                    return no_acts();
+                };
+                let folder = chips.equipped_folder_index();
+                let regular = chips.regular_chip_index(folder);
+                RowActs {
+                    regular: regular.is_some(),
+                    is_regular: regular.flatten() == Some(at),
+                    tag: chips.tag_chip_indexes(folder).is_some(),
+                    is_tag: editing.tags.contains(&at),
+                    remove: true,
+                    ..none
+                }
+            }
+            (Page::Cards, "edit.left") if at < self.movable() => RowActs { remove: true, ..none },
+            (Page::Navicust, "edit.installed") if at < self.installed_slots().len() => RowActs { remove: true, ..none },
+            (Page::Own(_), "edit.left") => {
+                let Some(own) = own::of(model) else { return no_acts() };
+                let switch = own.switch(at);
+                RowActs {
+                    switch: switch.is_some(),
+                    is_on: switch.is_some_and(|(on, _)| on),
+                    remove: own.remove(at).is_some(),
+                    ..none
+                }
+            }
+            _ => no_acts(),
+        }
+    }
+
+    /// A row's button clicked: its key, on that row.
+    pub(super) fn act_on_row(&mut self, id: &str, index: i32, act: RowAct) {
+        let did = self.nav.pointed(id, index);
+        self.did(did);
+        self.edit_key(match act {
+            RowAct::Regular | RowAct::Switch => EditKey::Regular,
+            RowAct::Tag => EditKey::Tag,
+            RowAct::Remove => EditKey::Remove,
+        });
+    }
+
+    /// Where row `from` of list `id`, being dragged, would go, let go at
+    /// `at` in the window.
+    fn landing(&self, id: &str, from: usize, at: (f32, f32)) -> Option<Landing> {
+        let (editing, model) = (self.editing.as_ref()?, self.library.model.as_ref()?);
+        let registry = self.nav.registry();
+        let registry = registry.borrow();
+        let library = id == "edit.right";
+        if !library && (registry.over("edit.right", at) || registry.over("edit.search", at)) {
+            return Some(Landing::Out);
+        }
+        let onto = registry.row_at("edit.left", at)?;
+        let filled = self.movable();
+        match editing.page() {
+            Page::Folder if library => Some(Landing::On(onto.min(filled))),
+            Page::Cards if library => Some(Landing::Between(onto.min(filled))),
+            Page::Folder | Page::Cards => Some(Landing::Between(onto.min(filled.checked_sub(1)?))),
+            Page::Own(_) => {
+                let row = if library { Row::Right(from) } else { Row::Left(from) };
+                own::of(model)?.lands(row, onto, &editing.own).map(Landing::On)
+            }
+            Page::Navicust | Page::AutoBattleData => None,
+        }
+    }
+
+    /// A row being dragged is at `at`: where it would go is shown.
+    pub(super) fn row_over(&mut self, id: &str, from: usize, at: (f32, f32)) {
+        let landing = self.landing(id, from, at);
+        let drag = self.ui.global::<RowDrag>();
+        let (to, opens) = match landing {
+            Some(Landing::Between(to)) => (to as i32, true),
+            Some(Landing::On(to)) => (to as i32, false),
+            Some(Landing::Out) | None => (-1, false),
+        };
+        drag.set_to(to);
+        drag.set_opens(opens);
+        drag.set_removing(matches!(landing, Some(Landing::Out)));
+    }
+
+    /// A row dragged is let go at `at`.
+    pub(super) fn row_dropped(&mut self, id: &str, from: usize, at: (f32, f32)) {
+        let Some(landing) = self.landing(id, from, at) else {
+            return;
+        };
+        let Some(editing) = &mut self.editing else { return };
+        editing.message.clear();
+        let library = id == "edit.right";
+        match (landing, editing.page()) {
+            (Landing::Out, _) => self.act_on_row(id, from as i32, RowAct::Remove),
+            (Landing::On(to), Page::Own(_)) => {
+                let row = if library { Row::Right(from) } else { Row::Left(from) };
+                self.own_does(row, Some(to));
+            }
+            (Landing::On(to) | Landing::Between(to), _) if library => self.put_at(from, to),
+            (Landing::On(to) | Landing::Between(to), _) => self.move_row(from, to),
+        }
+        if let Some(editing) = &mut self.editing {
+            // (The pointer is on what is there now.)
+            editing.hovered = None;
+        }
+        self.show_edit();
+    }
+
+    /// A row of the library put at a place in the left list: a chip in for
+    /// the one there, a card before the one there; and either at the end,
+    /// past the last.
+    fn put_at(&mut self, row: usize, to: usize) {
+        let filled = self.movable();
+        let Some(editing) = &mut self.editing else { return };
+        match editing.entries.get(row).cloned() {
+            Some(Entry::Chip(id, code)) => {
+                let was = std::mem::replace(&mut editing.replacing, Some(to).filter(|&to| to < filled));
+                if !self.put_chip(id, code) {
+                    if let Some(editing) = &mut self.editing {
+                        editing.replacing = was;
+                    }
+                } else if to >= filled {
+                    // (One added goes in at the top.)
+                    self.move_row(0, filled);
+                }
+            }
+            Some(Entry::Card(id)) => {
+                self.apply(Edit::PatchCard56s(PatchCard56Edit::AddCard { id }));
+                self.move_row(filled, to);
+            }
+            _ => {}
+        }
+    }
+
+    /// A row of the left list moved to the place of another, and the focus
+    /// with it.
+    fn move_row(&mut self, from: usize, to: usize) {
+        let Some(editing) = &self.editing else { return };
+        if from.max(to) >= self.movable() {
+            return;
+        }
+        let edit = match editing.page() {
+            Page::Folder => Edit::Chips(ChipEdit::MoveChip { from, to }),
+            Page::Cards => Edit::PatchCard56s(PatchCard56Edit::MoveCard { from, to }),
+            Page::Navicust | Page::AutoBattleData | Page::Own(_) => return,
+        };
+        self.let_go();
+        if from != to {
+            self.apply(edit);
+            self.follow_tags();
+        }
+        self.nav.focus("edit.left", to as i32);
+    }
+
+    /// No row is being moved or replaced: the rows are about to change
+    /// places.
+    fn let_go(&mut self) {
+        if let Some(editing) = &mut self.editing {
+            editing.moving = None;
+            editing.replacing = None;
+        }
+    }
+
+    /// How many rows of the left list can change places: the first ones,
+    /// which hold something.
+    fn movable(&self) -> usize {
         let (Some(editing), Some(model)) = (&self.editing, &self.library.model) else {
             return 0;
         };
@@ -775,9 +974,8 @@ impl App {
                 })
                 .unwrap_or(0),
             Page::Cards => model.save.view_patch_card56s().map(|v| v.count()).unwrap_or(0),
-            Page::Navicust => self.installed_slots().len(),
             // (Their rows don't move.)
-            Page::AutoBattleData | Page::Own(_) => 0,
+            Page::Navicust | Page::AutoBattleData | Page::Own(_) => 0,
         }
     }
 
@@ -907,21 +1105,14 @@ impl App {
             _ => return true,
         };
         let to = from as i32 + by;
-        if to < 0 || to as usize >= self.left_filled() {
+        if to < 0 || to as usize >= self.movable() {
             return true;
         }
         let to = to as usize;
-        let edit = match editing.page() {
-            Page::Folder => Edit::Chips(ChipEdit::MoveChip { from, to }),
-            Page::Cards => Edit::PatchCard56s(PatchCard56Edit::MoveCard { from, to }),
-            Page::Navicust | Page::AutoBattleData | Page::Own(_) => return false,
-        };
-        self.apply(edit);
-        self.follow_tags();
+        self.move_row(from, to);
         if let Some(editing) = &mut self.editing {
             editing.moving = Some(to);
         }
-        self.nav.focus("edit.left", to as i32);
         self.show_edit();
         true
     }
@@ -1210,12 +1401,11 @@ impl App {
         let Some(editing) = &mut self.editing else { return };
         let Some(held) = &mut editing.held else { return };
         if compress {
-            let can = model
+            if model
                 .assets
                 .navicust_part(held.id)
-                .and_then(|p| p.compressed_bitmap().map(|c| c != p.uncompressed_bitmap()))
-                .unwrap_or(false);
-            if can {
+                .is_some_and(|p| can_compress(p.as_ref()))
+            {
                 held.compressed = !held.compressed;
             }
         } else {
@@ -1404,10 +1594,16 @@ impl App {
                 if pad { vec!["Y"] } else { vec!["R"] },
                 t!(lang, "navicust-edit-rotate"),
             ));
+            let compressed = editing.held.as_ref().is_some_and(|held| held.compressed);
             hints.push((
                 if pad { vec!["START"] } else { vec!["C"] },
-                t!(lang, "navicust-edit-compress"),
+                if compressed {
+                    t!(lang, "navicust-edit-uncompress")
+                } else {
+                    t!(lang, "navicust-edit-compress")
+                },
             ));
+            hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove")));
             hints.push((escape, t!(lang, "hint-cancel")));
             return hints;
         }
@@ -1419,17 +1615,22 @@ impl App {
             },
             t!(lang, "hint-move"),
         ));
+        let acts = self.nav.focused().map(|key| self.acts(key)).unwrap_or_else(no_acts);
         match (editing.page(), focus) {
             (Page::Folder, "edit.left") => {
                 hints.push((enter, t!(lang, "hint-replace")));
-                hints.push((if pad { vec!["Y"] } else { vec!["R"] }, t!(lang, "hint-regular")));
-                if !pad {
-                    hints.push((vec!["T"], t!(lang, "hint-tag")));
+                if acts.regular {
+                    hints.push((if pad { vec!["Y"] } else { vec!["R"] }, t!(lang, "hint-regular")));
                 }
-                hints.push((if pad { vec!["START"] } else { vec!["M"] }, t!(lang, "hint-reorder")));
-                hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove")));
+                if acts.tag {
+                    hints.push((if pad { vec!["SELECT"] } else { vec!["T"] }, t!(lang, "hint-tag")));
+                }
+                if acts.remove {
+                    hints.push((if pad { vec!["START"] } else { vec!["M"] }, t!(lang, "hint-reorder")));
+                    hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove")));
+                }
             }
-            (Page::Cards, "edit.left") => {
+            (Page::Cards, "edit.left") if acts.remove => {
                 hints.push((if pad { vec!["START"] } else { vec!["M"] }, t!(lang, "hint-reorder")));
                 hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove")));
             }
@@ -1441,12 +1642,15 @@ impl App {
                 let row = self.nav.focused().and_then(row_of);
                 let own = self.library.model.as_ref().and_then(own::of);
                 if let Some((row, own)) = row.zip(own) {
-                    let does = own.hints(lang, row, &editing.own);
-                    hints.push((enter, does.enter));
-                    if does.switch {
+                    hints.push((enter, own.enter_hint(lang, row, &editing.own)));
+                    let left = match row {
+                        Row::Left(at) => Some(at),
+                        Row::Right(_) => None,
+                    };
+                    if left.is_some_and(|at| own.switch(at).is_some()) {
                         hints.push((if pad { vec!["Y"] } else { vec!["R"] }, t!(lang, "hint-switch")));
                     }
-                    if does.remove {
+                    if left.is_some_and(|at| own.remove(at).is_some()) {
                         hints.push((if pad { vec!["X"] } else { vec!["Del"] }, t!(lang, "hint-remove")));
                     }
                 }
@@ -1492,6 +1696,44 @@ impl App {
 
 // ---- What the editor shows ----
 
+/// Where a row being dragged would go.
+enum Landing {
+    /// To a place in the left list, the rows there making room.
+    Between(usize),
+    /// To what a row of the left list holds: in for it, or with it.
+    On(usize),
+    /// Out: it is over the library.
+    Out,
+}
+
+/// No row has its buttons out.
+fn no_acts() -> RowActs {
+    RowActs {
+        row: -1,
+        ..Default::default()
+    }
+}
+
+/// The left list's rows, each changed where it stands: made anew, they
+/// would lose the pointer that is on one of them.
+fn set_left(view: &EditView, rows: Vec<EditRow>) {
+    let shown: ModelRc<EditRow> = view.get_left();
+    let Some(model) = shown.as_any().downcast_ref::<VecModel<EditRow>>() else {
+        view.set_left(list(rows));
+        return;
+    };
+    while model.row_count() > rows.len() {
+        model.remove(model.row_count() - 1);
+    }
+    for (at, row) in rows.into_iter().enumerate() {
+        match model.row_data(at) {
+            Some(was) if was == row => {}
+            Some(_) => model.set_row_data(at, row),
+            None => model.push(row),
+        }
+    }
+}
+
 /// The row of the lists `key` is, if it is one.
 fn row_of(key: &Key) -> Option<Row> {
     let at = key.index.max(0) as usize;
@@ -1504,7 +1746,7 @@ fn row_of(key: &Key) -> Option<Row> {
 
 /// A game's own page.
 fn show_lists(view: &EditView, lists: Lists) {
-    view.set_left(list(lists.left));
+    set_left(view, lists.left);
     view.set_left_title(lists.left_title.into());
     view.set_left_count(lists.left_count.into());
     view.set_left_short(lists.left_short);
@@ -1564,7 +1806,7 @@ fn show_folder(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, ed
             ..Default::default()
         }
     });
-    view.set_left(list(rows.collect()));
+    set_left(view, rows.collect());
     view.set_left_title(t!(lang, "folder-edit-folder").into());
     view.set_left_count(t!(lang, "folder-edit-count", count = filled as i64, limit = size as i64).into());
     view.set_left_short(filled < size);
@@ -1705,6 +1947,8 @@ fn show_navicust(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, 
                 .unwrap_or_default();
             view.set_ghost_color(build_view::color(fill));
             view.set_ghost_shade(build_view::color(line));
+            view.set_can_compress(info.as_ref().is_some_and(|p| can_compress(p.as_ref())));
+            view.set_compressed(held.compressed);
             view.set_ghost_plus(info.is_some_and(|p| !p.is_solid()));
         }
         None => view.set_ghost(list(vec![])),
@@ -1712,7 +1956,7 @@ fn show_navicust(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, 
     let installed = (0..parts.count()).filter_map(|i| parts.navicust_part(i));
     let rows: Vec<EditRow> = installed.map(|part| part_row(lang, model, part.id, false)).collect();
     let count = rows.len();
-    view.set_left(list(rows));
+    set_left(view, rows);
     view.set_left_title(t!(lang, "navicust-edit-grid").into());
     view.set_left_count(t!(lang, "navicust-edit-count", count = count as i64).into());
     view.set_left_short(false);
@@ -1795,6 +2039,12 @@ fn part_row(lang: &LanguageIdentifier, model: &SaveModel, id: usize, picked: boo
     }
 }
 
+/// Whether a part has another shape to be compressed to.
+fn can_compress(part: &dyn rom::NavicustPart) -> bool {
+    part.compressed_bitmap()
+        .is_some_and(|shape| shape != part.uncompressed_bitmap())
+}
+
 /// The squares the part held covers (some may be off the board), and
 /// whether it can go there: on the board, on nothing, not in its cut
 /// corners, and not wholly in its ring.
@@ -1872,7 +2122,7 @@ fn show_cards(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, edi
         .filter_map(|s| cards.patch_card(s))
         .map(|c| c.id)
         .collect();
-    view.set_left(list(rows.collect()));
+    set_left(view, rows.collect());
     view.set_left_title(t!(lang, "save-tab-patch-cards").into());
     view.set_left_count(t!(lang, "patch-card-edit-count", count = registered.len() as i64).into());
     let limit = build::MAX_PATCH_CARD56_MB;

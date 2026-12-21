@@ -223,6 +223,7 @@ fn pressed(button: anypad::Button) -> Option<Action> {
         anypad::Button::North => Some(Action::ChooseGame),
         anypad::Button::West => Some(Action::Copy { image: false }),
         anypad::Button::Start => Some(Action::Menu),
+        anypad::Button::Back => Some(Action::Edit(EditKey::Tag)),
         anypad::Button::LeftShoulder => Some(Action::BuildTab(-1)),
         anypad::Button::RightShoulder => Some(Action::BuildTab(1)),
         _ => None,

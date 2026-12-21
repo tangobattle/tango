@@ -11,7 +11,7 @@ use tango_gamesupport_common_dataview::model::{ChipEdit, Edit, SaveModel};
 use tango_gamesupport_common_dataview::save::{Chip, ChipCode};
 use tango_gamesupport_common_ui::rows::{chip_detail, chip_line, chip_name, list};
 use tango_gamesupport_common_ui::words::{grouped, named, said};
-use tango_gamesupport_common_ui::{Detail, GameUi, Hints, Lists, Row, State, Tab, Then};
+use tango_gamesupport_common_ui::{Detail, GameUi, Lists, Row, State, Tab, Then};
 use tango_i18n::t;
 use tango_ui::{BuildCount, BuildData, BuildLine, BuildPage, EditRow};
 use unic_langid::LanguageIdentifier;
@@ -347,11 +347,67 @@ impl GameUi for ProgramDeck<'_> {
             code: ChipCode::Star,
         };
         let put = ChipEdit::SetChip { slot, chip: Some(chip) };
-        Then::Edit(Edit::Chips(put), Some(row_of(slot)))
+        Then::Edit(vec![Edit::Chips(put)], Some(row_of(slot)))
+    }
+
+    /// A navi goes in the navi's slot, a program in any other; and programs
+    /// trade places.
+    fn lands(&self, from: Row, onto: usize, state: &State) -> Option<usize> {
+        let slot = slot_on(onto)?;
+        let goes = match from {
+            Row::Right(at) => NAVI_CHIP_IDS.contains(state.offered.get(at)?) == (slot == NAVI_SLOT),
+            Row::Left(at) => at != onto && slot_on(at)? != NAVI_SLOT && slot != NAVI_SLOT,
+        };
+        goes.then_some(onto)
+    }
+
+    fn dropped(&self, lang: &LanguageIdentifier, from: Row, onto: usize, state: &mut State) -> Then {
+        let Some(slot) = slot_on(onto) else {
+            return Then::Nothing;
+        };
+        let from = match from {
+            Row::Left(at) => slot_on(at),
+            Row::Right(_) => {
+                let was = state.slot.replace(slot);
+                let then = self.enter(lang, from, state);
+                if matches!(then, Then::Say(_)) {
+                    state.slot = was;
+                }
+                return then;
+            }
+        };
+        let held = |slot: usize| self.chips.get(slot).copied().flatten().map(|(id, _)| id);
+        let Some((from, id)) = from.and_then(|from| Some((from, held(from)?))) else {
+            return Then::Nothing;
+        };
+        let other = held(slot);
+        // (Between the run and R or L, each has to fit where it goes.
+        // Within either, what the deck costs stays the same.)
+        if (from < R_SLOT) != (slot < R_SLOT) {
+            let why_not = |slot, id| build::candidate_violations(self.save, self.assets, slot, id);
+            let mut why = why_not(slot, id);
+            why.extend(other.into_iter().flat_map(|other| why_not(from, other)));
+            if !why.is_empty() {
+                let why: Vec<String> = why.into_iter().map(|kind| reason(lang, kind)).collect();
+                return Then::Say(why.join(" "));
+            }
+        }
+        state.slot = None;
+        let set = |slot, id: Option<usize>| {
+            let code = ChipCode::Star;
+            let chip = id.map(|id| Chip { id, code });
+            Edit::Chips(ChipEdit::SetChip { slot, chip })
+        };
+        // (Out first: each goes back in as the copy it was.)
+        let mut edits = vec![set(from, None), set(slot, None), set(slot, Some(id))];
+        edits.extend(other.map(|other| set(from, Some(other))));
+        Then::Edit(edits, Some(onto))
     }
 
     fn remove(&self, at: usize) -> Option<Edit> {
-        let slot = slot_on(at)?;
+        self.slots().nth(at)?.1?;
+        // (A deck always has its navi.)
+        let slot = slot_on(at).filter(|&slot| slot != NAVI_SLOT)?;
         Some(Edit::Chips(ChipEdit::SetChip { slot, chip: None }))
     }
 
@@ -364,15 +420,11 @@ impl GameUi for ProgramDeck<'_> {
         state.slot.take().map_or(0, row_of)
     }
 
-    fn hints(&self, lang: &LanguageIdentifier, row: Row, state: &State) -> Hints {
-        Hints {
-            enter: match row {
-                Row::Left(_) => t!(lang, "hint-replace"),
-                Row::Right(_) if state.slot.is_some() => t!(lang, "hint-put-in"),
-                Row::Right(_) => t!(lang, "hint-choose"),
-            },
-            switch: false,
-            remove: matches!(row, Row::Left(_)),
+    fn enter_hint(&self, lang: &LanguageIdentifier, row: Row, state: &State) -> String {
+        match row {
+            Row::Left(_) => t!(lang, "hint-replace"),
+            Row::Right(_) if state.slot.is_some() => t!(lang, "hint-put-in"),
+            Row::Right(_) => t!(lang, "hint-choose"),
         }
     }
 }

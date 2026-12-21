@@ -8,7 +8,7 @@ use tango_gamesupport_bn4_dataview::edit::PatchCard4Edit;
 use tango_gamesupport_bn4_dataview::rom::{Assets, PatchCard4Info};
 use tango_gamesupport_bn4_dataview::save::Save;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
-use tango_gamesupport_common_ui::{rows, words, Detail, GameUi, Hints, Lists, Row, State, Tab, Then};
+use tango_gamesupport_common_ui::{rows, words, Detail, GameUi, Lists, Row, State, Tab, Then};
 use tango_i18n::t;
 use tango_ui::{BuildData, CardRow, EditRow};
 use unic_langid::LanguageIdentifier;
@@ -229,34 +229,42 @@ impl GameUi for ModCards<'_> {
                 Then::Right(state.offered.iter().position(goes_in).unwrap_or(0))
             }
             Row::Right(at) => match state.offered.get(at) {
-                Some(id) => Then::Edit(edit(PatchCard4Edit::AddCard { id: *id }), None),
+                Some(id) => Then::Edit(vec![edit(PatchCard4Edit::AddCard { id: *id })], None),
                 None => Then::Nothing,
             },
         }
     }
 
+    /// A card goes in its own slot, wherever it is let go.
+    fn lands(&self, from: Row, _onto: usize, state: &State) -> Option<usize> {
+        match from {
+            Row::Right(at) => Some(self.assets.patch_card4(*state.offered.get(at)?)?.slot as usize),
+            Row::Left(_) => None,
+        }
+    }
+
+    fn dropped(&self, lang: &LanguageIdentifier, from: Row, _onto: usize, state: &mut State) -> Then {
+        self.enter(lang, from, state)
+    }
+
     fn remove(&self, slot: usize) -> Option<Edit> {
+        self.save.view_patch_card4s().patch_card(slot)?;
         Some(edit(PatchCard4Edit::RemoveCard { slot }))
     }
 
-    fn switch(&self, slot: usize) -> Option<Edit> {
-        Some(edit(PatchCard4Edit::ToggleCard { slot }))
+    fn switch(&self, slot: usize) -> Option<(bool, Edit)> {
+        let card = self.save.view_patch_card4s().patch_card(slot)?;
+        Some((card.enabled, edit(PatchCard4Edit::ToggleCard { slot })))
     }
 
     fn clear(&self, _state: &mut State) -> Edit {
         edit(PatchCard4Edit::ClearAll)
     }
 
-    fn hints(&self, lang: &LanguageIdentifier, row: Row, _state: &State) -> Hints {
-        let left = matches!(row, Row::Left(_));
-        Hints {
-            enter: if left {
-                t!(lang, "hint-replace")
-            } else {
-                t!(lang, "hint-put-in")
-            },
-            switch: left,
-            remove: left,
+    fn enter_hint(&self, lang: &LanguageIdentifier, row: Row, _state: &State) -> String {
+        match row {
+            Row::Left(_) => t!(lang, "hint-replace"),
+            Row::Right(_) => t!(lang, "hint-put-in"),
         }
     }
 }

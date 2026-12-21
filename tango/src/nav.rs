@@ -122,6 +122,10 @@ impl List {
     }
 }
 
+/// How far from a thing the pointer is still over it, for a row being
+/// dragged there.
+const NEAR: f32 = 16.0;
+
 /// Where every focusable thing on screen is. The UI fills it; a control
 /// leaves it when it is destroyed ([`Token`]).
 #[derive(Default)]
@@ -305,6 +309,32 @@ impl Registry {
             }
             None => self.items.get(key).map(|i| i.rect),
         }
+    }
+
+    /// Whether a point is over control or list `id`, or near it.
+    pub fn over(&self, id: &str, (x, y): (f32, f32)) -> bool {
+        let list = self.lists.get(id).map(|l| l.view.rect);
+        let rect = list.or_else(|| self.items.get(&Key::new(id, 0)).map(|i| i.rect));
+        rect.is_some_and(|r| {
+            (r.x - NEAR..=r.right() + NEAR).contains(&x) && (r.y - NEAR..=r.bottom() + NEAR).contains(&y)
+        })
+    }
+
+    /// The row of list `id` at a point, which may be past its last; over or
+    /// under the list, the one at that edge of its view. Or the control of
+    /// that name the point is on.
+    pub fn row_at(&self, id: &str, (x, y): (f32, f32)) -> Option<usize> {
+        let Some(l) = self.lists.get(id) else {
+            let on = |r: Rect| (r.x..r.right()).contains(&x) && (r.y..r.bottom()).contains(&y);
+            let (key, _) = self.items.iter().find(|(k, i)| k.id == id && on(i.rect))?;
+            return usize::try_from(key.index).ok();
+        };
+        let view = l.view.rect;
+        if l.pitch <= 0.0 || !(view.x - NEAR..=view.right() + NEAR).contains(&x) {
+            return None;
+        }
+        let down = (y - view.y).min(view.h - 1.0).max(0.0);
+        Some(((down + l.view.scroll) / l.pitch) as usize)
     }
 
     /// The page `id` is in: the one with the longest name that begins
@@ -1122,6 +1152,27 @@ mod tests {
 
     /// While a scope is open the focus goes to nothing outside it, and it
     /// comes back where it was as the scope closes.
+    #[test]
+    fn a_point_is_on_a_row_of_a_scrolled_list() {
+        let registry = Rc::new(RefCell::new(Registry::default()));
+        let _list = Registry::register(&registry, "list", 0, NavKind::List);
+        Registry::page(&registry, "list", rect(100.0, 100.0, 200.0, 90.0), 300.0, 30.0);
+        Registry::list(&registry, "list", 10, 30.0, 28.0, 30.0, 200.0);
+        let _card = Registry::register(&registry, "card", 3, NavKind::Button);
+        Registry::place(&registry, "card", 3, rect(400.0, 0.0, 50.0, 50.0), true);
+        let r = registry.borrow();
+        assert_eq!(r.row_at("list", (150.0, 101.0)), Some(1));
+        assert_eq!(r.row_at("list", (150.0, 170.0)), Some(3));
+        // Over and under it, the rows at its edges; beside it, none.
+        assert_eq!(r.row_at("list", (150.0, 0.0)), Some(1));
+        assert_eq!(r.row_at("list", (150.0, 900.0)), Some(3));
+        assert_eq!(r.row_at("list", (400.0, 120.0)), None);
+        assert_eq!(r.row_at("card", (410.0, 10.0)), Some(3));
+        assert_eq!(r.row_at("card", (460.0, 10.0)), None);
+        assert!(r.over("list", (90.0, 195.0)));
+        assert!(!r.over("list", (60.0, 120.0)));
+    }
+
     #[test]
     fn a_scope_holds_the_focus_until_it_closes() {
         let mut nav = Nav::new(|| {});
