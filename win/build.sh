@@ -26,13 +26,18 @@ function cleanup {
 trap cleanup EXIT
 cleanup
 
-# The machine this runs on is what it builds for. (Git Bash is itself an
-# x64 program on both, so it is the system that is asked.)
-case "$(cmd //c 'echo %PROCESSOR_ARCHITEW6432%%PROCESSOR_ARCHITECTURE%')" in
-*ARM64*) target_arch=aarch64 channel=win-arm64 ;;
-*) target_arch=x86_64 channel=win-x64 ;;
+# The machine this runs on is what it builds for. (Rust knows which that is.
+# Git Bash is an x64 program on ARM too, and what it runs is told the machine
+# is x64.)
+target=$(rustc -vV | sed -n 's/^host: //p' | tr -d '\r')
+case "$target" in
+aarch64-*) target_arch=aarch64 channel=win-arm64 ;;
+x86_64-*) target_arch=x86_64 channel=win-x64 ;;
+*)
+    echo "No build for $target" >&2
+    exit 1
+    ;;
 esac
-target="${target_arch}-pc-windows-msvc"
 
 # Build Windows binaries. MSVC target — statically links the MSVC
 # runtime so no mingw DLL bundling is needed.
