@@ -48,7 +48,6 @@ anyhow.workspace = true
 anypad.workspace = true
 chrono = { workspace = true, features = ["clock"] }
 futures.workspace = true
-tokio-util.workspace = true
 image = { workspace = true, features = ["png", "tga"] }
 # The picture's filters, on the CPU.
 hqx = "0.1"
