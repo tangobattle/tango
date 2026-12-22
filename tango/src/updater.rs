@@ -30,7 +30,7 @@ use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use velopack::locator::{auto_locate_app_manifest, LocationContext, VelopackLocator};
 use velopack::sources::FileSource;
-use velopack::{UpdateCheck, UpdateInfo, UpdateManager};
+use velopack::{UpdateCheck, UpdateInfo, UpdateManager, UpdateOptions};
 
 // `per_page` trims the response; 10 is plenty, since we only ever act
 // on the newest release we can run (the page would have to be
@@ -69,6 +69,23 @@ pub enum Status {
     Installing {
         version: String,
     },
+}
+
+/// The channel to update from: the one with the packages for the system and
+/// processor this app was built for (`macos-arm64`, `win-x64`), whichever its
+/// own package was on. A Mac's was `macos-universal` up to 5.2.2, and an app
+/// from there takes its processor's at its next update.
+fn channel(os: &str, arch: &str) -> String {
+    let os = match os {
+        "windows" => "win",
+        os => os,
+    };
+    let arch = match arch {
+        "aarch64" => "arm64",
+        "x86_64" => "x64",
+        arch => arch,
+    };
+    format!("{os}-{arch}")
 }
 
 /// Velopack's part of process startup. Has to come before anything else in
@@ -181,14 +198,19 @@ impl Update {
             .error_for_status()?
             .json::<Vec<GithubRelease>>()
             .await?;
-        let feed_name = format!("releases.{}.json", locator.get_manifest_channel());
+        let channel = channel(std::env::consts::OS, std::env::consts::ARCH);
+        let feed_name = format!("releases.{channel}.json");
         let release = newest_release(releases, &feed_name, allow_prerelease)
             .with_context(|| format!("no release has a {feed_name}"))?;
 
         let staging_dir = locator.get_packages_dir().join("staging");
         tokio::fs::create_dir_all(&staging_dir).await?;
         download(&client, &release, &feed_name, &staging_dir, |_| {}).await?;
-        let manager = UpdateManager::new(FileSource::new(&staging_dir), None, None)?;
+        let options = UpdateOptions {
+            ExplicitChannel: Some(channel),
+            ..Default::default()
+        };
+        let manager = UpdateManager::new(FileSource::new(&staging_dir), Some(options), None)?;
         Ok(match manager.check_for_updates()? {
             UpdateCheck::UpdateAvailable(info) => Some(Self {
                 client,
@@ -323,6 +345,17 @@ mod tests {
 
     fn newest(releases: Vec<GithubRelease>, allow_prerelease: bool) -> Option<String> {
         newest_release(releases, FEED, allow_prerelease).map(|r| r.tag_name)
+    }
+
+    /// As the build scripts name them.
+    #[test]
+    fn each_build_has_a_channel() {
+        assert_eq!(channel("macos", "aarch64"), "macos-arm64");
+        assert_eq!(channel("macos", "x86_64"), "macos-x64");
+        assert_eq!(channel("windows", "x86_64"), "win-x64");
+        assert_eq!(channel("windows", "aarch64"), "win-arm64");
+        assert_eq!(channel("linux", "x86_64"), "linux-x64");
+        assert_eq!(channel("linux", "aarch64"), "linux-arm64");
     }
 
     #[test]

@@ -126,7 +126,13 @@ jobs:
             ./dist/tango-win-*-Setup.exe
             ./dist/tango-win-*.pdb
 
-  release-mac-universal:
+  release-mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, target: aarch64-apple-darwin }
+          - { arch: x64, target: x86_64-apple-darwin }
     runs-on: macos-15
     needs: create-release
     env:
@@ -145,14 +151,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable
-          targets: x86_64-apple-darwin, aarch64-apple-darwin
+          targets: ${{ matrix.target }}
 
-      # See the note in release-windows: after the toolchain, and it
-      # restores both target/aarch64-apple-darwin and
-      # target/x86_64-apple-darwin for the lipo'd universal build.
+      # See the note in release-windows. (Both are built on the same
+      # image, so each has a key of its own.)
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: release-dist
+          shared-key: release-mac-${{ matrix.arch }}
           save-if: false
 
       - uses: actions/setup-dotnet@v4
@@ -174,7 +179,52 @@ jobs:
           python3 -m venv ./macos/venv
           source ./macos/venv/bin/activate
           python3 -m pip install semver==3.0.0-dev3 toml dmgbuild==1.6.7 pyobjc-framework-Quartz mako
-          ./macos/build.sh
+          ./macos/build.sh ${{ matrix.arch }}
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: |
+            ./dist/*-full.nupkg
+            ./dist/releases.macos-*.json
+            ./dist/tango-macos-*.dmg
+
+      # For release-mac-universal.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tango-macos-${{ matrix.arch }}
+          path: target/${{ matrix.target }}/release-dist/tango
+          retention-days: 1
+
+  # The update that moves the apps of 5.2.1 and before, all universal, to
+  # their processor's package (macos/build.sh). 5.2.2 alone needs it: an
+  # app that old goes by way of it, while it is among the 10 newest
+  # releases, which are all that an app looks through.
+  release-mac-universal:
+    runs-on: macos-15
+    needs: release-mac
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install vpk
+        shell: bash
+        run: |
+          dotnet tool install vpk --version "$VPK_VERSION" --tool-path "$RUNNER_TEMP/vpk"
+          echo "$RUNNER_TEMP/vpk" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: |
+          python3 -m venv ./macos/venv
+          source ./macos/venv/bin/activate
+          python3 -m pip install semver==3.0.0-dev3 toml mako
+          ./macos/build.sh universal tango-macos-arm64/tango tango-macos-x64/tango
 
       - uses: softprops/action-gh-release@v2
         with:
@@ -182,7 +232,6 @@ jobs:
           files: |
             ./dist/*-full.nupkg
             ./dist/releases.macos-universal.json
-            ./dist/tango-macos.dmg
 
   release-linux:
     # Pin to Ubuntu 22.04 so the produced binary links against an older glibc

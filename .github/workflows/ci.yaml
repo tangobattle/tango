@@ -70,7 +70,13 @@ jobs:
       - name: Check
         run: cargo check --bin tango --features gamesupport-all --profile release-dist --target ${{ matrix.target }}
 
-  check-mac-universal:
+  check-mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, target: aarch64-apple-darwin }
+          - { arch: x64, target: x86_64-apple-darwin }
     runs-on: macos-15
     env:
       CMAKE_POLICY_VERSION_MINIMUM: 3.5
@@ -86,19 +92,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable
-          targets: x86_64-apple-darwin, aarch64-apple-darwin
+          targets: ${{ matrix.target }}
 
+      # (Both are built on the same image, so each has a key of its own.)
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: release-dist
+          shared-key: release-mac-${{ matrix.arch }}
           cache-on-failure: true
 
-      # Both halves of the lipo'd universal build, since each triple gets
-      # its own target subdirectory and its own vendored C++.
       - name: Check
-        run: |
-          cargo check --bin tango --features gamesupport-all --profile release-dist --target aarch64-apple-darwin
-          cargo check --bin tango --features gamesupport-all --profile release-dist --target x86_64-apple-darwin
+        run: cargo check --bin tango --features gamesupport-all --profile release-dist --target ${{ matrix.target }}
 
   # Fills web.yaml's deploy-web cache. Its own shared-key rather than
   # release-dist: a shared-key names ONE cache entry per image, so this
