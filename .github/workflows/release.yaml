@@ -327,8 +327,7 @@ jobs:
   # AltStore source that names it. AltStore reads the latest release's:
   # https://github.com/tangobattle/tango/releases/latest/download/altstore.json
   release-ios:
-    # (macos-15's Xcode builds the emulators for the wrong iOS.)
-    runs-on: macos-26
+    runs-on: macos-15
     needs: create-release
     env:
       CMAKE_POLICY_VERSION_MINIMUM: 3.5
