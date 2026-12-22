@@ -304,6 +304,7 @@ impl App {
         view.set_can_file(files.as_ref().is_some_and(|files| files.rows.len() > 1));
         view.set_file(files.map(|files| files.now()).unwrap_or_default().into());
         view.set_changed(editing.changed);
+        view.set_legal(broken.is_empty());
         view.set_message(editing.message.as_str().into());
         // (What is wrong on the tab shown; or that something is on another.)
         let mut problems = crate::violations::on_tab(&lang, model, editing.page().tab());
@@ -1576,11 +1577,16 @@ impl App {
 
     // ---- Done ----
 
-    /// Save: the save written, and read again.
+    /// Save: the save written, and read again. (Not one that breaks its
+    /// game's rules.)
     fn save_edit(&mut self) {
         // (A part taken off the NaviCust and not put down goes back.)
         self.drop_held();
         let Some(model) = &mut self.library.model else { return };
+        if !build_view::broken(model).is_empty() {
+            self.show_edit();
+            return;
+        }
         model.save.rebuild_checksum();
         let sram = model.save.to_sram_dump();
         let path = model.save_path.clone();

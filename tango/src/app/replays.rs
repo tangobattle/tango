@@ -240,6 +240,7 @@ impl App {
 
     pub(super) fn show_replays(&mut self) {
         let lang = &self.config.language;
+        self.ui.global::<ReplaysView>().set_in_lobby(self.in_lobby());
         let folder = self.config.library.replays_path();
         let scanned = self.library.catalog.replays.read();
         let state = &mut self.replays;
@@ -1063,6 +1064,10 @@ impl App {
     /// off), 2 failed (to try again).
     fn watchable(&self, r: &ScannedReplay) -> (bool, String, i32) {
         let lang = &self.config.language;
+        // (A match can begin from a lobby at any moment.)
+        if self.in_lobby() {
+            return (false, t!(lang, "replays-watch-in-lobby"), 0);
+        }
         let roms = self.library.catalog.roms.read();
         let patches = self.library.catalog.patches.read();
         let mut note = String::new();
@@ -1238,7 +1243,7 @@ impl App {
                 return;
             }
             Control::ReplaysQueuePlay => {
-                if self.playing.is_none() && !self.replays.queue.is_empty() {
+                if self.playing.is_none() && !self.in_lobby() && !self.replays.queue.is_empty() {
                     let next = self.replays.queue.remove(0);
                     self.replays.chosen = Some(next.clone());
                     self.show_replays();
@@ -1331,7 +1336,7 @@ impl App {
     /// Watch a replay: once the patches it needs are fetched, if they
     /// aren't here.
     pub(super) fn watch(&mut self, path: PathBuf) {
-        if self.playing.is_some() {
+        if self.playing.is_some() || self.in_lobby() {
             return;
         }
         let missing = self.missing_patches(&path);

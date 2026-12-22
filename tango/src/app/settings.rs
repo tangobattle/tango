@@ -2,7 +2,7 @@
 
 use super::{report, App, Pick};
 use crate::bindings::{self, Button, Mapping, PadAxis, PadButton, Physical};
-use crate::config::{AccentColor, DsPrimaryScreen, DsScreenStacking, RelayMode, ThemeMode};
+use crate::config::{AccentColor, DsPrimaryScreen, DsScreenStacking, RelayMode, ThemeMode, UI_SCALES};
 use crate::library::STORAGE;
 use crate::nav::Key;
 use crate::t;
@@ -48,6 +48,7 @@ fn section_of(id: Control) -> Option<usize> {
         Control::SettingsPatchUpdates | Control::SettingsPatchRepo => 1,
         Control::SettingsWindowSize
         | Control::SettingsFullscreen
+        | Control::SettingsUiScale
         | Control::SettingsFractionalScaling
         | Control::SettingsVideoFilter
         | Control::SettingsHideBorder
@@ -90,6 +91,7 @@ impl App {
                 .unwrap_or_default()
                 .into(),
         );
+        view.set_ui_scale(scale_name(self.config.host.ui_scale).into());
         view.set_video_filter(Filter::from_key(&self.config.host.video_filter).name().into());
         view.set_hide_border(self.config.host.hide_emulator_border);
         let host = &self.config.host;
@@ -200,6 +202,11 @@ impl App {
                     .collect();
                 self.open_choices(Pick::WindowSize, rows);
             }
+            Control::SettingsUiScale => {
+                let chosen = self.config.host.ui_scale;
+                let rows = UI_SCALES.iter().map(|&s| (scale_name(s), s == chosen)).collect();
+                self.open_choices(Pick::UiScale, rows);
+            }
             Control::SettingsVideoFilter => {
                 let chosen = Filter::from_key(&self.config.host.video_filter);
                 let rows = Filter::ALL
@@ -215,6 +222,7 @@ impl App {
             Control::SettingsStreamerMode => {
                 self.config.host.streamer_mode ^= true;
                 self.changed_setting("streamer_mode");
+                self.show_lobby();
             }
             Control::SettingsPrerelease => {
                 // (It counts from the next start, when the app looks again.)
@@ -380,6 +388,12 @@ impl App {
                 self.config.host.last_window_size = Some((w as f32, h as f32));
                 self.changed_setting("last_window_size");
             }
+            Pick::UiScale => {
+                let Some(&scale) = UI_SCALES.get(at) else { return };
+                self.config.host.ui_scale = scale;
+                crate::fit(&self.ui, scale);
+                self.changed_setting("ui_scale");
+            }
             Pick::VideoFilter => {
                 let Some(f) = Filter::ALL.get(at) else { return };
                 self.config.host.video_filter = f.key().to_string();
@@ -475,6 +489,7 @@ impl App {
                 let name = text.trim();
                 self.config.host.nickname = (!name.is_empty()).then(|| name.to_string());
                 self.config.changed("nickname");
+                self.reconcile();
             }
             Control::SettingsPatchRepo => {
                 view.set_patch_repo(text.as_str().into());
@@ -597,6 +612,10 @@ pub(super) const WINDOW_SIZES: [(u32, u32); 10] = [
 
 fn size_name(width: u32, height: u32) -> String {
     format!("{width}×{height}")
+}
+
+fn scale_name(scale: f32) -> String {
+    format!("{}%", (scale * 100.0).round())
 }
 
 fn theme_name(lang: &LanguageIdentifier, theme: ThemeMode) -> String {

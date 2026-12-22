@@ -115,6 +115,8 @@ export global EditView {
     in property <string> message;
     in property <string> problems;
     in property <bool> changed;
+    // Nothing in it breaks the game's rules: only then is it saved.
+    in property <bool> legal: true;
 
     // The left list: the folder, the parts installed, the cards.
     in property <string> left-title;

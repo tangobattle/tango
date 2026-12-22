@@ -24,6 +24,7 @@ export global SettingsView {
     in property <string> theme;
     in property <string> accent;
     in property <string> window-size;
+    in property <string> ui-scale;
     in property <string> video-filter;
     in property <bool> hide-border;
     in property <string> nickname;
@@ -367,6 +368,14 @@ export component SettingsScreen inherits Rectangle {
                 Switch {
                     checked: SettingsView.fullscreen;
                     nav: Control.settings-fullscreen;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-ui-scale");
+                Picker {
+                    text: SettingsView.ui-scale;
+                    label: Tr.t("settings-ui-scale");
+                    nav: Control.settings-ui-scale;
                 }
             }
             Setting {

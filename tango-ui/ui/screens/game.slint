@@ -1272,6 +1272,16 @@ export component GameScreen inherits Rectangle {
                 font-size: 15px;
                 horizontal-alignment: center;
             }
+
+            HorizontalLayout {
+                alignment: center;
+                padding-top: 12px;
+                Button {
+                    kind: ButtonKind.danger;
+                    text: Tr.up("playback-disconnect");
+                    nav: Control.reconnect-quit;
+                }
+            }
         }
     }
 

@@ -59,6 +59,8 @@ export global ReplaysView {
     in property <string> meta;
     in property <string> file;
     in property <bool> can-watch;
+    // (A replay isn't begun from a lobby.)
+    in property <bool> in-lobby;
     // Why it can't be watched, or how its patch's download goes.
     in property <string> watch-note;
     // Its patches' downloads: 0 none, 1 running, 2 failed.
@@ -517,7 +519,7 @@ export component ReplaysScreen inherits Rectangle {
                     pad: 14px;
                     kind: ButtonKind.main;
                     text: Tr.up("replays-queue-play");
-                    enabled: ReplaysView.queue[0].gone == false;
+                    enabled: ReplaysView.queue[0].gone == false && !ReplaysView.in-lobby;
                     nav: Control.replays-queue-play;
                 }
 

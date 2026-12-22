@@ -210,13 +210,15 @@ export component LobbyColumn inherits Rectangle {
                     text: Tr.up("lobby-code-label");
                 }
 
+                // (All of it, to be read out or typed: past the room
+                // there is, it goes on a line under, after a dash.)
                 if LobbyView.direct == "": Text {
                     text: LobbyView.code;
                     color: Theme.text;
                     font-family: Theme.display;
                     font-size: 24px;
                     font-weight: 700;
-                    overflow: elide;
+                    wrap: word-wrap;
                 }
 
                 if LobbyView.direct != "": Text {

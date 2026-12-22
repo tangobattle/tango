@@ -75,6 +75,8 @@ export global PlayView {
     in property <bool> can-fight;
     in property <bool> can-edit;
     in property <string> link-code;
+    // (Streamer mode: the code typed is hidden.)
+    in property <bool> code-hidden;
 
     // The game chooser, over the screen: `games.*`.
     in property <bool> choosing;
@@ -658,6 +660,7 @@ component WidePlay inherits Rectangle {
             height: 52px;
             text: PlayView.link-code;
             placeholder: Tr.t("play-link-code");
+            secret: PlayView.code-hidden;
             nav: Control.link;
         }
 
@@ -848,6 +851,7 @@ component PhonePlay inherits Rectangle {
                 height: 52px;
                 text: PlayView.link-code;
                 placeholder: Tr.t("lobby-code-label");
+                secret: PlayView.code-hidden;
                 nav: Control.link;
             }
 

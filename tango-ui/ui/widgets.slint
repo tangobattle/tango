@@ -490,6 +490,8 @@ export component Field inherits Rectangle {
     in property <string> placeholder;
     in property <bool> enabled: true;
     in property <bool> error;
+    // What is in it is not shown (a stream's watchers mustn't see it).
+    in property <bool> secret;
     out property <bool> editing: hit.focused && Nav.editing;
     property <int> seq: Nav.edit-seq;
     property <length> scroll;
@@ -513,7 +515,7 @@ export component Field inherits Rectangle {
         x: 14px;
         width: parent.width - 28px;
         visible: !root.editing;
-        text: root.text == "" ? root.placeholder : root.text;
+        text: root.text == "" ? root.placeholder : root.secret ? "••••••" : root.text;
         color: root.text == "" || !root.enabled ? Theme.dim : Theme.text;
         font-size: 14px;
         vertical-alignment: center;
@@ -533,6 +535,7 @@ export component Field inherits Rectangle {
             font-size: 14px;
             vertical-alignment: center;
             single-line: true;
+            input-type: root.secret ? InputType.password : InputType.text;
             text-cursor-width: 2px;
             selection-background-color: Theme.control;
             selection-foreground-color: Theme.text;

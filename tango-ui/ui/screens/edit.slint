@@ -141,7 +141,7 @@ component WideEdit inherits Rectangle {
             kind: ButtonKind.main;
             font-size: 18px;
             text: Tr.up("save-edit-save");
-            enabled: EditView.changed;
+            enabled: EditView.changed && EditView.legal;
             nav: Control.edit-save;
         }
 
@@ -240,7 +240,7 @@ component PhoneEdit inherits Rectangle {
             kind: ButtonKind.main;
             font-size: 16px;
             text: Tr.up("save-edit-save");
-            enabled: EditView.changed;
+            enabled: EditView.changed && EditView.legal;
             nav: Control.edit-save;
         }
 

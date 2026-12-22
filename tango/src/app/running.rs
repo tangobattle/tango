@@ -1019,6 +1019,8 @@ impl App {
                 self.ask_disconnect()
             }
             Control::MenuQuit => self.end_game(),
+            // (Asked already: the link went, and it is waited for.)
+            Control::ReconnectQuit => self.end_game(),
             Control::MenuDelay => self.step_menu_delay(1),
             Control::MenuSwap => self.swap_sides(),
             Control::MenuLink => self.toggle_link(),

@@ -126,9 +126,10 @@ fn run_page() -> Result<(), Error> {
         web::defer_canvas_focus(canvas);
         web::mend_pointers(canvas);
     }
+    let zoom = config.host.ui_scale;
     let window = open(config, None)?;
     window.ui.show()?;
-    fit(&window.ui);
+    fit(&window.ui, zoom);
     if let Some(canvas) = &canvas {
         let ui = window.ui.as_weak();
         web::follow_field(canvas, move || {
@@ -181,7 +182,6 @@ fn open(config: config::Config, link_code: Option<String>) -> Result<Window, Err
 
     // The keys, before Slint sees them, and what says the pointer was used.
     let state = Rc::downgrade(&app);
-    let weak = ui.as_weak();
     ui.window().on_winit_window_event(move |_, event| {
         use winit::event::WindowEvent;
         let Some(app) = state.upgrade() else {
@@ -205,11 +205,8 @@ fn open(config: config::Config, link_code: Option<String>) -> Result<Window, Err
             WindowEvent::Moved(_) => app.moved(),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 // (Once Slint has taken the new size.)
-                let (weak, state) = (weak.clone(), state.clone());
+                let state = state.clone();
                 slint::Timer::single_shot(Duration::ZERO, move || {
-                    if let Some(ui) = weak.upgrade() {
-                        fit(&ui);
-                    }
                     if let Some(app) = state.upgrade() {
                         if let Ok(mut app) = app.try_borrow_mut() {
                             app.resized();
@@ -268,7 +265,7 @@ fn run_app() -> Result<(), Error> {
         })
         .select()?;
 
-    let size = geometry.size;
+    let (size, zoom) = (geometry.size, config.host.ui_scale);
     let window = open(config, link_code)?;
     let (ui, app) = (&window.ui, &window.app);
 
@@ -295,7 +292,7 @@ fn run_app() -> Result<(), Error> {
             let _ = window.request_inner_size(winit::dpi::LogicalSize::new(width as f64, height as f64));
         });
     }
-    fit(ui);
+    fit(ui, zoom);
     // (The window is up with the size it was given: it's fine to give
     // again.)
     let state = Rc::downgrade(app);
@@ -334,8 +331,10 @@ const UPRIGHT: (f32, f32) = (400.0, 720.0);
 const PHONE_WIDTH: f64 = 900.0;
 
 /// Set the window's scale so the reference size fits it whole: a larger
-/// window is the same screen larger.
-fn fit(ui: &AppWindow) {
+/// window is the same screen larger. At a UI scale of `zoom` (1 at most),
+/// the screens are drawn that much smaller, with the room that leaves. (Not
+/// a phone's: it has none to spare.)
+pub(crate) fn fit(ui: &AppWindow, zoom: f32) {
     let window = ui.window();
     let size = window.size();
     if size.width == 0 || size.height == 0 {
@@ -344,7 +343,11 @@ fn fit(ui: &AppWindow) {
     let logical = window.with_winit_window(|w| w.scale_factor()).unwrap_or(1.0);
     let phone = size.height > size.width && f64::from(size.width) / logical < PHONE_WIDTH;
     ui.global::<tango_ui::Theme>().set_phone(phone);
-    let least = if phone { UPRIGHT } else { REFERENCE };
+    let least = if phone {
+        UPRIGHT
+    } else {
+        (REFERENCE.0 / zoom, REFERENCE.1 / zoom)
+    };
     let scale = (size.width as f32 / least.0).min(size.height as f32 / least.1);
     if (window.scale_factor() - scale).abs() < 0.001 {
         return;

@@ -132,6 +132,10 @@ pub struct Host {
     pub ds_screen_stacking: DsScreenStacking,
     pub ds_primary_screen: DsPrimaryScreen,
     pub fractional_scaling: bool,
+    /// How large the screens are drawn, beside the size that fits them to
+    /// the window: 1 is that size.
+    #[serde(deserialize_with = "ui_scale")]
+    pub ui_scale: f32,
     /// A fight's frame delay, kept within what a match takes.
     #[serde(deserialize_with = "frame_delay")]
     pub frame_delay: u32,
@@ -179,6 +183,7 @@ impl Default for Host {
             ds_screen_stacking: DsScreenStacking::Vertical,
             ds_primary_screen: DsPrimaryScreen::Upper,
             fractional_scaling: false,
+            ui_scale: 1.0,
             frame_delay: tango_session::pvp::DEFAULT_FRAME_DELAY,
             last_blind_setup: false,
             theme: ThemeMode::Dark,
@@ -192,6 +197,20 @@ impl Default for Host {
         }
     }
 }
+
+fn ui_scale<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f32, D::Error> {
+    // (The nearest offered: an older Tango's went up to 200%.)
+    let scale = f32::deserialize(d)?;
+    Ok(UI_SCALES
+        .into_iter()
+        .min_by(|a, b| (a - scale).abs().total_cmp(&(b - scale).abs()))
+        .filter(|_| scale.is_finite())
+        .unwrap_or(1.0))
+}
+
+/// The UI scales offered. (None past 1: the screens are drawn as large as
+/// the window lets them be already.)
+pub const UI_SCALES: [f32; 6] = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
 
 fn frame_delay<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
     Ok(tango_session::pvp::clamp_frame_delay(u32::deserialize(d)?))
@@ -474,6 +493,17 @@ mod tests {
         assert_eq!(back["volume"], 0.5);
         assert!(back.get("input_mapping").is_none());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A UI scale read is one offered: an older Tango's larger ones are the
+    /// largest now.
+    #[test]
+    fn a_ui_scale_is_one_offered() {
+        let scale = |json: &str| serde_json::from_str::<Host>(json).unwrap().ui_scale;
+        assert_eq!(scale("{}"), 1.0);
+        assert_eq!(scale(r#"{"ui_scale":1.75}"#), 1.0);
+        assert_eq!(scale(r#"{"ui_scale":0.62}"#), 0.6);
+        assert_eq!(scale(r#"{"ui_scale":0.1}"#), 0.5);
     }
 
     /// A file that can't be understood is never written over.

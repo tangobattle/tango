@@ -129,7 +129,8 @@ impl Control {
             | C::MenuSettings
             | C::MenuSetup
             | C::MenuSwap
-            | C::MenuView => Part::Menu,
+            | C::MenuView
+            | C::ReconnectQuit => Part::Menu,
             C::BarAutoplay
             | C::BarClipClear
             | C::BarClipExport
@@ -182,6 +183,7 @@ impl Control {
             | C::SettingsShowOpponentSetup
             | C::SettingsStreamerMode
             | C::SettingsTheme
+            | C::SettingsUiScale
             | C::SettingsVideoFilter
             | C::SettingsVolume
             | C::SettingsWindowSize => Part::Settings,

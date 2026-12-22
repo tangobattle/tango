@@ -13,6 +13,7 @@ use crate::session;
 use crate::t;
 use futures::StreamExt;
 use slint::ComponentHandle;
+use tango_library::storage::Storage as _;
 use tango_lobby::{compat, Event, Incoming, LinkIdent, MatchmakingParams, Phase};
 use tango_match::analysis::BattleOutcome;
 use tango_net_protocol::control::Settings;
@@ -370,6 +371,7 @@ impl App {
         let on = self.in_lobby();
         let play = self.ui.global::<PlayView>();
         play.set_link_code(self.fight.code.as_str().into());
+        play.set_code_hidden(self.config.host.streamer_mode);
         let typed = self.fight.code.trim().to_lowercase();
         play.set_can_fight(self.can_play() && (typed.is_empty() || LinkIdent::parse(&typed).is_some()));
         self.ui.global::<tango_ui::Shell>().set_lobby_up(on);
@@ -668,7 +670,8 @@ impl App {
         let drawn = chart.iter().any(|r| !r.you.is_empty() || !r.them.is_empty());
         shell.set_results_chart(build_view::list(if drawn { chart } else { vec![] }));
         shell.set_results_max_hp(format!("{max_hp} HP").into());
-        let watchable = results.replay.as_ref().is_some_and(|p| p.exists());
+        // (Written as the match was let go: in a page's store, on a page.)
+        let watchable = results.replay.as_ref().is_some_and(|p| STORAGE.is_file(p));
         shell.set_ask_title(title.into());
         shell.set_ask_body(body.into());
         let (confirm, cancel) = match watchable {

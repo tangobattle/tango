@@ -93,6 +93,7 @@ enum Pick {
     Theme,
     Accent,
     WindowSize,
+    UiScale,
     VideoFilter,
     /// What to do with a console button's bindings, by its row.
     Binding(usize),
@@ -501,13 +502,21 @@ impl App {
         }
     }
 
-    /// The selection changed: it is remembered, read and shown.
+    /// The selection changed: it is remembered, read and shown; and in a
+    /// lobby, the opponent told at once.
     fn chosen(&mut self) {
         self.library.selection.persist(&mut self.config.library);
         self.config.save(&STORAGE);
         self.fetch_missing_patch();
         self.library.load(&self.config);
+        self.reconcile();
         self.show();
+    }
+
+    /// The game, save and patch are being taken into a match: they don't
+    /// change meanwhile.
+    fn loadout_held(&self) -> bool {
+        self.fight.state.handoff_pending()
     }
 
     // ---- What is shown ----
@@ -908,6 +917,7 @@ impl App {
 
     /// The window's size changed (and the scale with it).
     pub fn resized(&mut self) {
+        crate::fit(&self.ui, self.config.host.ui_scale);
         // (Turned on its side, a phone has the saves on the screen itself.)
         if matches!(self.over, Over::Saves) && !self.on_phone() {
             self.close();
@@ -1345,6 +1355,9 @@ impl App {
     // ---- Choosing ----
 
     fn choose_game(&mut self) {
+        if self.loadout_held() {
+            return;
+        }
         let chosen = self.library.selection.family();
         let at = self.families.iter().position(|f| Some(f.family) == chosen).unwrap_or(0);
         self.over = Over::Games;
@@ -1356,6 +1369,9 @@ impl App {
 
     /// On a phone, the saves over the screen, the one chosen marked.
     fn choose_save(&mut self) {
+        if self.loadout_held() {
+            return;
+        }
         let view = self.ui.global::<PlayView>();
         let at = view.get_save().max(0);
         self.over = Over::Saves;
@@ -1395,6 +1411,9 @@ impl App {
     }
 
     fn pick_game(&mut self, at: usize) {
+        if self.loadout_held() {
+            return;
+        }
         let Some(entry) = self.families.get(at).filter(|f| f.owned) else {
             return;
         };
@@ -1408,6 +1427,9 @@ impl App {
     }
 
     fn pick_save(&mut self, at: usize) {
+        if self.loadout_held() {
+            return;
+        }
         let Some(entry) = self.saves.get(at).filter(|s| s.owned) else {
             return;
         };
@@ -1467,6 +1489,9 @@ impl App {
     }
 
     fn pick_patch(&mut self) {
+        if self.loadout_held() {
+            return;
+        }
         let chosen = self.library.selection.patch_name().map(str::to_string);
         let patches = self.library.patches(&self.config);
         let mut rows = vec![PickRow {
@@ -1494,6 +1519,9 @@ impl App {
     }
 
     fn pick_version(&mut self) {
+        if self.loadout_held() {
+            return;
+        }
         let chosen = self.library.selection.patch_version().cloned();
         let versions = self.library.versions();
         let rows: Vec<PickRow> = versions
@@ -1511,6 +1539,9 @@ impl App {
     }
 
     fn save_menu(&mut self) {
+        if self.loadout_held() {
+            return;
+        }
         let lang = &self.config.language;
         let rows: [String; SAVE_MENU] = [
             t!(lang, "save-open-folder"),
@@ -1528,6 +1559,9 @@ impl App {
     }
 
     fn new_save(&mut self) {
+        if self.loadout_held() {
+            return;
+        }
         let lang = &self.config.language;
         let templates = self.library.templates();
         let label = |(game, name): &(GameRef, String)| PickRow {
@@ -1561,6 +1595,7 @@ impl App {
                 | Pick::Theme
                 | Pick::Accent
                 | Pick::WindowSize
+                | Pick::UiScale
                 | Pick::VideoFilter
                 | Pick::Binding(_)
         ) {
@@ -1599,6 +1634,7 @@ impl App {
         let Some(then) = then else { return };
         self.close();
         match then {
+            Then::Patch(_) | Then::Version(_) | Then::New(..) if self.loadout_held() => {}
             Then::Patch(name) => {
                 self.library
                     .selection
