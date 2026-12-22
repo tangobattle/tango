@@ -83,19 +83,20 @@ game's crate in turn whether a save is its game's.
 
 In Slint, each game's crate has a library (`ui/lib.slint`) that exports a
 `SaveView` and a `SaveEdit`: the game's build view and editor, made of the
-parts in `tango-gamesupport-common-ui`'s library (the head, the shared
-pages, the surfaces a game puts its pages on) and its own pages
-(`-bcc-ui`'s `deck.slint`, `-bn5ds-ui`'s `party.slint`). Under them,
-`tango-ui` has the theme, the widgets and the shell, and knows no game; above
-them, `tango-window` has the screens. Each library is built on its own
-(Slint's module builds, still experimental there): its crate builds it as
-`@tango_ui`, `@tango_common_ui` or `@tango_<game>_ui` and names it in its
-`links`, and the crates above import it by that name and share its types and
-globals rather than make their own. Slint takes a type for a library's own
-only from the imports of the file it builds from, so each `ui/lib.slint`
-imports each library it draws on. It makes Rust of the last component a
-library exports and of no other (the crates above build theirs from the
-markup), so each ends with an empty one.
+parts in `tango-gamesupport-common-ui`'s library (the head, the shared pages,
+the surfaces a game puts its pages on) and its own pages (`-bcc-ui`'s
+`deck.slint`, `-bn5ds-ui`'s `party.slint`). Under them, `tango-ui` has the
+theme, the widgets and the shell, and knows no game; above them,
+`tango-window` has the screens. Each library is built on its own (Slint's
+module builds, still experimental there): its crate builds it under the
+crate's own name, `@tango_ui`, `@tango_gamesupport_common_ui` or
+`@tango_gamesupport_<game>_ui`, and names it in its `links`, and the crates
+above import it by that name and share its types and globals rather than
+make their own. Slint takes a type for a library's own only from the imports
+of the file it builds from, so each `ui/lib.slint` imports each library it
+draws on. It makes Rust of the last component a library exports and of no
+other (the crates above build theirs from the markup), so each ends with an
+empty one.
 
 `tango-window` shows a save with its game's `SaveView` and `SaveEdit`,
 chosen by the game's key (`GameUi::key`, the crate's name), around which it

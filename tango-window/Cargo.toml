@@ -6,10 +6,10 @@ license = "GPL-3.0-or-later"
 publish = false
 
 # Tango's window, compiled: `ui/app.slint` and its screens, drawn with the
-# `@tango_ui` and `@tango_common_ui` libraries, and showing each save with
-# its game's view and editor, from the `-ui` crates of whichever games the
-# app is built with (which `build.rs` finds by what Cargo hands it, and
-# doesn't name). A crate of its own so that editing the app's Rust never
+# `@tango_ui` and `@tango_gamesupport_common_ui` libraries, and showing each
+# save with its game's view and editor, from the `-ui` crates of whichever
+# games the app is built with (which `build.rs` finds by what Cargo hands it,
+# and doesn't name). A crate of its own so that editing the app's Rust never
 # recompiles the one large module Slint generates from it.
 
 [features]
@@ -45,3 +45,21 @@ slint-build.workspace = true
 
 [lints]
 workspace = true
+
+# (Drawn with in its Slint, not its Rust: the markup imports these crates'
+# libraries, which Cargo hands this crate's build through them.)
+[package.metadata.cargo-machete]
+ignored = [
+    "tango-ui",
+    "tango-gamesupport-common-ui",
+    "tango-gamesupport-bcc-ui",
+    "tango-gamesupport-bn1-ui",
+    "tango-gamesupport-bn2-ui",
+    "tango-gamesupport-bn3-ui",
+    "tango-gamesupport-bn4-ui",
+    "tango-gamesupport-bn5-ui",
+    "tango-gamesupport-bn5ds-ui",
+    "tango-gamesupport-bn6-ui",
+    "tango-gamesupport-exe45-ui",
+    "tango-gamesupport-exeoss-ui",
+]

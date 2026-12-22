@@ -9,11 +9,11 @@
 //! the patch cards, the auto battle data. The app keeps the focus, the keys
 //! and the save's reading and writing, and asks a tab's page the rest.
 //!
-//! The Slint that shows a save is in `ui/`: here, the parts any game's
-//! save is drawn with, a library the games' crates and the window import as
-//! `@tango_common_ui`; in a game's crate, its `SaveView` and `SaveEdit`,
-//! made of those parts and its own pages. `tango-window` shows a save with
-//! its game's.
+//! The Slint that shows a save is in `ui/`: here, the parts any game's save
+//! is drawn with, a library the games' crates and the window import as
+//! `@tango_gamesupport_common_ui`; in a game's crate, its `SaveView` and
+//! `SaveEdit`, made of those parts and its own pages. `tango-window` shows a
+//! save with its game's.
 
 pub mod edit;
 pub mod rows;

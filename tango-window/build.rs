@@ -15,7 +15,8 @@ struct Game {
 }
 
 impl Game {
-    /// What its parts are called here: `tango_bn6_ui`'s `TangoBn6Ui…`.
+    /// What its parts are called here: `tango_gamesupport_bn6_ui`'s
+    /// `TangoGamesupportBn6Ui…`.
     fn alias(&self) -> String {
         self.name
             .split('_')
@@ -42,7 +43,7 @@ fn main() {
         "// Made by `tango-window/build.rs`: the games the app is built with, each\n\
          // showing its own saves with its library's `SaveView` and `SaveEdit`.\n\n\
          import { BuildControls } from \"@tango_ui\";\n\
-         import { BuildData, EditView, NoBuild } from \"@tango_common_ui\";\n",
+         import { BuildData, EditView, NoBuild } from \"@tango_gamesupport_common_ui\";\n",
     );
     for game in &games {
         let (name, alias) = (&game.name, game.alias());
@@ -77,7 +78,7 @@ fn main() {
         "// Made by `tango-window/build.rs`: the window, `ui/app.slint`, with every\n\
          // library it is drawn with imported here first.\n\n\
          import { Theme } from \"@tango_ui\";\n\
-         import { EditView } from \"@tango_common_ui\";\n",
+         import { EditView } from \"@tango_gamesupport_common_ui\";\n",
     );
     for game in &games {
         window += &format!(

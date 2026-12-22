@@ -1,11 +1,11 @@
-// BN1's saves, as the window shows and edits them: the library it imports
-// as `@tango_bn1_ui`. Every game's library has a `SaveView` and a
+// BN1's saves, as the window shows and edits them: the library it imports as
+// `@tango_gamesupport_bn1_ui`. Every game's library has a `SaveView` and a
 // `SaveEdit`, by those names, and the window shows a save with its game's.
 
 // (Each library this one draws on is imported here, in the file the library
 // is built from: see `tango-gamesupport-common-ui/ui/lib.slint`.)
 import { BuildControls } from "@tango_ui";
-import { BuildBody, BuildSurface, EditPages, EditSurface } from "@tango_common_ui";
+import { BuildBody, BuildSurface, EditPages, EditSurface } from "@tango_gamesupport_common_ui";
 
 // Its build, read only: the pages that games share.
 export component SaveView inherits BuildSurface {

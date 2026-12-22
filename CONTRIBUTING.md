@@ -103,13 +103,15 @@ Within the larger modules:
 - `tango/src/session.rs` starts sessions from library inputs and owns
   their sound, save persistence, and threads (or the page's pump), with
   their teardown.
-- `tango-window/ui` holds the Slint screens, and builds them into the
-  window with the games' save views and editors, from their `-ui` crates,
-  which are made of `tango-gamesupport-common-ui`'s parts and `tango-ui`'s
-  theme and widgets, all imported as Slint libraries. They decide nothing: the app sets their
-  globals and answers their callbacks. For a Slint editor's preview, give
-  each library's name its entry file (`-L tango_ui=tango-ui/ui/lib.slint`,
-  `-L tango_common_ui=tango-gamesupport-common-ui/ui/lib.slint` and so on).
+- `tango-window/ui` holds the Slint screens, and builds them into the window
+  with the games' save views and editors, from their `-ui` crates, which are
+  made of `tango-gamesupport-common-ui`'s parts and `tango-ui`'s theme and
+  widgets, all imported as Slint libraries. They decide nothing: the app sets
+  their globals and answers their callbacks. For a Slint editor's preview,
+  give each library's name its entry file
+  (`-L tango_ui=tango-ui/ui/lib.slint`,
+  `-L tango_gamesupport_common_ui=tango-gamesupport-common-ui/ui/lib.slint`
+  and so on).
 - `tango-session/src/pvp/` separates the public session controls from
   setup, frame driving, network supervision, and recording.
   `replay.rs` holds the playback session; `replay/workers.rs` its three
