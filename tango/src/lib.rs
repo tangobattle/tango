@@ -369,10 +369,16 @@ fn lift(ui: &AppWindow) {
     nav.set_lift(if keyboard > 0.0 { (foot - above).max(0.0) } else { 0.0 });
 }
 
+/// How tall a screen in two columns is, at the least, for Play to have its
+/// list of saves on it: less has a button for them, as a phone's does.
+const LISTED: f32 = 436.0;
+
 /// Set the window's scale so the reference size fits it whole: a larger
-/// window is the same screen larger. At a UI scale of `zoom` (1 at most),
-/// the screens are drawn that much smaller, with the room that leaves. (Not
-/// a phone's: it has none to spare.)
+/// window is the same screen larger. At a UI scale of `zoom` the screens are
+/// drawn that much smaller, with the room that leaves, or larger. Larger,
+/// there is less room than the reference size, and they are laid out as on a
+/// phone. (A phone held upright has none to spare either way; and the first
+/// run's questions, which don't scroll, are never drawn larger.)
 pub(crate) fn fit(ui: &AppWindow, zoom: f32) {
     let window = ui.window();
     let size = window.size();
@@ -384,14 +390,22 @@ pub(crate) fn fit(ui: &AppWindow, zoom: f32) {
     let [left, top, right, bottom] = safe_area(ui);
     let width = (size.width as f32 - left - right).max(1.0);
     let height = (size.height as f32 - top - bottom).max(1.0);
-    let phone = height > width && f64::from(width) / logical < PHONE_WIDTH;
-    ui.global::<tango_ui::Theme>().set_phone(phone);
-    let least = if phone {
+    let first_run = ui.global::<tango_ui::Shell>().get_screen() == tango_ui::Screen::Welcome;
+    let zoom = if first_run { zoom.min(1.0) } else { zoom };
+    let upright = height > width && f64::from(width) / logical < PHONE_WIDTH;
+    let least = if upright {
         UPRIGHT
     } else {
         (REFERENCE.0 / zoom, REFERENCE.1 / zoom)
     };
     let scale = (width / least.0).min(height / least.1);
+    let phone = upright || zoom > 1.0;
+    let split = phone && !upright && (width > height || height / scale < UPRIGHT.1);
+    let theme = ui.global::<tango_ui::Theme>();
+    theme.set_phone(phone);
+    theme.set_split(split);
+    ui.global::<tango_window::PlayView>()
+        .set_saves_listed(!phone || (split && height / scale >= LISTED));
     let nav = ui.global::<tango_ui::Nav>();
     nav.set_safe_left(left / scale);
     nav.set_safe_top(top / scale);

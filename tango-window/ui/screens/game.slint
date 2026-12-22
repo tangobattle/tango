@@ -287,8 +287,8 @@ component PadView inherits Rectangle {
 }
 
 component MenuItem inherits Button {
-    height: 52px;
-    font-size: 16px;
+    height: Theme.split ? 40px : 52px;
+    font-size: Theme.split ? 14px : 16px;
 }
 
 // One of the controls on a replay's bar, drawn as a sign. What it is (and
@@ -1049,7 +1049,7 @@ component Drawer inherits Rectangle {
     }
 
     // (Its inner edge, to drag.)
-    if !Theme.phone: TouchArea {
+    if !Theme.phone || Theme.split: TouchArea {
         x: root.side == 0 ? parent.width - 6px : 0px;
         width: 6px;
         mouse-cursor: ew-resize;
@@ -1068,12 +1068,14 @@ component Drawer inherits Rectangle {
 
 export component GameScreen inherits Rectangle {
     // (The drawers' widths: two leave the game more room than one does. On a
-    // phone one is over the game, as wide as the window.)
-    property <length> mine-w: Theme.phone ? self.width : clamp(Game.mine-width, 280px, self.width * (Game.theirs-shown ? 0.35 : 0.45));
-    property <length> theirs-w: Theme.phone ? self.width : clamp(Game.theirs-width, 280px, self.width * (Game.mine-shown ? 0.35 : 0.45));
-    property <length> below-game: Theme.phone ? 0px : 48px;
+    // phone held upright one is over the game, as wide as the window.)
+    property <bool> covered: Theme.phone && !Theme.split;
+    property <length> mine-w: root.covered ? self.width : min(max(Game.mine-width, 280px), self.width * (Game.theirs-shown ? 0.35 : 0.45));
+    property <length> theirs-w: root.covered ? self.width : min(max(Game.theirs-width, 280px), self.width * (Game.mine-shown ? 0.35 : 0.45));
+    // (Under them, the bar or the hints. In two columns there are no hints.)
+    property <length> below-game: root.covered || (Theme.split && !Game.training-bar) ? 0px : 48px;
     property <length> menu-width: min(480px, root.width - 24px);
-    property <length> item: root.menu-width - (Theme.phone ? 40px : 56px);
+    property <length> item: root.menu-width - (Theme.split ? 32px : Theme.phone ? 40px : 56px);
     property <length> bar-height: Theme.phone ? 124px : 84px;
     property <length> pad-width: min(212px, (root.width - 40px) / 2);
     // Where a match's link is: in the corner of the room the game has (above
@@ -1697,20 +1699,22 @@ export component GameScreen inherits Rectangle {
             y: (parent.height - self.height) / 2;
             width: root.menu-width;
             height: self.preferred-height;
-            padding: Theme.phone ? 20px : 28px;
-            spacing: 12px;
+            // (Six items fit in the least height a UI scale leaves.)
+            padding: Theme.split ? 16px : Theme.phone ? 20px : 28px;
+            spacing: Theme.split ? 6px : 12px;
             Label {
                 text: Game.replay ? Tr.up("tab-replays") : Game.fight ? Tr.up("play-fight") : Game.training ? Tr.up("play-training") : Tr.up("play-solo");
             }
 
             Title {
                 text: Game.title;
+                font-size: Theme.split ? 18px : 22px;
                 wrap: word-wrap;
                 overflow: clip;
             }
 
             Rectangle {
-                height: 6px;
+                height: Theme.split ? 0px : 6px;
             }
 
             MenuItem {
@@ -1761,8 +1765,8 @@ export component GameScreen inherits Rectangle {
             }
             // (Left and right step it, and so do its arrows' clicks.)
             if Game.fight: Rectangle {
-                height: 52px;
-                MenuItem {
+                height: delay.height;
+                delay := MenuItem {
                     width: parent.width;
                     text: Tr.t("settings-netplay-frame-delay").to-uppercase() + ":  " + Game.frame-delay;
                     nav: Control.menu-delay;

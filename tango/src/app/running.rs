@@ -504,13 +504,14 @@ impl App {
         let (mut w, h) = (size.width as f32, size.height as f32);
         // (The build drawers take the sides of the window: the game goes
         // between them, as the window draws them. Two leave the game more
-        // room than one does; and on a phone they are over it.)
-        let phone = self.ui.global::<Theme>().get_phone();
+        // room than one does; and on a phone held upright they are over it.)
+        let theme = self.ui.global::<Theme>();
+        let over = theme.get_phone() && !theme.get_split();
         let most = if playing.shown == [true; 2] { 0.35 } else { 0.45 };
-        let drawer = |width: f32| width.clamp(280.0, w / factor * most) * factor;
+        let drawer = |width: f32| width.max(280.0).min(w / factor * most) * factor;
         let [mine, theirs] = self.config.host.pvp_setup_pane_widths;
-        let left = if playing.shown[0] && !phone { drawer(mine) } else { 0.0 };
-        if playing.shown[1] && !phone {
+        let left = if playing.shown[0] && !over { drawer(mine) } else { 0.0 };
+        if playing.shown[1] && !over {
             w -= drawer(theirs);
         }
         w -= left;
@@ -787,7 +788,7 @@ impl App {
         let Some(playing) = &mut self.playing else { return };
         let had = playing.setup.is_some();
         playing.menu = true;
-        // (On a phone each is as wide as the window: one at a time.)
+        // (On a phone there is room for one at a time.)
         if self.ui.global::<Theme>().get_phone() {
             playing.shown = [false; 2];
         }
@@ -861,8 +862,10 @@ impl App {
         use Control as C;
         let Some(side) = id.side() else { return };
         match id {
-            // (On a phone it is over the game.)
-            C::SetupMineResume | C::SetupTheirsResume if !self.on_phone() => self.resume_beside_setups(),
+            // (On a phone held upright it is over the game.)
+            C::SetupMineResume | C::SetupTheirsResume if !self.on_phone() || self.ui.global::<Theme>().get_split() => {
+                self.resume_beside_setups()
+            }
             C::SetupMineResume | C::SetupTheirsResume | C::SetupMineClose | C::SetupTheirsClose => {
                 self.close_drawer(side)
             }

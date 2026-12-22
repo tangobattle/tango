@@ -71,6 +71,7 @@ impl App {
         self.config.changed("nickname");
         self.config.save(&crate::library::STORAGE);
         self.go_to(Screen::Play);
+        self.resized();
         self.focus_save();
         self.show();
     }

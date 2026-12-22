@@ -435,13 +435,15 @@ component GridBody inherits Rectangle {
     // As narrow as a phone, the board is as wide as there is room for, and
     // it all scrolls.
     property <bool> narrow: root.width < 440px;
-    // (No room for the parts beside the board at its widest: under it,
-    // the board a little over half the height.)
+    // The parts are beside the board, or under it with the board a little
+    // over half the height: whichever leaves the board larger.
     property <length> widest: min(50px, 350px / max(1, root.data.columns));
-    property <bool> under: root.width < root.widest * root.data.columns + 4px + 24px + 240px;
+    property <length> cell-beside: min(min(root.widest, (root.height - 34px) / max(1, root.data.rows)), (root.width - 4px - 24px - 240px) / max(1, root.data.columns));
+    property <length> cell-over: min(root.widest, (root.height * 0.55 - 34px) / max(1, root.data.rows));
+    property <bool> under: root.cell-over > root.cell-beside;
     property <length> cell: root.narrow
         ? min(50px, (root.width - 12px) / max(1, root.data.columns))
-        : min(root.widest, ((root.under ? root.height * 0.55 : root.height) - 34px) / max(1, root.data.rows));
+        : max(root.cell-over, root.cell-beside);
     property <length> grid-width: root.cell * root.data.columns + 4px;
     property <length> grid-height: root.cell * root.data.rows + 4px;
     if !root.narrow: GridBar {
@@ -659,7 +661,7 @@ component CardsBody inherits Rectangle {
 }
 
 // As wide as a button's words are, to tell whether they fit.
-component Words inherits Text {
+export component Words inherits Text {
     visible: false;
     accessible-role: none;
     font-family: Theme.display;

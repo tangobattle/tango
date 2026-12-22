@@ -198,7 +198,9 @@ component Stepper inherits Rectangle {
 // tall as it is, the room under them left: in a tall window there is a lot
 // of it.)
 export component LobbyColumn inherits Rectangle {
-    VerticalLayout {
+    // (How tall it is with all of that.)
+    out property <length> tall: all.preferred-height;
+    all := VerticalLayout {
         alignment: start;
         spacing: Theme.phone ? 8px : 12px;
         if !LobbyView.here: SideBox {
@@ -365,11 +367,11 @@ export component LobbyActions inherits HorizontalLayout {
         nav: Control.lobby-ready;
     }
 
-    // (On a phone it is over them.)
-    if Theme.phone: Rectangle {
+    // (On a phone held upright it is over them.)
+    if Theme.phone && !Theme.split: Rectangle {
         horizontal-stretch: 1;
     }
-    if !Theme.phone: Text {
+    if !Theme.phone || Theme.split: Text {
         horizontal-stretch: 1;
         text: LobbyView.verdict;
         color: LobbyView.verdict-bad ? Theme.bad : Theme.soft;

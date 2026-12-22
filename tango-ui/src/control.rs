@@ -91,6 +91,7 @@ impl Control {
             C::PickClose | C::PickNavi | C::PickRows => Part::Pick,
             C::DialogCancel | C::DialogConfirm | C::DialogField => Part::Dialog,
             C::LobbyBlind
+            | C::LobbyColumn
             | C::LobbyCopy
             | C::LobbyDelay
             | C::LobbyLeave
@@ -249,6 +250,11 @@ impl Control {
     pub fn page(self) -> Option<Control> {
         match self {
             Control::GamesTile | Control::PickNavi => Some(self),
+            Control::LobbyBlind
+            | Control::LobbyCopy
+            | Control::LobbyDelay
+            | Control::LobbyMatchType
+            | Control::LobbySuggest => Some(Control::LobbyColumn),
             // (On the bar over the page.)
             Control::Sections | Control::SettingsResume => None,
             _ if self.part() == Some(Part::Settings) => Some(Control::SettingsPage),

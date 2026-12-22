@@ -5,7 +5,9 @@
 // the window's scale so one `px` here is one unit, whatever the window's
 // size, so nothing in these files multiplies by a scale. A phone held
 // upright (`Theme.phone`) is at least 400 by 720 of them, and a screen there
-// is one column, as wide as it is.
+// is one column, as wide as it is. So it is in a window at a UI scale past
+// 100%, which has less room than the reference size: down to 640 by 400 of
+// them, in two columns (`Theme.split`).
 
 import "../fonts/chakra-petch/ChakraPetch-SemiBold.ttf";
 import "../fonts/chakra-petch/ChakraPetch-Bold.ttf";
@@ -79,8 +81,12 @@ export global Theme {
     // Tracking spreads Latin capitals; it only gaps other scripts.
     in property <bool> tracked: true;
 
-    // The window is a phone's, held upright.
+    // The window has a phone's room: it is one, held upright, or its UI
+    // scale is past 100%.
     in property <bool> phone;
+    // And it is wider than tall, or not as tall as a phone: what goes in one
+    // column on a phone goes in two.
+    in property <bool> split;
     // The room between the window's edge and what is on it; and what the key
     // hints take of its height.
     out property <length> margin: root.phone ? 16px : 32px;

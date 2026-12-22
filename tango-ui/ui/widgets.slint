@@ -2,7 +2,7 @@
 // text already translated (`Tr.t`), and sizes itself to it: a translation
 // is often longer than the English.
 
-import { Theme, Tr } from "theme.slint";
+import { Host, Theme, Tr } from "theme.slint";
 import { Control, Nav, NavKind, Focusable } from "nav.slint";
 import { Icon, Keys, Sign } from "sign.slint";
 
@@ -591,8 +591,8 @@ export component Field inherits Rectangle {
 // ---- What scrolls ----------------------------------------------------
 
 // What a list or a page does besides holding what it scrolls: it is
-// registered for the focus, tells the app where it is, and scrolls what
-// the app asks for into view.
+// registered for the focus, tells the app where it is, scrolls what the app
+// asks for into view, and has the bar at the right.
 component Scroller inherits Rectangle {
     in property <Control> nav;
     in property <bool> list;
@@ -614,13 +614,43 @@ component Scroller inherits Rectangle {
             Nav.list(root.nav, root.count, root.pitch, root.row-height, root.scroll, root.view-width);
         }
     }
-    Rectangle {
-        x: parent.width - 4px;
-        y: root.content > 0 ? parent.height * root.scroll / root.content-height : 0px;
-        width: 4px;
-        height: parent.height * root.height / root.content-height;
-        visible: root.content > root.height + 0.5px;
-        background: Theme.control;
+    function scroll-to(y: length) {
+        root.content-y = clamp(-y, min(0px, root.height - root.content-height), 0px);
+    }
+
+    // The bar. A press on it brings its grip there, and the grip follows the
+    // pointer from then on, by where it was taken hold of. (Not on a phone:
+    // a finger scrolls what is in it.)
+    if root.content > root.height + 0.5px: bar := TouchArea {
+        property <length> grip: min(self.height, max(28px, self.height * root.height / root.content-height));
+        // How far the grip goes, and what is scrolled as it does.
+        property <length> way: max(1px, self.height - self.grip);
+        property <length> far: root.content-height - root.height;
+        property <length> at: self.way * clamp(root.scroll / self.far, 0, 1);
+        property <length> held;
+        x: parent.width - self.width;
+        width: 12px;
+        enabled: !Host.mobile;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                self.held = self.mouse-y >= self.at && self.mouse-y <= self.at + self.grip ? self.mouse-y - self.at : self.grip / 2;
+                root.scroll-to(self.far * ((self.mouse-y - self.held) / self.way));
+            }
+        }
+        moved => {
+            root.scroll-to(self.far * ((self.mouse-y - self.held) / self.way));
+        }
+        scroll-event(e) => {
+            root.scroll-to(root.scroll - e.delta-y);
+            return accept;
+        }
+        Rectangle {
+            x: parent.width - self.width;
+            y: bar.at;
+            width: bar.has-hover || bar.pressed ? 8px : 4px;
+            height: bar.grip;
+            background: bar.has-hover || bar.pressed ? Theme.action : Theme.control;
+        }
     }
 
     init => {
@@ -643,7 +673,7 @@ component Scroller inherits Rectangle {
         place();
     }
     changed content => {
-        root.content-y = clamp(root.content-y, min(0px, root.height - root.content-height), 0px);
+        root.scroll-to(root.scroll);
         place();
     }
     changed scroll => {
@@ -651,7 +681,7 @@ component Scroller inherits Rectangle {
     }
     changed seq => {
         if Nav.reveal-id == root.nav {
-            root.content-y = clamp(root.content-y - Nav.reveal-dy, min(0px, root.height - root.content-height), 0px);
+            root.scroll-to(root.scroll + Nav.reveal-dy);
         }
     }
 }
@@ -772,17 +802,23 @@ export component Row inherits Rectangle {
         if root.icon.width > 0: Pixels {
             source: root.icon;
         }
-        name := Text {
+        Rectangle {
             horizontal-stretch: 1;
-            text: root.text;
-            color: !root.enabled ? Theme.dim : root.on ? Theme.gold : Theme.text;
-            font-family: root.face;
-            font-size: root.font-size;
-            font-weight: 700;
-            vertical-alignment: center;
-            // (A long name takes the two lines a tall row has room for.)
-            wrap: root.height > 3 * root.font-size ? TextWrap.word-wrap : TextWrap.no-wrap;
-            overflow: elide;
+            name := Text {
+                // (A long name takes the two lines a tall row has room for;
+                // a longer one is cut at their end.)
+                property <bool> lines: root.height > 3 * root.font-size;
+                y: (parent.height - self.height) / 2;
+                width: parent.width;
+                height: min(self.preferred-height, self.lines ? 3 * root.font-size : parent.height);
+                text: root.text;
+                color: !root.enabled ? Theme.dim : root.on ? Theme.gold : Theme.text;
+                font-family: root.face;
+                font-size: root.font-size;
+                font-weight: 700;
+                wrap: self.lines ? TextWrap.word-wrap : TextWrap.no-wrap;
+                overflow: elide;
+            }
         }
 
         if root.side != "": Text {

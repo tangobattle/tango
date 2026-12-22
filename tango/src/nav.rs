@@ -514,6 +514,9 @@ pub struct Nav {
     /// The next reveal puts the control at its page's top, `top_room`
     /// below it, rather than just in view.
     reveal_top: Option<f32>,
+    /// Where what has the focus was as the screen began to be laid out
+    /// another way: it is scrolled into view once it has moved.
+    moving: Option<Rect>,
     /// A dialog opened on its text field: the edit begins once the focus
     /// is on it.
     edit_due: bool,
@@ -544,6 +547,7 @@ impl Nav {
             pad: false,
             reveal_due: false,
             reveal_top: None,
+            moving: None,
             edit_due: false,
         }
     }
@@ -656,6 +660,12 @@ impl Nav {
         }
     }
 
+    /// The screen is about to be laid out another way: once it is, what has
+    /// the focus is scrolled into view again.
+    pub fn laid_out_anew(&mut self) {
+        self.moving = self.going().and_then(|key| self.registry.borrow().rect(key));
+    }
+
     /// The focus leaves where it is, to come back later: to where it was
     /// going, if it hadn't landed yet (a dialog can open as the app starts,
     /// or as a screen changes).
@@ -760,6 +770,10 @@ impl Nav {
         }
         let nav = ui.global::<tango_ui::Nav>();
         let rect = self.focus.as_ref().and_then(|k| self.registry.borrow().rect(k));
+        if self.moving.is_some() && rect.is_some() && rect != self.moving {
+            self.moving = None;
+            self.reveal(ui);
+        }
         match self.focus.as_ref().zip(rect) {
             Some((key, rect)) => {
                 nav.set_id(key.id);

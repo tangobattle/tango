@@ -397,7 +397,7 @@ impl App {
             Pick::UiScale => {
                 let Some(&scale) = UI_SCALES.get(at) else { return };
                 self.config.host.ui_scale = scale;
-                crate::fit(&self.ui, scale);
+                self.resized();
                 self.changed_setting("ui_scale");
             }
             Pick::VideoFilter => {

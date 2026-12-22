@@ -930,11 +930,15 @@ impl App {
         }
     }
 
-    /// The window's size changed (and the scale with it).
+    /// The window's size changed (and the scale with it), or the UI scale.
     pub fn resized(&mut self) {
+        let was = self.on_phone();
         crate::fit(&self.ui, self.config.host.ui_scale);
+        if self.on_phone() != was {
+            self.nav.laid_out_anew();
+        }
         // (Turned on its side, a phone has the saves on the screen itself.)
-        if matches!(self.over, Over::Saves) && !self.on_phone() {
+        if matches!(self.over, Over::Saves) && self.saves_listed() {
             self.close();
         }
         // (And its editor both lists.)
@@ -1377,9 +1381,9 @@ impl App {
     /// Put the focus on the save chosen, in its list.
     fn focus_save(&mut self) {
         let at = self.ui.global::<PlayView>().get_save().max(0);
-        match self.on_phone() {
-            true => self.nav.focus(Control::SaveChoose, 0),
-            false => self.nav.focus(Control::Saves, at),
+        match self.saves_listed() {
+            true => self.nav.focus(Control::Saves, at),
+            false => self.nav.focus(Control::SaveChoose, 0),
         }
     }
 
@@ -1417,9 +1421,14 @@ impl App {
         self.show_hints();
     }
 
-    /// Whether the window is a phone's, held upright.
+    /// Whether the window has a phone's room, and its layout.
     fn on_phone(&self) -> bool {
         self.ui.global::<Theme>().get_phone()
+    }
+
+    /// Whether Play has the list of saves on it, and not a button for them.
+    fn saves_listed(&self) -> bool {
+        self.ui.global::<PlayView>().get_saves_listed()
     }
 
     /// Something was chosen in the screen's list: on a phone it takes the

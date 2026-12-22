@@ -132,8 +132,8 @@ pub struct Host {
     pub ds_screen_stacking: DsScreenStacking,
     pub ds_primary_screen: DsPrimaryScreen,
     pub fractional_scaling: bool,
-    /// How large the screens are drawn, beside the size that fits them to
-    /// the window: 1 is that size.
+    /// How large the screens are drawn, beside the size that fits the whole
+    /// of their layout to the window: 1 is that size.
     #[serde(deserialize_with = "ui_scale")]
     pub ui_scale: f32,
     /// A fight's frame delay, kept within what a match takes.
@@ -199,7 +199,7 @@ impl Default for Host {
 }
 
 fn ui_scale<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f32, D::Error> {
-    // (The nearest offered: an older Tango's went up to 200%.)
+    // (The nearest offered.)
     let scale = f32::deserialize(d)?;
     Ok(UI_SCALES
         .into_iter()
@@ -208,9 +208,9 @@ fn ui_scale<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f32, D::Error> {
         .unwrap_or(1.0))
 }
 
-/// The UI scales offered. (None past 1: the screens are drawn as large as
-/// the window lets them be already.)
-pub const UI_SCALES: [f32; 6] = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
+/// The UI scales offered. (Past 1 the screens are laid out as on a phone:
+/// see `fit`.)
+pub const UI_SCALES: [f32; 10] = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.25, 1.5, 1.75, 2.0];
 
 fn frame_delay<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
     Ok(tango_session::pvp::clamp_frame_delay(u32::deserialize(d)?))
@@ -512,13 +512,13 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// A UI scale read is one offered: an older Tango's larger ones are the
-    /// largest now.
+    /// A UI scale read is one offered.
     #[test]
     fn a_ui_scale_is_one_offered() {
         let scale = |json: &str| serde_json::from_str::<Host>(json).unwrap().ui_scale;
         assert_eq!(scale("{}"), 1.0);
-        assert_eq!(scale(r#"{"ui_scale":1.75}"#), 1.0);
+        assert_eq!(scale(r#"{"ui_scale":1.75}"#), 1.75);
+        assert_eq!(scale(r#"{"ui_scale":3.0}"#), 2.0);
         assert_eq!(scale(r#"{"ui_scale":0.62}"#), 0.6);
         assert_eq!(scale(r#"{"ui_scale":0.1}"#), 0.5);
     }

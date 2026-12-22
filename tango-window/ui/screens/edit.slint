@@ -69,20 +69,22 @@ component WideDone inherits Rectangle {
     }
 }
 
-// Under the editor, on a phone.
+// Under the editor, on a phone. (In two columns what was said is beside the
+// buttons.)
 component PhoneDone inherits Rectangle {
     property <length> wide: root.width - 2 * Theme.margin;
+    property <length> buttons: Theme.split ? 300px : root.wide;
     Said {
         x: Theme.margin;
-        y: parent.height - 95px;
-        width: root.wide;
-        height: 34px;
+        y: parent.height - (Theme.split ? 60px : 95px);
+        width: Theme.split ? root.wide - root.buttons - 12px : root.wide;
+        height: Theme.split ? 48px : 34px;
     }
 
     HorizontalLayout {
-        x: Theme.margin;
+        x: Theme.margin + root.wide - root.buttons;
         y: parent.height - 60px;
-        width: root.wide;
+        width: root.buttons;
         height: 48px;
         spacing: 8px;
         Button {
@@ -119,7 +121,7 @@ export component EditScreen inherits Rectangle {
         x: 0;
         y: 0;
         width: parent.width;
-        height: parent.height - (Theme.phone ? 96px : 108px);
+        height: parent.height - (Theme.split ? 60px : Theme.phone ? 96px : 108px);
     }
 
     if Theme.phone: PhoneDone { }

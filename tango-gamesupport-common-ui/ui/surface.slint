@@ -113,10 +113,13 @@ component WideHead inherits Rectangle {
 }
 
 // On a phone: what is in the save, or, once something is to go in it, what
-// can; and under either, the row chosen. (A phone has no room for a page:
-// for any, the list of what is in it.)
+// can; and under either, or in two columns beside it, the row chosen. (A
+// phone has no room for a page: for any, the list of what is in it.)
 component PhoneSurface inherits Rectangle {
     property <length> wide: root.width - 2 * Theme.margin;
+    property <length> strip-wide: Theme.split ? max(300px, (root.wide - 8px) * 0.4) : root.wide;
+    property <length> list-wide: Theme.split ? root.wide - root.strip-wide - 8px : root.wide;
+    property <length> list-end: root.height - 8px - (Theme.split ? 0px : strip.least);
     if !EditView.adding: HorizontalLayout {
         x: Theme.margin;
         y: 8px;
@@ -165,19 +168,20 @@ component PhoneSurface inherits Rectangle {
     if !EditView.adding: PhoneHeld {
         x: Theme.margin;
         y: 94px;
-        width: root.wide;
-        height: strip.y - 8px - self.y;
+        width: root.list-wide;
+        height: root.list-end - self.y;
     }
     if EditView.adding: ChoicePane {
         x: Theme.margin;
         y: 8px;
-        width: root.wide;
-        height: strip.y - 8px - self.y;
+        width: root.list-wide;
+        height: root.list-end - self.y;
     }
     strip := DetailStrip {
-        x: Theme.margin;
-        y: parent.height - self.height;
-        width: root.wide;
+        x: Theme.margin + root.wide - root.strip-wide;
+        y: !Theme.split ? parent.height - self.least : EditView.adding ? 8px : 94px;
+        width: root.strip-wide;
+        height: Theme.split ? root.list-end - self.y : self.least;
     }
 }
 

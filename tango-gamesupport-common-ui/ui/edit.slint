@@ -6,7 +6,7 @@ import { Theme, Tr } from "@tango_ui";
 import { Control, Nav, Focusable } from "@tango_ui";
 import { Icon, Sign } from "@tango_ui";
 import { Button, ButtonKind, Caret, Cut, Fact, Facts, Field, Label, ListView, ScrollPage, Title } from "@tango_ui";
-import { BuildCount, BuildTab, GridCell, LineKind, NaviGrid } from "build.slint";
+import { BuildCount, BuildTab, GridCell, LineKind, NaviGrid, Words } from "build.slint";
 
 // One row of a list of the editor's: a chip of the folder or the library,
 // a part, a card.
@@ -771,6 +771,28 @@ component EditGrid inherits Rectangle {
 // of what can go in it.)
 export component HeldPane inherits Pane {
     out property <length> top: !Theme.phone ? 66px : EditView.counts.length > 0 ? 72px : 52px;
+    // (Where a language's words leave no room for the count, the button that
+    // adds is its sign alone.)
+    property <length> words: count-words.preferred-width + clear-words.preferred-width + add-words.preferred-width;
+    property <bool> tight: root.words + 114px > root.width;
+    count-words := Words {
+        text: EditView.left-count == "" ? EditView.left-title : EditView.left-count;
+        font-family: Theme.body;
+        font-size: 14px;
+        letter-spacing: 0px;
+    }
+
+    clear-words := Words {
+        text: Tr.up("save-edit-clear");
+        font-size: 11px;
+    }
+
+    add-words := Words {
+        text: Tr.up("hint-add");
+        font-size: 12px;
+        letter-spacing: Theme.tracked ? 2.6px : 0px;
+    }
+
     if Theme.phone: HorizontalLayout {
         x: 14px;
         y: 8px;
@@ -801,7 +823,8 @@ export component HeldPane inherits Pane {
             pad: 14px;
             kind: ButtonKind.main;
             lead: Sign.add;
-            text: Tr.up("hint-add");
+            text: root.tight ? "" : Tr.up("hint-add");
+            label: Tr.t("hint-add");
             nav: Control.edit-add;
         }
     }
@@ -1035,13 +1058,14 @@ component CountField inherits HorizontalLayout {
     }
 }
 
-// Under the list, on a phone: the row chosen, what it is and what can be done
-// with it. (Its height never changes, nor where its lines are.)
+// Under the list, on a phone, or beside it: the row chosen, what it is and
+// what can be done with it. (Its height never changes, nor where its lines
+// are.)
 export component DetailStrip inherits Pane {
     property <bool> acting: !EditView.adding && EditView.acts.row >= 0;
     // (Over the list to add from, it is about the part chosen there.)
     property <bool> holding: EditView.holding && !EditView.adding;
-    height: 142px;
+    out property <length> least: 142px;
     VerticalLayout {
         x: 14px;
         y: 10px;
