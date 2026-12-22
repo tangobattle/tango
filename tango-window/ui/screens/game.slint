@@ -5,7 +5,7 @@
 
 import { Theme, Tr } from "@tango_ui";
 import { BuildControls, Control, Focusable, Nav } from "@tango_ui";
-import { Icon, Sign } from "@tango_ui";
+import { Cover, Icon, Sign } from "@tango_ui";
 import { Button, ButtonKind, Cut, IconButton, KeyCap, Label, StepArrow, Tab, Title } from "@tango_ui";
 import { BuildView } from "../build.slint";
 import { BuildData } from "@tango_gamesupport_common_ui";
@@ -46,6 +46,24 @@ export struct TrainingKeys {
     view: string,
 }
 
+// One of the controls of the pad on a phone's screen, where the app puts it:
+// a button, by its letter (empty for the D-pad and the menu's, which are
+// signs), and how round its corners are.
+export struct PadSpot {
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    text: string,
+    small: bool,
+    directions: bool,
+    top-left: length,
+    top-right: length,
+    bottom-right: length,
+    bottom-left: length,
+    held: bool,
+}
+
 export global Game {
     // The pictures, where the app puts them: whole pixels of the window's
     // each a pixel of the game's. `other` is the opponent's in training,
@@ -69,8 +87,10 @@ export global Game {
     in property <bool> training;
     // Its bar shows, as it does unless the pad on the screen is there.
     in property <bool> training-bar;
-    // That pad is there, in a browser on a phone or a tablet.
+    // That pad is there, on a phone or a tablet; and where its controls are
+    // (none in a browser: there they are the page's).
     in property <bool> touch;
+    in property <[PadSpot]> pad;
     in property <TrainingKeys> training-keys;
     // A replay: where it is, how much of it is ready to jump to, how
     // fast it goes, and whether its bar shows.
@@ -1125,6 +1145,35 @@ export component GameScreen inherits Rectangle {
         }
     }
 
+    // (The fingers on it are followed by the app: a pad needs one at each
+    // side, and here only one is followed at a time.)
+    for spot in Game.pad: Rectangle {
+        x: spot.x;
+        y: spot.y;
+        width: spot.width;
+        height: spot.height;
+        border-top-left-radius: spot.top-left;
+        border-top-right-radius: spot.top-right;
+        border-bottom-right-radius: spot.bottom-right;
+        border-bottom-left-radius: spot.bottom-left;
+        border-width: 1px;
+        border-color: spot.held ? Theme.gold : #4caf5073;
+        background: spot.held ? #ffca3abf : #1c222180;
+        if spot.text == "": Image {
+            width: parent.width * (spot.directions ? 0.84 : 0.36);
+            height: self.width;
+            source: spot.directions ? @image-url("../../../tango-ui/ui/icons/dpad.svg") : @image-url("../icons/menu.svg");
+            colorize: spot.held ? Theme.gold-ink : #c3c9c6;
+            opacity: spot.directions ? 0.3 : 1;
+        }
+        Text {
+            text: spot.text;
+            color: spot.held ? Theme.gold-ink : #c3c9c6;
+            font-size: parent.height * (spot.small ? 0.36 : 0.32);
+            font-weight: 600;
+        }
+    }
+
     if Game.warnings.length > 0 && !Game.menu: Rectangle {
         x: (parent.width - self.width) / 2;
         y: 16px;
@@ -1631,8 +1680,7 @@ export component GameScreen inherits Rectangle {
         }
     }
 
-    if Game.menu: Rectangle {
-        background: Theme.shade;
+    if Game.menu: Cover {
         TouchArea { }
 
         Cut {

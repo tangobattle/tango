@@ -1,8 +1,8 @@
 //! What the keyboard and the pads say, in the app's own words.
 
 use crate::nav::Direction;
-use slint::winit_030::winit::event::KeyEvent;
-use slint::winit_030::winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
+use i_slint_backend_winit::winit::event::KeyEvent;
+use i_slint_backend_winit::winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use std::time::Duration;
 pub use tango_gamesupport_common_ui::edit::EditKey;
 use web_time::Instant;

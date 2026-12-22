@@ -6,7 +6,7 @@
 
 import { Host, Theme, Tr } from "@tango_ui";
 import { Control, Nav, Focusable } from "@tango_ui";
-import { Shell } from "@tango_ui";
+import { Cover, Shell } from "@tango_ui";
 import { BackTitle, Button, ButtonKind, Check, Cut, Field, Label, ListView, Picker, Title } from "@tango_ui";
 import { BuildView } from "../build.slint";
 import { ChartRound, MatchChart } from "@tango_ui";
@@ -153,8 +153,7 @@ component QueueItem inherits Rectangle {
 }
 
 // What a render will be, then how it goes: over the screen.
-export component RenderLayer inherits Rectangle {
-    background: Theme.shade;
+export component RenderLayer inherits Cover {
     TouchArea { }
 
     Cut {
@@ -270,14 +269,14 @@ export component RenderLayer inherits Rectangle {
             }
             // (In a browser the render went to the downloads: there is
             // nothing here to open.)
-            if ReplaysView.render-state == RenderState.done && !Host.web: Button {
+            if ReplaysView.render-state == RenderState.done && !Host.sandboxed: Button {
                 height: 48px;
                 least: 150px;
                 kind: ButtonKind.main;
                 text: Tr.up("replays-export-open");
                 nav: Control.render-open;
             }
-            if ReplaysView.render-state == RenderState.done && !Host.web: Button {
+            if ReplaysView.render-state == RenderState.done && !Host.sandboxed: Button {
                 height: 48px;
                 text: Tr.up("patches-open-folder");
                 nav: Control.render-reveal;
@@ -672,7 +671,7 @@ export component ReplaysScreen inherits Rectangle {
                     width: (parent.width - 8px) / 2;
                     height: 44px;
                     pad: 8px;
-                    text: Host.web ? Tr.up("files-download") : Tr.up("patches-open-folder");
+                    text: Host.sandboxed ? Tr.up("files-download") : Tr.up("patches-open-folder");
                     nav: Control.replays-reveal;
                 }
             }
@@ -713,7 +712,7 @@ export component ReplaysScreen inherits Rectangle {
                 nav: Control.replays-render;
             }
             Button {
-                text: Host.web ? Tr.up("files-download") : Tr.up("patches-open-folder");
+                text: Host.sandboxed ? Tr.up("files-download") : Tr.up("patches-open-folder");
                 nav: Control.replays-reveal;
             }
             if ReplaysView.watch-fetch > 0: Button {

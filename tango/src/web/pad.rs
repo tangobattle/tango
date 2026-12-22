@@ -52,7 +52,7 @@ pub fn install(changed: impl Fn() + 'static, menu: impl Fn() + 'static) {
 
 /// Show the pad of a console with the buttons `keys`, or take it away, and
 /// with it what it held.
-pub fn show(keys: Option<u32>) {
+pub fn show(_ui: &tango_window::AppWindow, keys: Option<u32>) {
     PAD.with_borrow(|pad| {
         let Some(pad) = pad else { return };
         let _ = pad.whole.class_list().toggle_with_force("shown", keys.is_some());
@@ -77,8 +77,8 @@ pub fn held() -> u32 {
 /// The room it takes at the top of the page and at the bottom, in the
 /// canvas's pixels. (None at the bottom on its side: the thumbs are at the
 /// picture's sides there.)
-pub fn room() -> (f32, f32) {
-    let density = super::density();
+pub fn room(_ui: &tango_window::AppWindow) -> (f32, f32) {
+    let density = crate::web::density();
     let foot = if matches("(orientation: portrait)") { FOOT } else { 0.0 };
     ((SHOULDERS * density) as f32, (foot * density) as f32)
 }

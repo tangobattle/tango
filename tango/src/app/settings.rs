@@ -13,7 +13,7 @@ use tango_window::{BindingRow, SettingsView};
 use unic_langid::LanguageIdentifier;
 
 /// The page's sections, by the control the list jumps to in each.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(desktop)]
 const SECTIONS: [Control; 7] = [
     Control::SettingsLanguage,
     Control::SettingsPatchUpdates,
@@ -25,11 +25,16 @@ const SECTIONS: [Control; 7] = [
 ];
 /// (A page has no window size or updates: their sections start below
 /// them.)
-#[cfg(target_arch = "wasm32")]
+#[cfg(not(desktop))]
 const SECTIONS: [Control; 7] = [
     Control::SettingsLanguage,
     Control::SettingsPatchUpdates,
-    Control::SettingsFullscreen,
+    // (A phone's app has the screen whole as it is.)
+    if cfg!(phone) {
+        Control::SettingsUiScale
+    } else {
+        Control::SettingsFullscreen
+    },
     Control::SettingsVolume,
     Control::SettingsBinding,
     Control::SettingsMatchmaking,
@@ -117,7 +122,7 @@ impl App {
 
     /// A key or a pad's button, on the settings: the bindings it's in
     /// light up while it's held.
-    pub(super) fn settings_key(&mut self, event: &slint::winit_030::winit::event::KeyEvent) {
+    pub(super) fn settings_key(&mut self, event: &i_slint_backend_winit::winit::event::KeyEvent) {
         if self.screen != tango_ui::Screen::Settings {
             return;
         }
@@ -230,7 +235,7 @@ impl App {
                 self.config.host.allow_prerelease_upgrades ^= true;
                 self.changed_setting("allow_prerelease_upgrades");
             }
-            #[cfg(target_arch = "wasm32")]
+            #[cfg(not(desktop))]
             Control::SettingsAddFiles => self.add_files(),
             Control::SettingsDataFolder => {
                 let rows = [t!(&lang, "settings-data-folder-change"), t!(&lang, "save-open-folder")];
@@ -382,7 +387,7 @@ impl App {
             }
             Pick::WindowSize => {
                 let Some(&(w, h)) = WINDOW_SIZES.get(at) else { return };
-                use slint::winit_030::{winit::dpi::LogicalSize, WinitWindowAccessor};
+                use i_slint_backend_winit::{winit::dpi::LogicalSize, WinitWindowAccessor};
                 self.ui.window().with_winit_window(|window| {
                     let _ = window.request_inner_size(LogicalSize::new(w as f64, h as f64));
                 });
@@ -443,7 +448,7 @@ impl App {
     }
 
     /// Ask where the data is to be kept, and keep it there.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(desktop)]
     fn change_data_folder(&mut self) {
         let chosen = rfd::AsyncFileDialog::new()
             .set_directory(&self.config.library.data_path)
@@ -455,12 +460,13 @@ impl App {
         });
     }
 
-    /// (A page keeps its data itself, with no folder for it.)
-    #[cfg(target_arch = "wasm32")]
+    /// (A page keeps its data itself, with no folder for it; and so does a
+    /// phone's app.)
+    #[cfg(not(desktop))]
     fn change_data_folder(&mut self) {}
 
     /// The data is to be kept here: its folders are made, and read.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(desktop)]
     fn data_folder_chosen(&mut self, folder: std::path::PathBuf) {
         self.config.library.data_path = folder;
         let library = &self.config.library;
@@ -525,8 +531,8 @@ impl App {
     }
 
     /// A key, while a binding is asked for. Whether it was taken.
-    pub(super) fn capture_key(&mut self, event: &slint::winit_030::winit::event::KeyEvent) -> bool {
-        use slint::winit_030::winit::keyboard::{Key as Logical, NamedKey};
+    pub(super) fn capture_key(&mut self, event: &i_slint_backend_winit::winit::event::KeyEvent) -> bool {
+        use i_slint_backend_winit::winit::keyboard::{Key as Logical, NamedKey};
         if self.capturing.is_none() {
             return false;
         }

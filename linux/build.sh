@@ -7,8 +7,17 @@ cleanup() {
 trap cleanup EXIT
 cleanup
 
-# Build Linux binaries.
-target_arch="x86_64"
+# Build Linux binaries, for the machine this runs on. (Replays are rendered
+# with the system's ffmpeg: none is in the package.)
+target_arch="$(uname -m)"
+case "$target_arch" in
+x86_64) channel=linux-x64 ;;
+aarch64) channel=linux-arm64 ;;
+*)
+    echo "there is no Tango for Linux on ${target_arch}" >&2
+    exit 1
+    ;;
+esac
 cargo build --bin tango --features gamesupport-all --target="${target_arch}-unknown-linux-gnu" --profile release-dist
 
 # Assemble AppImage stuff. Velopack takes a folder named .AppDir as it
@@ -29,25 +38,19 @@ mkdir -p dist
 objcopy --only-keep-debug "${appdir}/usr/bin/tango" "dist/tango-${target_arch}-linux.debug"
 objcopy --strip-debug --add-gnu-debuglink="dist/tango-${target_arch}-linux.debug" "${appdir}/usr/bin/tango"
 
-# Bundle ffmpeg.
-ffmpeg_version="8.1.2"
-
-wget "https://github.com/tangobattle/ffmpeg-build/releases/download/ffmpeg-${ffmpeg_version}/ffmpeg-linux-x86_64" -O "${appdir}/usr/bin/ffmpeg"
-chmod a+x "${appdir}/usr/bin/ffmpeg"
-
 # Build the AppImage, and the update package and feed the installed app
-# downloads. vpk defaults to gzip squashfs; xz roughly halves the
-# download for a modest first-access decompression cost (blocks land in
-# the page cache after that), and the AppImage runtime decompresses it
-# natively.
+# downloads. (zstd, or gzip, vpk's own choice: vpk's AppImage runtime can
+# open no other squashfs. One packed with xz starts nowhere.)
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' tango/Cargo.toml | head -n 1)
 vpk pack --packId net.n1gp.Tango --packVersion "$version" --packTitle Tango --packAuthors "The Tango Developers" \
-    --packDir "$appdir" --mainExe tango --icon tango/src/icon.png --compression xz \
-    --channel linux-x64 --runtime linux-x64 --outputDir tango_linux_workdir/releases
+    --packDir "$appdir" --mainExe tango --icon tango/src/icon.png --compression zstd \
+    --channel "$channel" --runtime "$channel" --outputDir tango_linux_workdir/releases
+# The runtime can open what it was given.
+(cd tango_linux_workdir && ./releases/*.AppImage --appimage-extract AppRun && test -x squashfs-root/AppRun)
 # The package goes up as tango-<version>-<channel>-full.nupkg, and the feed
 # says so. (Velopack only finds packages whose names end in -full.nupkg.)
-mv "tango_linux_workdir/releases/net.n1gp.Tango-${version}-linux-x64-full.nupkg" "dist/tango-${version}-linux-x64-full.nupkg"
-sed 's/"net\.n1gp\.Tango-/"tango-/g' tango_linux_workdir/releases/releases.linux-x64.json >dist/releases.linux-x64.json
+mv "tango_linux_workdir/releases/net.n1gp.Tango-${version}-${channel}-full.nupkg" "dist/tango-${version}-${channel}-full.nupkg"
+sed 's/"net\.n1gp\.Tango-/"tango-/g' "tango_linux_workdir/releases/releases.${channel}.json" >"dist/releases.${channel}.json"
 # Installed copies from before Velopack look for this file name, and so
 # does the website.
 mv tango_linux_workdir/releases/*.AppImage "dist/tango-${target_arch}-linux.AppImage"

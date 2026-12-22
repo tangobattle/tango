@@ -1,8 +1,8 @@
 # Tango
 
 Tango provides rollback netplay for Mega Man Battle Network, with save
-editors and replay playback and video export, as one app for desktops and
-browsers. A keyboard or a gamepad can drive all of it.
+editors and replay playback and video export, as one app for desktops,
+browsers, iPhones and Android. A keyboard or a gamepad can drive all of it.
 
 ## Build and run
 
@@ -25,7 +25,12 @@ cargo run --release --bin tango --no-default-features --features gamesupport-bn6
 Use `cargo build --release --bin tango` to build without launching.
 Platform packaging scripts in `linux/`, `macos/`, and `win/` use the
 optimized `release-dist` profile, and need Velopack's `vpk` on the `PATH`
-at the version `tango/Cargo.toml` pins. The browser build is the same crate
+at the version `tango/Cargo.toml` pins. On Linux, video export uses the
+system's `ffmpeg`; every other system has encoders of its own.
+
+`ios/build.sh` makes the IPA, unsigned, for AltStore and the like to install
+(or, with `simulator`, an app for the Simulator). `android/build.sh` makes the
+APK; it says what it needs at its top. The browser build is the same crate
 with a separate toolchain and server requirements; see
 [its build instructions](tango/web/README.md).
 

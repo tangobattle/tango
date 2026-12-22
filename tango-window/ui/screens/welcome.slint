@@ -95,8 +95,8 @@ export component WelcomeScreen inherits Rectangle {
             Step {
                 done: root.has-roms;
                 title: Tr.t("welcome-step-roms");
-                body: Host.web ? Tr.t("welcome-step-roms-description-web") : Tr.t("welcome-step-roms-description");
-                if !Host.web: Text {
+                body: Host.mobile ? Tr.t("welcome-step-roms-description-mobile") : Host.sandboxed ? Tr.t("welcome-step-roms-description-web") : Tr.t("welcome-step-roms-description");
+                if !Host.sandboxed: Text {
                     text: WelcomeView.folder;
                     color: Theme.gold;
                     font-size: 14px;
@@ -108,12 +108,12 @@ export component WelcomeScreen inherits Rectangle {
                     spacing: 10px;
                     padding-top: 4px;
                     Button {
-                        text: Host.web ? Tr.up("files-add") : Tr.up("welcome-open-folder");
+                        text: Host.sandboxed ? Tr.up("files-add") : Tr.up("welcome-open-folder");
                         nav: Control.welcome-folder;
                     }
 
                     // (A page's files are read as they come in.)
-                    if !Host.web: Button {
+                    if !Host.sandboxed: Button {
                         text: Tr.up("rescan");
                         enabled: !WelcomeView.scanning;
                         nav: Control.welcome-rescan;

@@ -6,8 +6,8 @@
 //! events give it (`KeyZ`, `ArrowLeft`), which both apps' window libraries
 //! use too: a binding made on the QWERTY `Z` stays on that key on AZERTY.
 
+use i_slint_backend_winit::winit::keyboard::{NativeKeyCode, PhysicalKey};
 use serde::{Deserialize, Serialize};
-use slint::winit_030::winit::keyboard::{NativeKeyCode, PhysicalKey};
 use std::collections::{HashMap, HashSet};
 
 /// How far a stick leans before it counts as a press.
@@ -411,7 +411,7 @@ mod tests {
 
     #[test]
     fn a_key_is_named_as_earlier_tangos_named_it() {
-        use slint::winit_030::winit::keyboard::KeyCode;
+        use i_slint_backend_winit::winit::keyboard::KeyCode;
         assert_eq!(key_name(&PhysicalKey::Code(KeyCode::KeyZ)), "KeyZ");
         assert_eq!(key_name(&PhysicalKey::Code(KeyCode::ArrowLeft)), "ArrowLeft");
         assert_eq!(key_name(&PhysicalKey::Code(KeyCode::ShiftLeft)), "ShiftLeft");

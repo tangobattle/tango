@@ -225,7 +225,7 @@ export component PatchesScreen inherits Rectangle {
                 enabled: PatchesView.fetching != "" || PatchesView.installed || PatchesView.available;
                 nav: Control.patches-action;
             }
-            if PatchesView.installed && !Host.web: Button {
+            if PatchesView.installed && !Host.sandboxed: Button {
                 text: Tr.up("patches-reveal-package");
                 nav: Control.patches-reveal;
             }

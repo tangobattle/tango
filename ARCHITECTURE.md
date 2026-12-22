@@ -1,15 +1,15 @@
 # Architecture
 
 Tango is one app over the library, lobby, session drivers, and match
-engine, built for two hosts. On a desktop it owns threads and native
-devices. In a browser (the same crate for `wasm32`) it pumps drivers from
+engine, built for a desktop, a phone and a browser. On the first two it owns
+threads and native devices. In a browser (the same crate for `wasm32`) it pumps drivers from
 the page's event loop and supplies browser storage and audio.
 
 ## Dependencies
 
 Arrows point from a consumer to the layer it uses. The frontends also use
 the replay renderer, which takes an engine replay configuration and emits
-video through `encoder-facade`. The library depends on
+video through `vidja`, which uses the platform's own codecs. The library depends on
 `tango-net-protocol` only for the wire game info and settings it reads and
 builds, and the `compat::Facts` it returns to the app. The app builds the
 lobby's `Settings` from `tango-net-protocol` directly and uses
@@ -18,7 +18,7 @@ lobby's `Settings` from `tango-net-protocol` directly and uses
 
 ```mermaid
 flowchart TD
-    App[tango: desktop and browser] --> Library[tango-library]
+    App[tango: desktop, phone and browser] --> Library[tango-library]
     App --> Window[tango-window: the window's screens]
     App --> GameUI[per-game UI]
     Window --> GameUI
@@ -117,7 +117,8 @@ browser builds take the same flags.
 
 ## The app
 
-`main.rs` opens the window (`open`): the Slint `AppWindow` from `tango-window`,
+`lib.rs` is the app (`main.rs` only calls it: Android loads the library as it
+is). It opens the window (`open`): the Slint `AppWindow` from `tango-window`,
 the theme, `app::App`, the winit event hook that hands keys to the app
 before Slint sees them, and the pads' poll timer. On a desktop it first
 decides whether this process is the crash supervisor:
@@ -125,7 +126,11 @@ decides whether this process is the crash supervisor:
 minidump server, and `platform/crash/client.rs` installs the child's panic
 hook and native crash handler, which does no allocation or stderr I/O. In a
 browser, `main` reads the page's files in and starts the same window in the
-page's canvas.
+page's canvas. On a phone, `phone/mod.rs` starts it and follows the app going to
+the background and back; `phone/ios.rs` and `phone/android.rs` (with the Kotlin in
+`android/kotlin`) are the system's side of it: the pickers, the share sheet, the
+clipboard, the safe area and the keyboard on the screen. `build.rs` names the
+hosts: `cfg(desktop)`, `cfg(phone)`, and `target_arch = "wasm32"` for a page.
 
 `App` (`app/mod.rs`) is what is on the screen and what a key, a click or a
 finished piece of work changes. The UI never decides anything: its globals
@@ -134,7 +139,7 @@ Rust, and its callbacks come back as `activate`, `edited` and the like.
 `nav.rs` is the focus engine that makes every screen drivable by a keyboard
 or a pad. Work that would hold the window up goes through `App::after`
 (tokio on a desktop, the page's loop in a browser) and lands back on the
-window's thread; `host.rs` says once for both hosts how to run blocking
+window's thread; `host.rs` says once for every host how to run blocking
 work (and long work in turns, which a page fits between its own), open a
 link, reveal a file, and reach the clipboard.
 
@@ -151,9 +156,9 @@ link, reveal a file, and reach the clipboard.
 | Settings and the first run | `app/settings.rs`, `app/welcome.rs` |
 | Startup update check, download, and install (desktop) | `updater.rs`, `app/update.rs` |
 | Discord presence (desktop) | `discord.rs`, `app/presence.rs` |
-| Files brought into a page (browser) | `app/files.rs` |
+| Files brought into a page or a phone's app | `app/files.rs` |
 | Sessions and their threads or the page's pump | `session.rs`, `web/pump.rs` |
-| The on-screen pad on a phone or a tablet | `web/pad.rs` |
+| The on-screen pad on a phone or a tablet | `pad.rs`; in a browser, `web/pad.rs` |
 
 `tango_library::config::Config` holds only what the library reads: the data
 and cache paths, the matchmaking and patch endpoints, and the selection
@@ -222,7 +227,7 @@ worklet, and `web/pump.rs` holds the one running driver. The settings,
 saves and replays go through the same `Storage` as on a desktop; a fight's
 replay is kept in memory and written whole as the match lets it go.
 Pending match builds carry the lobby's handoff ticket, so a disconnect
-cannot install an abandoned match, on either host.
+cannot install an abandoned match, on any host.
 
 ## Netplay
 

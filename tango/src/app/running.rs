@@ -8,7 +8,7 @@ use crate::config::{DsPrimaryScreen, DsScreenStacking, OpponentView};
 use crate::nav::Key;
 use crate::session::{self, image_of, Kind, Presentation, Running};
 use crate::t;
-use slint::winit_030::winit;
+use i_slint_backend_winit::winit;
 use slint::{ComponentHandle, Image, Model};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -142,7 +142,7 @@ impl Playing {
     }
 
     /// The match being fought, if it is one.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(desktop)]
     pub(super) fn kind(&self) -> Kind {
         self.running.kind
     }
@@ -235,12 +235,11 @@ impl App {
             self.menu_keys().into_iter().map(Into::into).collect(),
         ));
         // (The bar of a replay or of training says how to reach the menu.)
-        #[cfg(not(target_arch = "wasm32"))]
-        let touch = false;
         // (Nor is there a key to say where the pad on the screen has a
         // button for it; and that pad has the room training's bar takes.)
-        #[cfg(target_arch = "wasm32")]
-        let touch = crate::web::pad::wanted();
+        let touch = crate::pad::wanted();
+        #[cfg(phone)]
+        crate::phone::keep_awake(true);
         ui.set_tip(matches!(running.kind, Kind::Solo | Kind::Fight) && !touch);
         ui.set_training_bar(running.kind == Kind::Training && !touch);
         ui.set_touch(touch);
@@ -332,8 +331,9 @@ impl App {
             self.show_setup();
         }
         let Some(playing) = self.playing.take() else { return };
-        #[cfg(target_arch = "wasm32")]
-        crate::web::pad::show(None);
+        crate::pad::show(&self.ui, None);
+        #[cfg(phone)]
+        crate::phone::keep_awake(false);
         self.ui.global::<Shell>().set_in_game(false);
         self.fight.setups = Default::default();
         self.fight.opponent_broken.clear();
@@ -390,7 +390,7 @@ impl App {
             // browser's next frame draws this one.)
             #[cfg(target_arch = "wasm32")]
             {
-                use slint::winit_030::WinitWindowAccessor;
+                use i_slint_backend_winit::WinitWindowAccessor;
                 self.ui.window().with_winit_window(|window| window.request_redraw());
             }
         }
@@ -503,10 +503,7 @@ impl App {
         let h = if bar { h - (TRAINING_BAR * factor).round() } else { h };
         // (The pad on the screen, where there is one; under the picture, on
         // a phone held upright. A replay has none.)
-        #[cfg(not(target_arch = "wasm32"))]
-        let pad: Option<(f32, f32)> = None;
-        #[cfg(target_arch = "wasm32")]
-        let pad = (crate::web::pad::wanted() && playing.running.kind != Kind::Replay).then(crate::web::pad::room);
+        let pad = (crate::pad::wanted() && playing.running.kind != Kind::Replay).then(|| crate::pad::room(&self.ui));
         let (top, h) = match pad {
             Some((top, foot)) if foot > 0.0 => (top, h - top - foot),
             _ => (0.0, h),
@@ -710,14 +707,12 @@ impl App {
         }
         let mapping = &self.config.host.input_mapping;
         let playing_now = !playing.menu && !playing.on_bar && self.in_front;
-        #[cfg(target_arch = "wasm32")]
-        crate::web::pad::show((!playing.menu).then(|| playing.running.session().local_game().pvp.keys_mask()));
+        crate::pad::show(
+            &self.ui,
+            (!playing.menu).then(|| playing.running.session().local_game().pvp.keys_mask()),
+        );
         let keys = if playing_now {
-            #[cfg(not(target_arch = "wasm32"))]
-            let on_screen = 0;
-            #[cfg(target_arch = "wasm32")]
-            let on_screen = crate::web::pad::held();
-            mapping.joyflags(&playing.held) | on_screen
+            mapping.joyflags(&playing.held) | crate::pad::held()
         } else {
             0
         };

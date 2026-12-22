@@ -1,6 +1,6 @@
-//! What the app asks of the system it runs on, said once for both: a
-//! desktop (threads, the file manager, the clipboard crate) or a browser
-//! (see [`crate::web`]).
+//! What the app asks of the system it runs on, said once for all: a
+//! desktop (threads, the file manager, the clipboard crate), a phone (see
+//! [`crate::phone`]) or a browser (see [`crate::web`]).
 
 use std::path::Path;
 
@@ -100,37 +100,40 @@ pub fn http() -> crate::web::http::BrowserHttp {
 
 /// Open a web page.
 pub fn open_url(url: &str) -> Result<(), String> {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        opener::open(url).map_err(|e| e.to_string())
-    }
+    #[cfg(desktop)]
+    return opener::open(url).map_err(|e| e.to_string());
+    #[cfg(phone)]
+    return crate::phone::open_url(url);
     #[cfg(target_arch = "wasm32")]
-    {
-        crate::web::open_url(url)
-    }
+    return crate::web::open_url(url);
 }
 
 /// Open a folder in the file manager, making it first if it isn't there
-/// yet. (A browser has no folders to show: there, the app offers its
-/// files some other way, and never asks.)
+/// yet. (A browser and a phone have no folders to show: there, the app
+/// offers its files some other way, and never asks.)
 pub fn open_folder(folder: &Path) -> Result<(), String> {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(desktop)]
     {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
         opener::open(folder).map_err(|e| e.to_string())
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(not(desktop))]
     {
-        Err(format!("a page has no folders to show {}", folder.display()))
+        Err(format!("there are no folders to show {} in", folder.display()))
     }
 }
 
 /// Show a file in the file manager; in a browser, hand it over as a
-/// download.
+/// download; on a phone, a copy of it, to keep or to send.
 pub fn reveal(path: &Path) -> Result<(), String> {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(desktop)]
+    return opener::reveal(path).map_err(|e| e.to_string());
+    #[cfg(phone)]
     {
-        opener::reveal(path).map_err(|e| e.to_string())
+        let copy = crate::phone::outgoing(path).map_err(|e| e.to_string())?;
+        std::fs::copy(path, &copy).map_err(|e| e.to_string())?;
+        crate::phone::hand_over(&copy);
+        Ok(())
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -145,41 +148,54 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     }
 }
 
+/// A file the player picked: its name and what is in it.
+#[cfg(not(desktop))]
+pub struct Picked {
+    pub name: String,
+    pub bytes: Vec<u8>,
+}
+
+/// Ask for files, through the system's own picker, with no filter (see
+/// `app::files`). Nothing comes back if it is dismissed.
+#[cfg(not(desktop))]
+pub async fn pick_files() -> Vec<Picked> {
+    #[cfg(phone)]
+    return crate::phone::pick_files().await;
+    #[cfg(target_arch = "wasm32")]
+    return crate::web::pick_files().await;
+}
+
 /// The clipboard, reached the first time it's wanted.
 #[derive(Default)]
 pub struct Clipboard {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(desktop)]
     inner: std::cell::RefCell<Option<arboard::Clipboard>>,
 }
 
 impl Clipboard {
     pub fn text(&self, text: String) -> Result<(), String> {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.with(|c| c.set_text(text))
-        }
+        #[cfg(desktop)]
+        return self.with(|c| c.set_text(text));
+        #[cfg(phone)]
+        return crate::phone::copy_text(&text);
         #[cfg(target_arch = "wasm32")]
-        {
-            crate::web::copy_text(&text)
-        }
+        return crate::web::copy_text(&text);
     }
 
     /// `text`, and `html` where the clipboard keeps both (pasted where
     /// formatting goes, the table comes with it).
     pub fn rich_text(&self, text: String, html: String) -> Result<(), String> {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.with(|c| c.set_html(html, Some(text)))
-        }
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(desktop)]
+        return self.with(|c| c.set_html(html, Some(text)));
+        #[cfg(not(desktop))]
         {
             let _ = html;
-            crate::web::copy_text(&text)
+            self.text(text)
         }
     }
 
     pub fn image(&self, picture: image::RgbaImage) -> Result<(), String> {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(desktop)]
         {
             self.with(|c| {
                 c.set_image(arboard::ImageData {
@@ -189,17 +205,20 @@ impl Clipboard {
                 })
             })
         }
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(not(desktop))]
         {
             let mut png = vec![];
             picture
                 .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
                 .map_err(|e| e.to_string())?;
-            crate::web::copy_png(&png)
+            #[cfg(phone)]
+            return crate::phone::copy_png(&png);
+            #[cfg(target_arch = "wasm32")]
+            return crate::web::copy_png(&png);
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(desktop)]
     fn with(&self, put: impl FnOnce(&mut arboard::Clipboard) -> Result<(), arboard::Error>) -> Result<(), String> {
         let mut clipboard = self.inner.borrow_mut();
         if clipboard.is_none() {

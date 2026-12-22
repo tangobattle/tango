@@ -55,6 +55,13 @@ walkdir = { workspace = true, optional = true }
 # Preserve the archive formats supported by the desktop library.
 zip = { workspace = true, features = ["aes-crypto", "bzip2", "deflate64", "deflate", "lzma", "time", "zstd", "xz"], optional = true }
 
+# (The system's own TLS; Android's has no C to it, so there it is rustls.)
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
+reqwest = { workspace = true, features = ["native-tls"], optional = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+reqwest = { workspace = true, features = ["rustls-tls-webpki-roots"], optional = true }
+
 [dev-dependencies]
 num-rational.workspace = true
 # The library never writes a package; the patch tests build one to scan,
@@ -66,7 +73,7 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-
 default = ["native"]
 # std filesystem + reqwest HTTP + Steam (BNLC) discovery. A wasm build
 # turns this off and supplies its own IndexedDB / fetch implementations.
-native = ["dep:futures", "dep:reqwest", "dep:steamlocate", "dep:tokio", "dep:walkdir", "dep:zip", "reqwest/native-tls"]
+native = ["dep:futures", "dep:reqwest", "dep:steamlocate", "dep:tokio", "dep:walkdir", "dep:zip"]
 gamesupport-bcc = ["dep:tango-gamesupport-bcc"]
 gamesupport-bn1 = ["dep:tango-gamesupport-bn1"]
 gamesupport-bn2 = ["dep:tango-gamesupport-bn2"]

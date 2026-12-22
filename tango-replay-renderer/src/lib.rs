@@ -1,7 +1,7 @@
 //! Turning a recorded replay back into video: re-simulates it through
 //! the seam's replay path ([`tango_match::ReplaySet`]) and feeds the
-//! frames and audio to [`encoder_facade`], which muxes the raw
-//! streams directly or encodes the shareable ones into a video file.
+//! frames and audio to what writes the file: a copy of the raw streams
+//! (`raw`), or the platform's encoders (`mp4`).
 //!
 //! Engine-neutral on purpose: the boot comes from the game's own
 //! [`tango_match::Backend`] — the same registration the player watches
@@ -9,9 +9,9 @@
 //! audio, the console's screen layout and frame clock) is the seam's,
 //! so a GBA replay and a DS replay render through the same pipeline.
 //!
-//! Nothing here picks a backend or opens a file. [`encoder_facade`]
-//! copies raw media itself, or starts whichever encoder the
-//! target has (ffmpeg subprocesses natively, WebCodecs in a browser).
+//! Nothing here picks an encoder or opens a file. [`vidja`] uses
+//! whichever the target has: the system's own natively (on Linux, its
+//! ffmpeg), WebCodecs in a browser.
 //! The host passes in something seekable to write to — a `File`, a
 //! `Cursor<Vec<u8>>`, a shim over an OPFS sync handle — so the same
 //! re-simulation serves both.
@@ -20,29 +20,64 @@
 //! ticks and hands control back. A thread can pump until it's done —
 //! that's [`render`], which is what the desktop app calls — while a
 //! browser pumps from its event loop, which is the only way the
-//! WebCodecs backend can work at all, since its encoders deliver their
+//! browser's encoders can work at all, since they deliver their
 //! packets through callbacks that a blocking loop would starve.
 //! [`Progress`] says which phase a render is in and how far along, and
 //! the [`Canceller`] stops it wherever it is.
 
-use num_rational::Ratio;
+mod mp4;
+mod raw;
+
 use num_traits::ToPrimitive;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tango_match::screens::Arrangement;
 
-/// The cancel handle and the chapter list both belong to the encoder;
-/// hosts reach them through this module.
-pub use encoder_facade::{Canceller, Chapter};
+/// Stops a render, from any thread. Cloned, it stops the same one.
+#[derive(Clone, Debug, Default)]
+pub struct Canceller(Arc<AtomicBool>);
+
+impl Canceller {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn kill(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    fn check(&self) -> Result<()> {
+        if self.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+        Ok(())
+    }
+}
+
+/// A chapter of the video, by the frames it runs between.
+#[derive(Clone, Debug)]
+struct Chapter {
+    title: String,
+    start_frame: u64,
+    end_frame: u64,
+}
 
 /// What can go wrong rendering a replay.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Encoding, muxing, or writing the output. Carries
-    /// [`encoder_facade::Error::Cancelled`] too — a killed
-    /// [`Canceller`] ends the render as an error, and hosts tell that
-    /// apart from a failure by asking the canceller.
+    /// Its [`Canceller`] stopped it.
+    #[error("cancelled")]
+    Cancelled,
+    /// Writing the output.
     #[error(transparent)]
-    Encoder(#[from] encoder_facade::Error),
+    Output(#[from] std::io::Error),
+    /// The platform's encoders.
+    #[error(transparent)]
+    Video(#[from] vidja::Error),
     /// Booting, priming, or restoring the re-simulation pair.
     #[error(transparent)]
     Engine(#[from] tango_match::Error),
@@ -52,6 +87,14 @@ pub enum Error {
     /// [`Render::pump`] called after it reported [`Progress::Done`].
     #[error("this render has already finished")]
     AlreadyFinished,
+}
+
+impl Error {
+    /// There is no ffmpeg on the system, whose it is to have where the
+    /// platform has no encoders of its own (Linux).
+    pub fn needs_ffmpeg(&self) -> bool {
+        matches!(self, Error::Video(vidja::Error::NoFfmpeg(_)))
+    }
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -65,71 +108,14 @@ pub trait Writer: std::io::Read + std::io::Write + std::io::Seek {}
 
 impl<W: std::io::Read + std::io::Write + std::io::Seek> Writer for W {}
 
-/// Which container a render lands in, and so which extension a save
-/// dialog should offer. Raw output is uncompressed RGB24 with PCM, which
-/// goes to Matroska; the shareable export is H.264/AAC in MP4.
-pub fn container(raw_output: bool) -> encoder_facade::Container {
+/// The extension of the file a render makes, for a save dialog to offer.
+/// Raw output is uncompressed RGB24 with PCM, which goes to Matroska; the
+/// shareable export is H.264/AAC in MP4.
+pub fn extension(raw_output: bool) -> &'static str {
     if raw_output {
-        encoder_facade::Container::Matroska
+        "mkv"
     } else {
-        encoder_facade::Container::Mp4
-    }
-}
-
-/// Translate a render's choices into encoder settings. `width` and
-/// `height` are the composed frame's native size; `tps` is the
-/// console's exact frame clock
-/// ([`tango_match::Backend::tps`]).
-fn encoder_settings(
-    scale: Option<usize>,
-    width: u32,
-    height: u32,
-    tps: Ratio<u32>,
-    audio_sample_rate: Ratio<u32>,
-    audio_tracks: usize,
-) -> encoder_facade::Settings {
-    let raw_output = scale.is_none();
-    encoder_facade::Settings {
-        video: encoder_facade::VideoSettings {
-            // The archival path copies RGB channels into Matroska
-            // without an encoder. The shareable path is CRF-rated,
-            // which at this frame size is predictable where a bitrate
-            // target would swing with the content.
-            codec: if raw_output {
-                encoder_facade::VideoCodec::RawRgb24
-            } else {
-                encoder_facade::VideoCodec::H264 {
-                    quality: encoder_facade::H264Quality::Crf(18),
-                }
-            },
-            width,
-            height,
-            scale: scale.unwrap_or(1) as u32,
-            keyframe_interval: KEYFRAME_INTERVAL,
-            timescale: *tps.numer(),
-            frame_duration: u64::from(*tps.denom()),
-            color: Some(if raw_output {
-                encoder_facade::ColorInfo::SRGB_RGB_FULL
-            } else {
-                encoder_facade::ColorInfo::SRGB_FULL
-            }),
-        },
-        audio: encoder_facade::AudioSettings {
-            codec: if raw_output {
-                encoder_facade::AudioCodec::PcmS16Le
-            } else {
-                encoder_facade::AudioCodec::Aac { bitrate: 384_000 }
-            },
-            sample_rate: encoder_facade::SampleRate::new(*audio_sample_rate.numer(), *audio_sample_rate.denom()),
-            channels: AUDIO_CHANNELS as u8,
-        },
-        container: container(raw_output),
-        audio_tracks,
-        // What the old pipeline's `-movflags +faststart` did: the
-        // index goes in front of the media, so a player reading the
-        // file in order can start before it has all of it. Matroska
-        // ignores it.
-        faststart: !raw_output,
+        "mp4"
     }
 }
 
@@ -138,16 +124,6 @@ fn encoder_settings(
 const LOSSY_SAMPLE_RATE: f64 = 48_000.0;
 
 const AUDIO_CHANNELS: usize = 2;
-
-/// Frames between keyframes — about half a second, which is what the
-/// old flag string forced and fine granularity for scrubbing a replay.
-const KEYFRAME_INTERVAL: u32 = 30;
-
-/// How far ahead of its encoders a render may get before a pump slice
-/// gives up its turn — half a second of frames. Only bites on a backend
-/// that queues instead of blocking (WebCodecs); a blocking one never
-/// reports a depth at all.
-const MAX_ENCODER_QUEUE: u32 = 30;
 
 /// Ticks one [`render`] pump slice runs before reporting progress. Small
 /// enough that a progress bar moves several times a second, large enough
@@ -351,6 +327,12 @@ fn audio_converter(raw_output: bool) -> Box<dyn AudioConverter> {
     }
 }
 
+/// The file being made.
+enum File<W> {
+    Raw(raw::Raw<W>),
+    Mp4(Box<mp4::Mp4<W>>),
+}
+
 /// A running render of a recorded match.
 ///
 /// One linear pair re-sim produces both perspectives at once, so the
@@ -363,11 +345,8 @@ fn audio_converter(raw_output: bool) -> Box<dyn AudioConverter> {
 /// container.
 pub struct Render<W: Writer> {
     playback: tango_match::Playback,
-    session: encoder_facade::Session,
-    /// The container bytes' destination, wrapped in the appender +
-    /// fixup applier every render needs from it. Taken at the close,
-    /// which consumes it.
-    output: Option<encoder_facade::Output<W>>,
+    /// Taken at the close, which consumes it.
+    file: Option<File<W>>,
     canceller: Canceller,
     phase: Phase,
 
@@ -420,7 +399,7 @@ impl<W: Writer> Render<W> {
     /// it will never fill.
     pub fn new(
         request: Request<'_>,
-        open_output: impl FnOnce() -> encoder_facade::Result<W>,
+        open_output: impl FnOnce() -> std::io::Result<W>,
         canceller: &Canceller,
     ) -> Result<Self> {
         let Request {
@@ -476,20 +455,30 @@ impl<W: Writer> Render<W> {
         // Drop the audio the boot piled up (nothing drained during it).
         playback.discard_audio();
 
-        // A raw render copies the emulator's PCM into Matroska and
-        // describes its hardware clock exactly. Encoded AAC stays at
-        // 48 kHz, with the offline converter below bridging any source
-        // rate.
-        let audio_sample_rate = if raw_output {
-            playback.side(first_seat).audio_sample_rate()
-        } else {
-            Ratio::from_integer(LOSSY_SAMPLE_RATE as u32)
+        let file = match scale {
+            // A raw render copies the emulator's PCM and describes its
+            // hardware clock exactly.
+            None => {
+                let format = raw::Format {
+                    width,
+                    height,
+                    tps: backend.tps(),
+                    audio_sample_rate: playback.side(first_seat).audio_sample_rate(),
+                    audio_tracks,
+                };
+                File::Raw(raw::Raw::open(open_output()?, format)?)
+            }
+            Some(scale) => {
+                let format = mp4::Format {
+                    width,
+                    height,
+                    scale: scale as u32,
+                    tps: backend.tps(),
+                    audio_tracks,
+                };
+                File::Mp4(Box::new(mp4::Mp4::open(format, open_output)?))
+            }
         };
-        let session = encoder_facade::Session::new(
-            encoder_settings(scale, width, height, backend.tps(), audio_sample_rate, audio_tracks),
-            canceller,
-        )?;
-        let output = encoder_facade::Output::new(open_output()?);
 
         let progress_base = playback.cursor() as usize;
         // The re-sim stops at the last selected section's end (see
@@ -508,8 +497,7 @@ impl<W: Writer> Render<W> {
             .min(progress_stop)
             .saturating_sub(progress_base);
         Ok(Self {
-            session,
-            output: Some(output),
+            file: Some(file),
             canceller: canceller.clone(),
             phase: Phase::Rendering,
             first_seat,
@@ -540,7 +528,7 @@ impl<W: Writer> Render<W> {
     /// drive one step of the close, and report where that left it.
     ///
     /// A slice also ends early when the encoders are running behind
-    /// ([`MAX_ENCODER_QUEUE`]), so a host that can't block still can't
+    /// (a browser's, which queue instead of blocking), so a host that can't block still can't
     /// outrun them. Pump again after giving the encoders a turn — on an
     /// event loop that means yielding to it, which is where a browser's
     /// encoders do their work.
@@ -556,18 +544,21 @@ impl<W: Writer> Render<W> {
                 if let Some(open) = self.open_chapter.take() {
                     self.close_chapter(open);
                 }
-                self.session.begin_finish()?;
                 self.phase = Phase::Flushing;
                 Ok(Progress::Flushing)
             }
             Phase::Flushing => {
                 self.canceller.check()?;
-                let Some(fixups) = self.session.poll_finish(&self.chapters)? else {
-                    return Ok(Progress::Flushing);
+                let written = match self.file.take().ok_or(Error::AlreadyFinished)? {
+                    File::Raw(raw) => raw.finish(&self.chapters)?,
+                    File::Mp4(mp4) => match mp4.finish(&self.chapters)? {
+                        Ok(written) => written,
+                        Err(mp4) => {
+                            self.file = Some(File::Mp4(Box::new(mp4)));
+                            return Ok(Progress::Flushing);
+                        }
+                    },
                 };
-                let mut output = self.output.take().ok_or(Error::AlreadyFinished)?;
-                output.append(&self.session.take_output())?;
-                let written = output.finish(&fixups)?;
                 self.phase = Phase::Finished;
                 Ok(Progress::Done(written))
             }
@@ -579,7 +570,7 @@ impl<W: Writer> Render<W> {
     /// belong to the render. `true` if there are more to come.
     fn render_slice(&mut self, max_ticks: usize) -> Result<bool> {
         for _ in 0..max_ticks {
-            if self.session.queue_depth() > MAX_ENCODER_QUEUE {
+            if matches!(&self.file, Some(File::Mp4(mp4)) if !mp4.has_room()) {
                 return Ok(true);
             }
             self.canceller.check()?;
@@ -642,7 +633,10 @@ impl<W: Writer> Render<W> {
                 if should_write {
                     let drained = &self.scratch[..written * AUDIO_CHANNELS];
                     let samples = self.audio_converters[slot].convert(rate, drained, &mut self.samples);
-                    self.session.write_audio(slot, samples)?;
+                    match self.file.as_mut().ok_or(Error::AlreadyFinished)? {
+                        File::Raw(raw) => raw.write_audio(slot, samples),
+                        File::Mp4(mp4) => mp4.write_audio(slot, samples),
+                    }
                 }
             }
             if should_write {
@@ -663,14 +657,12 @@ impl<W: Writer> Render<W> {
             }
         }
         if should_write {
-            self.session.write_video(&self.frame)?;
+            match self.file.as_mut().ok_or(Error::AlreadyFinished)? {
+                File::Raw(raw) => raw.write_video(&self.frame)?,
+                File::Mp4(mp4) => mp4.write_video(&self.frame)?,
+            }
             self.frames_written += 1;
         }
-        // Whatever the encoders have finished goes to the output as
-        // the render runs, so memory stays flat however long the
-        // replay is.
-        let bytes = self.session.take_output();
-        self.output.as_mut().ok_or(Error::AlreadyFinished)?.append(&bytes)?;
         Ok(())
     }
 
@@ -696,7 +688,7 @@ impl<W: Writer> Render<W> {
 /// instead; see the module docs.
 pub fn render<W: Writer>(
     request: Request<'_>,
-    open_output: impl FnOnce() -> encoder_facade::Result<W>,
+    open_output: impl FnOnce() -> std::io::Result<W>,
     canceller: &Canceller,
     progress_callback: impl Fn(usize, usize),
 ) -> Result<W> {
@@ -840,45 +832,5 @@ mod tests {
         let samples = Passthrough.convert(32_768.0, &input, &mut out);
         assert_eq!(samples, input);
         assert_eq!(samples.as_ptr(), input.as_ptr());
-    }
-
-    #[test]
-    fn rational_tick_rates_preserve_exact_video_timestamps() {
-        for (clock, ticks_per_frame) in [(16_777_216, 280_896), (16_756_991, 280_095)] {
-            // Both the hardware timebase and its reduced form must describe
-            // the same frame duration without rounding through a float.
-            for tps in [
-                Ratio::new_raw(clock, ticks_per_frame),
-                Ratio::new(clock, ticks_per_frame),
-            ] {
-                let settings = encoder_settings(Some(1), 240, 160, tps, Ratio::from_integer(48_000), 1);
-                assert_eq!(
-                    u64::from(settings.video.timescale) * u64::from(ticks_per_frame),
-                    u64::from(clock) * settings.video.frame_duration
-                );
-                assert_eq!(settings.audio.sample_rate, encoder_facade::SampleRate::integer(48_000));
-            }
-        }
-    }
-
-    #[test]
-    fn native_sample_rates_preserve_the_hardware_clocks() {
-        let gba = Ratio::from_integer(32_768);
-        assert_eq!(gba.to_f64().unwrap(), 32_768.0);
-        let ds = Ratio::new(33_513_982, 1_024);
-        assert_eq!(ds.to_f64().unwrap(), 33_513_982.0 / 1_024.0);
-
-        let settings = encoder_settings(None, 240, 160, Ratio::new(16_777_216, 280_896), ds, 1);
-        assert_eq!(settings.video.codec, encoder_facade::VideoCodec::RawRgb24);
-        assert_eq!(settings.audio.codec, encoder_facade::AudioCodec::PcmS16Le);
-        assert_eq!(
-            Ratio::new(
-                settings.audio.sample_rate.numerator,
-                settings.audio.sample_rate.denominator
-            ),
-            ds
-        );
-        assert_eq!(settings.audio.sample_rate.as_f64(), 33_513_982.0 / 1_024.0);
-        assert_eq!(settings.container, encoder_facade::Container::Matroska);
     }
 }

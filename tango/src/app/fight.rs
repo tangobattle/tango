@@ -126,7 +126,7 @@ impl App {
         }
         if !was_lobby && matches!(self.fight.state.phase, Phase::Lobby { .. }) {
             // (The opponent is here: worth looking up for.)
-            use slint::winit_030::{winit::window::UserAttentionType, WinitWindowAccessor};
+            use i_slint_backend_winit::{winit::window::UserAttentionType, WinitWindowAccessor};
             self.ui
                 .window()
                 .with_winit_window(|w| w.request_user_attention(Some(UserAttentionType::Critical)));

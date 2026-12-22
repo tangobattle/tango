@@ -646,7 +646,12 @@ impl App {
                 Some(Ok(path)) => (
                     RenderState::Done,
                     1.0,
-                    format!("{}\n{}", t!(lang, "replays-export-success"), path.display()),
+                    // (A phone's is a copy of the app's own, handed over.)
+                    if cfg!(phone) {
+                        t!(lang, "replays-export-success")
+                    } else {
+                        format!("{}\n{}", t!(lang, "replays-export-success"), path.display())
+                    },
                     false,
                 ),
                 Some(Err(e)) => (
@@ -815,20 +820,18 @@ impl App {
             return;
         };
         let raw = self.replays.render.scale == 0;
-        let container = tango_replay_renderer::container(raw);
-        let ext = container.extension();
+        let ext = tango_replay_renderer::extension(raw);
         let stem = replay
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| "replay".into());
         // (A page has nowhere to ask about: the video is a download,
-        // named for the replay.)
-        #[cfg(target_arch = "wasm32")]
+        // named for the replay. A phone asks once it is made.)
+        #[cfg(not(desktop))]
         {
-            let _ = ext;
-            self.render_to(replay, PathBuf::from(format!("{stem}.{}", container.extension())));
+            self.render_to(replay, PathBuf::from(format!("{stem}.{ext}")));
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(desktop)]
         {
             let folder = replay
                 .parent()
@@ -939,7 +942,20 @@ impl App {
             stopping: false,
             result: None,
         });
+        #[cfg(phone)]
+        let output = match crate::phone::outgoing(&output) {
+            Ok(output) => output,
+            Err(e) => {
+                if let Some(job) = self.replays.render.shown_mut() {
+                    job.result = Some(Err(e.to_string()));
+                }
+                self.show_render();
+                return;
+            }
+        };
         let (tell, mut news) = tokio::sync::mpsc::unbounded_channel();
+        #[cfg(not(target_arch = "wasm32"))]
+        let no_ffmpeg = t!(&self.config.language, "replays-export-no-ffmpeg");
         #[cfg(not(target_arch = "wasm32"))]
         let job = move || {
             let progress = tell.clone();
@@ -957,19 +973,22 @@ impl App {
                 request,
                 || {
                     // (Read as well: a faststart MP4 moves its index.)
-                    Ok(std::fs::OpenOptions::new()
+                    std::fs::OpenOptions::new()
                         .read(true)
                         .write(true)
                         .create(true)
                         .truncate(true)
-                        .open(&output)?)
+                        .open(&output)
                 },
                 &canceller,
                 move |done, total| {
                     let _ = progress.send(Err((done, total)));
                 },
             );
-            let _ = tell.send(Ok(written.map(|_| output).map_err(in_words)));
+            let _ = tell.send(Ok(written.map(|_| output).map_err(|e| match e.needs_ffmpeg() {
+                true => no_ffmpeg,
+                false => in_words(e),
+            })));
         };
         #[cfg(not(target_arch = "wasm32"))]
         if let Err(e) = std::thread::Builder::new().name("tango-render".into()).spawn(job) {
@@ -1035,6 +1054,10 @@ impl App {
                         Ok(result) => {
                             if let Err(e) = &result {
                                 log::warn!("a render failed: {e}");
+                            }
+                            #[cfg(phone)]
+                            if let Ok(video) = &result {
+                                crate::phone::hand_over(video);
                             }
                             job.result = Some(result);
                             true

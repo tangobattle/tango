@@ -84,7 +84,7 @@ export global Theme {
     // The room between the window's edge and what is on it; and what the key
     // hints take of its height.
     out property <length> margin: root.phone ? 16px : 32px;
-    out property <length> hints: root.phone ? 0px : 44px;
+    out property <length> hints: root.phone || Host.mobile ? 0px : 44px;
 
     out property <duration> quick: 90ms;
     out property <duration> brisk: 160ms;
@@ -96,10 +96,12 @@ export global Theme {
 // each string that read it is asked for again.
 // What the app runs on.
 export global Host {
-    // In a browser: no folders to open or pick (files come in through
-    // the browser's picker and go out as downloads), no window to size,
-    // no updates to have.
-    in property <bool> web;
+    // In a browser or on a phone: no folders to open or pick (files come in
+    // through the system's picker and go out as downloads, or are shared),
+    // no window to size, no updates to have.
+    in property <bool> sandboxed;
+    // On a phone, as an app of its own.
+    in property <bool> mobile;
 }
 
 export global Tr {

@@ -1,5 +1,5 @@
-//! Files brought into a page: a browser has no folders to drop them in,
-//! so they are picked from the player's own and filed where a desktop's
+//! Files brought into a page or a phone's app: they have no folders to drop
+//! them in, so they are picked from the player's own and filed where a desktop's
 //! would be.
 //!
 //! What a file is was never told by its name: a ROM is known by its
@@ -28,7 +28,7 @@ impl App {
     /// Pick files and file them, then say how it went.
     pub(super) fn add_files(&mut self) {
         let library = self.config.library.clone();
-        self.after_here(crate::web::pick_files(), move |app, picked| {
+        self.after_here(crate::host::pick_files(), move |app, picked| {
             if picked.is_empty() {
                 return;
             }

@@ -229,6 +229,16 @@ export global Nav {
     in property <length> y;
     in property <length> w;
     in property <length> h;
+    // What a phone's notch, corners and bars take of the window at each
+    // side. The screens are laid out in what is left, and every place here
+    // is one in it.
+    in property <length> safe-left;
+    in property <length> safe-top;
+    in property <length> safe-right;
+    in property <length> safe-bottom;
+    // How far up the screens are moved, for the field being typed in to be
+    // clear of a phone's keyboard.
+    in property <length> lift;
     // A keyboard or a pad was the last thing used: the cursor shows.
     in property <bool> shown;
     // A pad was the last of the two used: the hints show its buttons.
@@ -277,8 +287,8 @@ export component Focusable inherits TouchArea {
     in property <NavKind> kind: NavKind.button;
     out property <bool> focused: nav != Control.none && Nav.id == nav && Nav.index == nav-index;
     property <[int]> token;
-    property <length> ax: self.absolute-position.x;
-    property <length> ay: self.absolute-position.y;
+    property <length> ax: self.absolute-position.x - Nav.safe-left;
+    property <length> ay: self.absolute-position.y - Nav.safe-top + Nav.lift;
     mouse-cursor: !self.enabled ? MouseCursor.default : root.kind == NavKind.field ? MouseCursor.text : MouseCursor.pointer;
     function place() {
         if nav != Control.none {

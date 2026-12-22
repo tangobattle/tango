@@ -32,7 +32,7 @@ tango-gamesupport-bn6-ui = { path = "../tango-gamesupport-bn6-ui", optional = tr
 tango-gamesupport-exe45-ui = { path = "../tango-gamesupport-exe45-ui", optional = true }
 tango-gamesupport-exeoss-ui = { path = "../tango-gamesupport-exeoss-ui", optional = true }
 tango-i18n = { path = "../tango-i18n" }
-# `native` (files on disk, HTTP over reqwest, Steam's BNLC) on the desktop;
+# `native` (files on disk, HTTP over reqwest, Steam's BNLC) everywhere else;
 # in a browser, `web::storage` and `web::http` stand in for it.
 tango-library = { path = "../tango-library", default-features = false }
 tango-match = { path = "../tango-match" }
@@ -58,11 +58,14 @@ rand.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-# (The software renderer is for machines whose GPU can't draw the window.)
-slint = { workspace = true, features = ["unstable-winit-030", "unstable-fontique-010", "renderer-software"] }
+slint = { workspace = true, features = ["unstable-fontique-010"] }
+# Slint's winit backend, for the window's own events, which the app hears
+# first: what `slint::winit_030` is, by its own name, as that doesn't build
+# for Android. The version `slint` itself takes.
+i-slint-backend-winit = { version = "=1.17.1", default-features = false }
 tango-patch.workspace = true
 thiserror.workspace = true
-# Channels only, everywhere; the runtime is the desktop's (below).
+# Channels only, everywhere; the runtime isn't a page's (below).
 tokio = { workspace = true, features = ["sync"] }
 unic-langid.workspace = true
 # `Instant` and `SystemTime`, which a browser has only through its own
@@ -71,13 +74,18 @@ web-time.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tango-library = { path = "../tango-library" }
-arboard = { workspace = true, features = ["image-data"] }
 cpal.workspace = true
-directories-next.workspace = true
 env_logger.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "fs", "io-util", "time"] }
+
+# The desktop (`cfg(desktop)`, as build.rs calls it).
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))'.dependencies]
+# (The software renderer is for machines whose GPU can't draw the window.)
+slint = { workspace = true, features = ["renderer-software", "unstable-winit-030"] }
+arboard = { workspace = true, features = ["image-data"] }
+directories-next.workspace = true
 opener = { workspace = true, features = ["reveal"] }
 rfd.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "sync", "fs", "io-util", "time"] }
 # The app's own updates (src/updater.rs); on rustls with both root sets
 # (see `updater::client`).
 velopack.workspace = true
@@ -93,14 +101,30 @@ minidumper = "0.8"
 libc = "0.2"
 arrayvec = "0.7"
 
+# iOS (`ios/build.sh`): UIKit's pickers, share sheet and pasteboard, and the
+# window's scene (src/phone/ios.rs).
+[target.'cfg(target_os = "ios")'.dependencies]
+# (Slint draws with Skia there, on Metal, and builds only told so.)
+i-slint-backend-winit = { version = "=1.17.1", default-features = false, features = ["renderer-skia"] }
+objc2 = "0.6"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSError", "NSObject", "NSSet", "NSString", "NSURL"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "objc2-uniform-type-identifiers", "UIActivity", "UIActivityViewController", "UIApplication", "UIDocumentPickerViewController", "UIOpenURLContext", "UIPasteboard", "UIPopoverPresentationController", "UIPresentationController", "UIResponder", "UIScene", "UISceneDefinitions", "UISceneOptions", "UISceneSession", "UIView", "UIViewController", "UIWindow", "UIWindowScene"] }
+objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType", "UTCoreTypes"] }
+
+# Android (`android/build.sh`): the activity, whose event loop winit's is,
+# and Java's side of it, through JNI (src/phone/android.rs).
+[target.'cfg(target_os = "android")'.dependencies]
+# (Slint's selector offers no winit there: the app sets the backend itself.)
+i-slint-backend-winit = { version = "=1.17.1", default-features = false, features = ["renderer-femtovg"] }
+jni = "0.22"
+ndk-context = "0.1"
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "android-game-activity"] }
+
 # The browser build (`web/build.sh`): the page's own APIs for what the
 # desktop has crates for.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bytemuck.workspace = true
-# Slint's winit backend, named for the one thing a page needs of it that
-# `slint` doesn't say: an event loop that is spawned, so the page's start
-# returns (`main.rs`). The version `slint` itself takes.
-i-slint-backend-winit = { version = "=1.17.1", default-features = false }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures.workspace = true
 js-sys = "0.3"

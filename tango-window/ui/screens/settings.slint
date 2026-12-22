@@ -315,7 +315,7 @@ export component SettingsScreen inherits Rectangle {
                     nav: Control.settings-streamer-mode;
                 }
             }
-            if !Host.web: Setting {
+            if !Host.sandboxed: Setting {
                 name: Tr.t("settings-data-folder");
                 Picker {
                     text: SettingsView.data-folder;
@@ -324,7 +324,7 @@ export component SettingsScreen inherits Rectangle {
                 }
             }
             // (A browser keeps the files itself: they come in from here.)
-            if Host.web: Setting {
+            if Host.sandboxed: Setting {
                 name: Tr.t("settings-files");
                 narrow: true;
                 Button {
@@ -352,7 +352,7 @@ export component SettingsScreen inherits Rectangle {
             }
 
             SectionTitle { text: Tr.up("settings-section-graphics"); }
-            if !Host.web: Setting {
+            if !Host.sandboxed: Setting {
                 name: Tr.t("settings-window-size");
                 Picker {
                     text: SettingsView.window-size;
@@ -362,7 +362,7 @@ export component SettingsScreen inherits Rectangle {
                     nav: Control.settings-window-size;
                 }
             }
-            Setting {
+            if !Host.mobile: Setting {
                 name: Tr.t("settings-fullscreen");
                 narrow: true;
                 Switch {
@@ -472,7 +472,7 @@ export component SettingsScreen inherits Rectangle {
             }
 
             SectionTitle { text: Tr.up("settings-section-about"); }
-            if !Host.web: Setting {
+            if !Host.sandboxed: Setting {
                 name: Tr.t("settings-allow-prerelease-upgrades");
                 // (A long name, in two lines.)
                 long: true;

@@ -23,7 +23,9 @@ out="$here/dist"
 # must be served cross-origin-isolated (COOP/COEP — see serve.py and
 # the _headers file), which is what makes a *shared* WebAssembly.Memory
 # constructible at all.
+# web_sys_unstable_apis is for WebCodecs, which replays are rendered with.
 export RUSTFLAGS="${RUSTFLAGS:-} \
+    --cfg=web_sys_unstable_apis \
     -Ctarget-feature=+atomics,+bulk-memory,+mutable-globals \
     -Clink-arg=--shared-memory \
     -Clink-arg=--import-memory \

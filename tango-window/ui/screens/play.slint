@@ -7,7 +7,7 @@ import { Icon, Sign } from "@tango_ui";
 import { Button, ButtonKind, Caret, Cut, Field, IconButton, KeyCap, Label, ListView, Picker, Row, ScrollPage, Tab, Title } from "@tango_ui";
 import { BuildView } from "../build.slint";
 import { LobbyActions, LobbyColumn, LobbyView } from "lobby.slint";
-import { Sheet } from "@tango_ui";
+import { Cover, Sheet } from "@tango_ui";
 
 export struct SaveRow {
     name: string,
@@ -183,8 +183,7 @@ component Tile inherits Rectangle {
     }
 }
 
-export component Chooser inherits Rectangle {
-    background: Theme.shade;
+export component Chooser inherits Cover {
     TouchArea {
         clicked => {
             Nav.activate(Control.games-close, 0);
@@ -278,10 +277,10 @@ component Missing inherits VerticalLayout {
     property <bool> no-roms: PlayView.state == PlayState.no-roms;
     property <string> title: root.scanning ? Tr.t("empty-scanning-title") : root.no-roms ? Tr.t("empty-no-roms-title") : Tr.t("empty-no-saves-title");
     property <string> body: root.scanning ? Tr.t("empty-scanning-body")
-        : root.no-roms ? (Host.web ? Tr.t("welcome-step-roms-description-web") : Tr.t("empty-no-roms-body"))
-        : Host.web ? Tr.t("empty-no-saves-body-web") : Tr.t("empty-no-saves-body");
+        : root.no-roms ? (Host.mobile ? Tr.t("welcome-step-roms-description-mobile") : Host.sandboxed ? Tr.t("welcome-step-roms-description-web") : Tr.t("empty-no-roms-body"))
+        : Host.sandboxed ? Tr.t("empty-no-saves-body-web") : Tr.t("empty-no-saves-body");
     // (A page's files have no folder to name.)
-    property <string> folder: root.scanning || Host.web ? "" : PlayView.folder;
+    property <string> folder: root.scanning || Host.sandboxed ? "" : PlayView.folder;
     alignment: center;
     spacing: 10px;
     padding: Theme.phone ? 8px : 40px;
@@ -311,7 +310,7 @@ component Missing inherits VerticalLayout {
         alignment: center;
         padding-top: 10px;
         Button {
-            text: Host.web ? Tr.up("files-add") : Tr.up("save-open-folder");
+            text: Host.sandboxed ? Tr.up("files-add") : Tr.up("save-open-folder");
             nav: Control.missing-open;
         }
     }
@@ -576,14 +575,14 @@ component GameButton inherits Rectangle {
 
 // (In a window taller than the reference the list and the panel grow.)
 component WidePlay inherits Rectangle {
-    GameButton {
+    // The game and its saves; or, while fighting, the lobby in their place.
+    if !LobbyView.on: GameButton {
         x: 32px;
         y: 24px;
         width: 392px;
         height: 56px;
     }
 
-    // Its saves; or, while fighting, the lobby.
     if LobbyView.on: LobbyColumn {
         x: 32px;
         y: 24px;

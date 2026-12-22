@@ -244,14 +244,31 @@ fn opponent_view<'de, D: serde::Deserializer<'de>>(d: D) -> Result<OpponentView,
 }
 
 impl Config {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(desktop)]
     pub fn load(storage: &dyn Storage) -> Config {
         let dirs = directories_next::ProjectDirs::from("net", "n1gp", "Tango");
         let path = dirs.as_ref().map(|d| d.config_dir().join("config.json"));
-        let documents = directories_next::UserDirs::new().and_then(|u| u.document_dir().map(Path::to_path_buf));
+        // (Linux may have none registered. Not beside the program instead: an
+        // AppImage can't be written to.)
+        let documents = directories_next::UserDirs::new().map(|u| {
+            u.document_dir()
+                .map_or_else(|| u.home_dir().join("Documents"), Path::to_path_buf)
+        });
         let data = documents.map_or_else(|| "./tango-data".into(), |d| d.join("Tango"));
         let mut config = Config::read(storage, path, data);
         config.library.cache_dir = dirs.map(|d| d.cache_dir().to_path_buf());
+        config
+    }
+
+    /// On a phone, the app's own folders. (Where they are changes as the app
+    /// is updated: the data's is never taken from the settings.)
+    #[cfg(phone)]
+    pub fn load(storage: &dyn Storage) -> Config {
+        let folders = crate::phone::folders();
+        let path = folders.settings.join("config.json");
+        let mut config = Config::read(storage, Some(path), folders.data.clone());
+        config.library.data_path = folders.data;
+        config.library.cache_dir = Some(folders.cache);
         config
     }
 

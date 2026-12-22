@@ -1,0 +1,23 @@
+{
+  "name": "Tango",
+  "subtitle": "Rollback netplay for Mega Man Battle Network.",
+  "description": "Tango is rollback netplay for the Mega Man Battle Network series.",
+  "iconURL": "https://raw.githubusercontent.com/tangobattle/tango/main/tango/src/icon.png",
+  "website": "https://tango.n1gp.net",
+  "tintColor": "#4CAF50",
+  "apps": [
+    {
+      "name": "Tango",
+      "bundleIdentifier": "net.n1gp.tango",
+      "developerName": "The Tango Developers",
+      "subtitle": "Rollback netplay for Mega Man Battle Network.",
+      "localizedDescription": "Tango is rollback netplay for the Mega Man Battle Network series. Play a friend online, train, edit your saves, and watch your old matches.\n\nYou'll need your own ROMs: add them from the Files app.",
+      "iconURL": "https://raw.githubusercontent.com/tangobattle/tango/main/tango/src/icon.png",
+      "tintColor": "#4CAF50",
+      "category": "games",
+      "versions": [],
+      "appPermissions": {}
+    }
+  ],
+  "news": []
+}

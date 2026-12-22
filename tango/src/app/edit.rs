@@ -430,6 +430,11 @@ impl App {
     /// Where row `from` of list `id`, being dragged, would go, let go at
     /// `at` in the window.
     fn landing(&self, id: Control, from: usize, at: (f32, f32)) -> Option<Drop> {
+        // (`Nav` places what is on the screen in what no notch or bar is
+        // over. Read here: compiled in a library of its own, `RowDrag` would
+        // take what only the app sets for a constant.)
+        let nav = self.ui.global::<tango_ui::Nav>();
+        let at = (at.0 - nav.get_safe_left(), at.1 - nav.get_safe_top() + nav.get_lift());
         let onto = {
             let registry = self.nav.registry();
             let registry = registry.borrow();

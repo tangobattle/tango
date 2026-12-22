@@ -43,8 +43,14 @@ jobs:
           # never contains `-`, so tag-name search is a clean check.
           prerelease: ${{ contains(github.ref_name, '-') }}
 
-  release-win32-x64:
-    runs-on: windows-2022
+  release-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-2022, target: x86_64-pc-windows-msvc }
+          - { arch: arm64, os: windows-11-arm, target: aarch64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
     needs: create-release
     env:
       CMAKE_POLICY_VERSION_MINIMUM: 3.5
@@ -78,7 +84,7 @@ jobs:
       # same MSVC toolset.
       - uses: ilammy/msvc-dev-cmd@v1
         with:
-          arch: x64
+          arch: ${{ matrix.arch }}
 
       # melonDS's JIT is GCC/Clang-only code — a GAS-syntax linkage stub,
       # inline asm, VLAs — that cl.exe rejects, so melonds-sys builds the
@@ -92,7 +98,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable
-          targets: x86_64-pc-windows-msvc
+          targets: ${{ matrix.target }}
 
       # rust-cache keys on the installed rustc, so it has to come after
       # the toolchain step. It caches ~/.cargo plus the dependency half
@@ -130,9 +136,9 @@ jobs:
           # from (tango/src/updater.rs).
           files: |
             ./dist/*-full.nupkg
-            ./dist/releases.win-x64.json
-            ./dist/tango-x86_64-windows.exe
-            ./dist/tango-x86_64-windows.pdb
+            ./dist/releases.win-*.json
+            ./dist/tango-*-windows.exe
+            ./dist/tango-*-windows.pdb
 
   release-mac-universal:
     runs-on: macos-15
@@ -155,7 +161,7 @@ jobs:
           toolchain: stable
           targets: x86_64-apple-darwin, aarch64-apple-darwin
 
-      # See the note in release-win32-x64: after the toolchain, and it
+      # See the note in release-windows: after the toolchain, and it
       # restores both target/aarch64-apple-darwin and
       # target/x86_64-apple-darwin for the lipo'd universal build.
       - uses: Swatinem/rust-cache@v2
@@ -192,10 +198,16 @@ jobs:
             ./dist/releases.macos-universal.json
             ./dist/tango-macos.dmg
 
-  release-linux-x86_64:
+  release-linux:
     # Pin to Ubuntu 22.04 so the produced binary links against an older glibc
     # and stays runnable on the broadest spread of user distributions.
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
     needs: create-release
     env:
       CMAKE_POLICY_VERSION_MINIMUM: 3.5
@@ -213,9 +225,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable
-          targets: x86_64-unknown-linux-gnu
+          targets: ${{ matrix.target }}
 
-      # See the note in release-win32-x64.
+      # See the note in release-windows.
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release-dist
@@ -250,6 +262,106 @@ jobs:
           # offline crash symbolication like the Windows .pdb.
           files: |
             ./dist/*-full.nupkg
-            ./dist/releases.linux-x64.json
-            ./dist/tango-x86_64-linux.AppImage
-            ./dist/tango-x86_64-linux.debug
+            ./dist/releases.linux-*.json
+            ./dist/tango-*-linux.AppImage
+            ./dist/tango-*-linux.debug
+
+  # The APK, for arm64, signed with the release key: Android installs an
+  # update only over an app the same key signed. Its secrets are
+  # ANDROID_KEYSTORE (the keystore, in base64), ANDROID_KEYSTORE_PASSWORD
+  # and ANDROID_KEY_ALIAS.
+  release-android:
+    runs-on: ubuntu-24.04
+    needs: create-release
+    env:
+      CMAKE_POLICY_VERSION_MINIMUM: 3.5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Protoc
+        uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # ($ANDROID_HOME and $ANDROID_NDK_HOME are the runner's.)
+      - name: Install the Android platform, Ninja and ImageMagick
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+          sudo apt-get update -y
+          sudo apt-get install -y clang imagemagick ninja-build
+          command -v magick >/dev/null || sudo ln -s "$(command -v convert)" /usr/local/bin/magick
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-android
+          save-if: false
+
+      - name: Build
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          TANGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TANGO_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          [ -n "$ANDROID_KEYSTORE" ] || { echo "::error::there is no ANDROID_KEYSTORE secret to sign with"; exit 1; }
+          export TANGO_ANDROID_KEYSTORE="$RUNNER_TEMP/tango.keystore"
+          base64 --decode <<<"$ANDROID_KEYSTORE" >"$TANGO_ANDROID_KEYSTORE"
+          ./android/build.sh
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: ./dist/tango-android.apk
+
+  # The IPA, unsigned (AltStore signs it as it installs it), and the
+  # AltStore source that names it. AltStore reads the latest release's:
+  # https://github.com/tangobattle/tango/releases/latest/download/altstore.json
+  release-ios:
+    runs-on: macos-15
+    needs: create-release
+    env:
+      CMAKE_POLICY_VERSION_MINIMUM: 3.5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Protoc
+        uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install ImageMagick and Ninja
+        run: brew install imagemagick ninja
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-ios
+          save-if: false
+
+      - name: Build
+        run: |
+          ./ios/build.sh
+          python3 -I ios/altstore.py dist/tango-ios.ipa \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/tango-ios.ipa" >dist/altstore.json
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: |
+            ./dist/tango-ios.ipa
+            ./dist/altstore.json

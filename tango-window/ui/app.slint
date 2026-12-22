@@ -5,7 +5,7 @@ import { Host, Theme, Tr } from "@tango_ui";
 import { Control, Nav, NavKind } from "@tango_ui";
 import { Shell, Screen, Ground, TopBar, GameSettingsBar, TabBar, Footer, PickLayer, AskLayer, Cursor } from "@tango_ui";
 import { PlayScreen, Chooser, PlayView, SavesSheet } from "screens/play.slint";
-import { GameScreen, Game, LinkFigures, TrainingKeys } from "screens/game.slint";
+import { GameScreen, Game, LinkFigures, PadSpot, TrainingKeys } from "screens/game.slint";
 import { SettingsScreen, SettingsView } from "screens/settings.slint";
 import { PatchesScreen, PatchesView, PatchRow } from "screens/patches.slint";
 import { ReplaysScreen, ReplaysView, ReplayRow, RenderLayer } from "screens/replays.slint";
@@ -19,7 +19,7 @@ import { WelcomeScreen, WelcomeView } from "screens/welcome.slint";
 export { Host, Theme, Tr, Nav, Shell, Build, EditView, RowDrag }
 export { PlayView, PlayState, SaveRow, GameTile, Stat } from "screens/play.slint";
 export { LobbyView } from "screens/lobby.slint";
-export { Game, LinkFigures, TrainingKeys }
+export { Game, LinkFigures, PadSpot, TrainingKeys }
 export { SettingsView, BindingRow } from "screens/settings.slint";
 export { PatchesView, PatchRow }
 export { ReplaysView, ReplayRow }
@@ -34,7 +34,13 @@ export component AppWindow inherits Window {
     background: Theme.ground;
     default-font-family: Theme.body;
     default-font-size: 14px;
+    // How far up the keyboard on an iPhone's screen reaches. (Android's is
+    // the app's to say.)
+    out property <length> keyboard: root.virtual-keyboard-size.height;
     Ground { }
+    if Shell.screen == Screen.game: Rectangle {
+        background: #000000;
+    }
 
     // The layout is 1280 by 800 units; the app scales the window to fit,
     // and what is left over at the sides stays ground. (On a phone it is the
@@ -42,73 +48,80 @@ export component AppWindow inherits Window {
     // tabs.)
     property <bool> tabbed: Shell.screen != Screen.game && Shell.screen != Screen.welcome && !Shell.in-game;
     property <length> above: Theme.phone && !Shell.in-game ? 0px : 64px;
-    property <length> below: !Theme.phone ? 44px : root.tabbed && Shell.screen != Screen.edit ? 56px : 0px;
+    property <length> below: !Theme.phone ? Theme.hints : root.tabbed && Shell.screen != Screen.edit ? 56px : 0px;
+    // (All of it clear of a phone's notch and bars.)
     Rectangle {
-        y: root.above;
-        x: (parent.width - self.width) / 2;
-        width: Theme.phone ? parent.width : 1280px;
-        height: parent.height - root.above - root.below;
-        if Nav.ready && Shell.screen == Screen.play: PlayScreen { }
-        if Nav.ready && Shell.screen == Screen.settings: SettingsScreen { }
-        if Nav.ready && Shell.screen == Screen.patches: PatchesScreen { }
-        if Nav.ready && Shell.screen == Screen.replays: ReplaysScreen { }
-        if Nav.ready && Shell.screen == Screen.edit: EditScreen { }
-    }
+        x: Nav.safe-left;
+        y: Nav.safe-top - Nav.lift;
+        width: root.width - Nav.safe-left - Nav.safe-right;
+        height: root.height - Nav.safe-top - Nav.safe-bottom;
+        Rectangle {
+            y: root.above;
+            x: (parent.width - self.width) / 2;
+            width: Theme.phone ? parent.width : 1280px;
+            height: parent.height - root.above - root.below;
+            if Nav.ready && Shell.screen == Screen.play: PlayScreen { }
+            if Nav.ready && Shell.screen == Screen.settings: SettingsScreen { }
+            if Nav.ready && Shell.screen == Screen.patches: PatchesScreen { }
+            if Nav.ready && Shell.screen == Screen.replays: ReplaysScreen { }
+            if Nav.ready && Shell.screen == Screen.edit: EditScreen { }
+        }
 
-    if Shell.screen == Screen.game: GameScreen {
-        width: 100%;
-        height: 100%;
-    }
+        if Shell.screen == Screen.game: GameScreen {
+            width: 100%;
+            height: 100%;
+        }
 
-    if Nav.ready && Shell.screen == Screen.welcome: WelcomeScreen {
-        width: 100%;
-        height: parent.height - Theme.hints;
-    }
+        if Nav.ready && Shell.screen == Screen.welcome: WelcomeScreen {
+            width: 100%;
+            height: parent.height - Theme.hints;
+        }
 
-    if Nav.ready && root.tabbed && !Theme.phone: TopBar {
-        x: 0;
-        y: 0;
-        width: 100%;
-    }
-    if Nav.ready && root.tabbed && Theme.phone && Shell.screen != Screen.edit: TabBar {
-        x: 0;
-        y: parent.height - self.height;
-        width: 100%;
-    }
-    if Nav.ready && Shell.in-game: GameSettingsBar {
-        x: 0;
-        y: 0;
-        width: 100%;
-    }
+        if Nav.ready && root.tabbed && !Theme.phone: TopBar {
+            x: 0;
+            y: 0;
+            width: 100%;
+        }
+        if Nav.ready && root.tabbed && Theme.phone && Shell.screen != Screen.edit: TabBar {
+            x: 0;
+            y: parent.height - self.height;
+            width: 100%;
+        }
+        if Nav.ready && Shell.in-game: GameSettingsBar {
+            x: 0;
+            y: 0;
+            width: 100%;
+        }
 
-    if PlayView.choosing-save && Theme.phone: SavesSheet { }
-    if PlayView.choosing: Chooser {
-        width: 100%;
-        height: parent.height - Theme.hints;
-        y: 0;
-    }
-    if EditView.choosing-navi: NaviLayer {
-        width: 100%;
-        height: parent.height - Theme.hints;
-        y: 0;
-    }
-    if ReplaysView.rendering: RenderLayer { }
-    if Shell.picking: PickLayer { }
-    if Shell.asking: AskLayer { }
-    Footer {
-        visible: !Theme.phone && (Shell.screen != Screen.game || Game.menu || Game.setup-focus >= 0 || ReplaysView.rendering);
-        x: 0;
-        y: parent.height - self.height;
-        width: 100%;
-    }
+        if PlayView.choosing-save && Theme.phone: SavesSheet { }
+        if PlayView.choosing: Chooser {
+            width: 100%;
+            height: parent.height - Theme.hints;
+            y: 0;
+        }
+        if EditView.choosing-navi: NaviLayer {
+            width: 100%;
+            height: parent.height - Theme.hints;
+            y: 0;
+        }
+        if ReplaysView.rendering: RenderLayer { }
+        if Shell.picking: PickLayer { }
+        if Shell.asking: AskLayer { }
+        Footer {
+            visible: Theme.hints > 0px && (Shell.screen != Screen.game || Game.menu || Game.setup-focus >= 0 || ReplaysView.rendering);
+            x: 0;
+            y: parent.height - self.height;
+            width: 100%;
+        }
 
-    Cursor {
-        x: Nav.x - 5px;
-        y: Nav.y - 5px;
-        width: Nav.w + 10px;
-        height: Nav.h + 10px;
-        // (Not while the game has the keys: a drawer beside it can keep
-        // controls the focus could be on.)
-        visible: Nav.shown && Nav.id != Control.none && !Nav.editing && !(Shell.screen == Screen.game && !Game.menu && !Game.on-bar && !ReplaysView.rendering && Game.setup-focus < 0 && !Shell.asking && !Shell.picking);
+        Cursor {
+            x: Nav.x - 5px;
+            y: Nav.y - 5px;
+            width: Nav.w + 10px;
+            height: Nav.h + 10px;
+            // (Not while the game has the keys: a drawer beside it can keep
+            // controls the focus could be on.)
+            visible: Nav.shown && Nav.id != Control.none && !Nav.editing && !(Shell.screen == Screen.game && !Game.menu && !Game.on-bar && !ReplaysView.rendering && Game.setup-focus < 0 && !Shell.asking && !Shell.picking);
+        }
     }
 }

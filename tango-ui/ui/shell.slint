@@ -340,16 +340,28 @@ export component TabBar inherits Rectangle {
     }
 }
 
+// What dims the screen under what is over it, to the window's edges: past
+// the bars and the notch a phone's screens are clear of.
+export component Cover inherits Rectangle {
+    in property <bool> dims: true;
+    if root.dims: Rectangle {
+        x: -Nav.safe-left;
+        y: -Nav.safe-top;
+        width: root.width + Nav.safe-left + Nav.safe-right;
+        height: root.height + Nav.safe-top + Nav.safe-bottom;
+        background: Theme.shade;
+    }
+}
+
 // On a phone, over the screen: a panel from the bottom, with its name and a
 // way to close it, as a click over it does (`close`). What it holds goes
 // under its name.
-export component Sheet inherits Rectangle {
+export component Sheet inherits Cover {
     in property <string> title;
     in property <Control> close;
     // As tall as what it holds, or as there is room for.
     in property <length> content: 100000px;
     out property <length> room: panel.height - 56px;
-    background: Theme.shade;
     TouchArea {
         clicked => {
             Nav.activate(root.close, 0);
@@ -437,8 +449,8 @@ export component Footer inherits Rectangle {
 
 // The list: a click beside it closes it.
 // (On a phone it comes from the bottom, as wide as the window.)
-export component PickLayer inherits Rectangle {
-    background: Theme.phone ? Theme.shade : transparent;
+export component PickLayer inherits Cover {
+    dims: Theme.phone;
     TouchArea {
         clicked => {
             Nav.activate(Control.pick-close, 0);
@@ -487,8 +499,7 @@ export component PickLayer inherits Rectangle {
     }
 }
 
-export component AskLayer inherits Rectangle {
-    background: Theme.shade;
+export component AskLayer inherits Cover {
     TouchArea { }
 
     Cut {

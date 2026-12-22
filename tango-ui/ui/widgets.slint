@@ -606,8 +606,8 @@ component Scroller inherits Rectangle {
     out property <length> scroll: -root.content-y;
     property <int> seq: Nav.reveal-seq;
     property <[int]> token;
-    property <length> ax: self.absolute-position.x;
-    property <length> ay: self.absolute-position.y;
+    property <length> ax: self.absolute-position.x - Nav.safe-left;
+    property <length> ay: self.absolute-position.y - Nav.safe-top + Nav.lift;
     function place() {
         Nav.page(root.nav, root.ax, root.ay, root.view-width, self.height, root.content-height, root.scroll);
         if root.list {

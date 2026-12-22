@@ -1,7 +1,7 @@
 //! The first run: before anything else, where the ROMs go and the nickname
 //! to fight by.
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(desktop)]
 use super::report;
 use super::App;
 use crate::t;
@@ -37,14 +37,14 @@ impl App {
         match id {
             Control::WelcomeLanguage => self.pick_language(),
             // (On a first run the folder may not be there yet: it's made.)
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(desktop)]
             Control::WelcomeFolder => report(
                 "open the folder",
                 crate::host::open_folder(&self.config.library.roms_path()),
             ),
-            // (A page has no folders: the ROMs are picked from the
-            // player's own.)
-            #[cfg(target_arch = "wasm32")]
+            // (A page has no folders, nor a phone: the ROMs are picked from
+            // the player's own.)
+            #[cfg(not(desktop))]
             Control::WelcomeFolder => self.add_files(),
             Control::WelcomeRescan => self.rescan(),
             Control::WelcomeContinue => self.welcomed(),

@@ -4,21 +4,22 @@
 mod analysis;
 mod edit;
 mod fight;
-#[cfg(target_arch = "wasm32")]
+#[cfg(not(desktop))]
 mod files;
 mod link;
 mod patches;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(desktop)]
 mod presence;
 mod replays;
 mod running;
 mod scrub;
 mod settings;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(desktop)]
 mod update;
-#[cfg(target_arch = "wasm32")]
+#[cfg(not(desktop))]
 mod update {
-    //! A page is always its newest version: it has nothing to update.
+    //! A page is always its newest version, and a phone's app is brought up
+    //! to date by what installed it.
 
     impl super::App {
         pub(super) fn check_for_update(&mut self) {}
@@ -46,7 +47,7 @@ use crate::library::{self, Library, STORAGE};
 use crate::nav::{Did, Direction, Key, Nav, Rect, Registry};
 use crate::session::Kind;
 use crate::{build_view, fonts, t};
-use slint::winit_030::winit;
+use i_slint_backend_winit::winit;
 use slint::{ComponentHandle, Image};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -125,7 +126,7 @@ enum Ask {
     /// Whether to forget a save's edits.
     Discard,
     /// Whether to update the app; and, as that happens, how far it got.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    #[cfg_attr(not(desktop), allow(dead_code))]
     Update,
     /// Whether to leave the match being fought.
     Disconnect,
@@ -154,7 +155,7 @@ pub struct App {
     /// Asked for while one ran: files came in that it may have missed.
     scan_again: bool,
     /// A save that came in, to choose once the scan has it.
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(not(desktop))]
     choose_when_scanned: Option<(GameRef, PathBuf)>,
     families: Vec<library::FamilyEntry>,
     /// Each family's logos, by the version they are of, in its order.
@@ -183,16 +184,16 @@ pub struct App {
     /// Streamer mode: the build shown because it was asked for.
     reviewed: Option<String>,
     /// Whether there is a newer version of the app, and what of it.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(desktop)]
     update: crate::updater::Status,
     /// Where the focus was when it was last settled.
     settled: Option<Key>,
     /// Discord, what it shows of the player, and when what they play began.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(desktop)]
     discord: crate::discord::Client,
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(desktop)]
     presence: slint::Timer,
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(desktop)]
     began_at: Option<std::time::SystemTime>,
     /// What asks the repository for new patches, now and then.
     patch_clock: slint::Timer,
@@ -248,7 +249,7 @@ impl App {
                 scanned: false,
                 scanning: false,
                 scan_again: false,
-                #[cfg(target_arch = "wasm32")]
+                #[cfg(not(desktop))]
                 choose_when_scanned: None,
                 families: vec![],
                 logos: HashMap::new(),
@@ -270,15 +271,15 @@ impl App {
                 games_begun: 0,
                 capturing: None,
                 reviewed: None,
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(desktop)]
                 update: crate::updater::Status::Unknown,
                 settled: None,
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(desktop)]
                 discord: crate::discord::Client::new(),
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(desktop)]
                 presence: slint::Timer::default(),
                 patch_clock: slint::Timer::default(),
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(desktop)]
                 began_at: None,
                 welcome_name: String::new(),
                 link_open: false,
@@ -289,7 +290,7 @@ impl App {
         #[cfg(target_arch = "wasm32")]
         {
             let (held, menu) = (Rc::downgrade(&app), Rc::downgrade(&app));
-            crate::web::pad::install(
+            crate::pad::install(
                 move || with(&held, |app| app.push_input()),
                 move || with(&menu, |app| app.open_menu()),
             );
@@ -312,7 +313,7 @@ impl App {
                 });
             app.decode_logos();
             app.check_for_update();
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(desktop)]
             {
                 let me = app.me.clone();
                 app.presence
@@ -403,7 +404,7 @@ impl App {
                 // (What is being edited stays, until it is saved or not.)
                 app.library.load(&app.config);
             }
-            #[cfg(target_arch = "wasm32")]
+            #[cfg(not(desktop))]
             if let Some((game, path)) = app.choose_when_scanned.take() {
                 app.library
                     .selection
@@ -914,6 +915,21 @@ impl App {
         }
     }
 
+    /// A phone's app goes to the background, where the system may end it
+    /// without a word: what would be lost is written.
+    #[cfg(phone)]
+    pub fn background(&mut self, away: bool) {
+        if let Some(playing) = &mut self.playing {
+            playing.running.hold(away);
+            if away {
+                playing.running.flush_save();
+            }
+        }
+        if away {
+            crate::config::flush();
+        }
+    }
+
     /// The window's size changed (and the scale with it).
     pub fn resized(&mut self) {
         crate::fit(&self.ui, self.config.host.ui_scale);
@@ -932,7 +948,7 @@ impl App {
     /// The window's size, kept for the next start unless it fills the
     /// screen (or is made to); and whether it is maximized.
     fn remember_window_size(&mut self) {
-        use slint::winit_030::WinitWindowAccessor;
+        use i_slint_backend_winit::WinitWindowAccessor;
         let seen = self.ui.window().with_winit_window(|window| {
             if window.fullscreen().is_some() {
                 return None;
@@ -955,7 +971,7 @@ impl App {
     /// The window moved: while fullscreen, where (its screen's place), for
     /// the next start.
     pub fn moved(&mut self) {
-        use slint::winit_030::WinitWindowAccessor;
+        use i_slint_backend_winit::WinitWindowAccessor;
         let place = self.ui.window().with_winit_window(|window| {
             if window.fullscreen().is_none() {
                 return None;
@@ -972,11 +988,31 @@ impl App {
 
     /// The window is up, with the size it was given: that's safe to give
     /// it again.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(desktop)]
     pub fn window_opened(&mut self) {
         self.config.host.window_geometry_unverified = false;
         self.config.changed("window_geometry_unverified");
         self.config.save(&crate::library::STORAGE);
+    }
+
+    /// A finger on the screen, over a game: whether it was the pad's.
+    pub fn pad_touch(&mut self, touch: &winit::event::Touch) -> bool {
+        #[cfg(phone)]
+        {
+            let said = crate::pad::touch(touch);
+            match said {
+                crate::pad::Said::Nothing => return false,
+                crate::pad::Said::Held => self.push_input(),
+                crate::pad::Said::Menu => self.open_menu(),
+                crate::pad::Said::Same => {}
+            }
+            true
+        }
+        #[cfg(not(phone))]
+        {
+            let _ = touch;
+            false
+        }
     }
 
     pub fn pointer(&mut self) {
@@ -1062,7 +1098,9 @@ impl App {
             }
             Action::Back => self.back(),
             Action::Type(text) => self.nav.begin_edit(&self.ui, &text),
-            Action::ChooseGame if free => self.choose_game(),
+            // (The lobby takes the game's place, but on a phone, where the
+            // setup is a tab of it.)
+            Action::ChooseGame if free && (!self.in_lobby() || self.on_phone()) => self.choose_game(),
             Action::BuildTab(by) if self.screen == Screen::Game => {
                 if let Some(side) = self.setup_open() {
                     self.step_setup_tab(side, by);
@@ -1313,11 +1351,11 @@ impl App {
             Control::Exit => {
                 let _ = slint::quit_event_loop();
             }
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(desktop)]
             Control::MissingOpen => report("open the folder", crate::host::open_folder(&self.missing_folder())),
-            // (A page has no folders: what is missing is picked from the
-            // player's own.)
-            #[cfg(target_arch = "wasm32")]
+            // (A page has no folders, nor a phone: what is missing is picked
+            // from the player's own.)
+            #[cfg(not(desktop))]
             Control::MissingOpen => self.add_files(),
             id => match id.part() {
                 Some(Part::Edit) => self.activate_edit(id, at),

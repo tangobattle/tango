@@ -1,4 +1,4 @@
 # mgba-sys calls SHGetKnownFolderPath (shell32) but doesn't emit a
 # rustc-link-lib for it — link it explicitly.
-[target.x86_64-pc-windows-msvc]
+[target.'cfg(all(windows, target_env = "msvc"))']
 rustflags = ["-C", "link-arg=shell32.lib"]

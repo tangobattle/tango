@@ -19,7 +19,6 @@
 
 pub mod audio;
 pub mod http;
-pub mod pad;
 pub mod pump;
 pub mod storage;
 pub mod wakelock;
@@ -278,18 +277,12 @@ fn clipboard() -> Result<JsValue, String> {
     Ok(clipboard)
 }
 
-/// A file the player picked: its name and what is in it.
-pub struct Picked {
-    pub name: String,
-    pub bytes: Vec<u8>,
-}
-
 /// Ask for files, through the browser's own picker, with no filter (see
 /// `app::files`). Nothing comes back if the picker is dismissed.
 ///
 /// Called from a key or a click: browsers open a picker only from what
 /// the player just did.
-pub async fn pick_files() -> Vec<Picked> {
+pub async fn pick_files() -> Vec<crate::host::Picked> {
     let Some(document) = web_sys::window().and_then(|w| w.document()) else {
         return vec![];
     };
@@ -322,7 +315,7 @@ pub async fn pick_files() -> Vec<Picked> {
     for i in 0..files.length() {
         let Some(file) = files.get(i) else { continue };
         match wasm_bindgen_futures::JsFuture::from(file.array_buffer()).await {
-            Ok(buffer) => picked.push(Picked {
+            Ok(buffer) => picked.push(crate::host::Picked {
                 name: file.name(),
                 bytes: js_sys::Uint8Array::new(&buffer).to_vec(),
             }),

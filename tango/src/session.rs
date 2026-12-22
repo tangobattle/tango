@@ -65,6 +65,9 @@ pub struct Running {
     session: Option<Held>,
     binding: Option<audio::Binding>,
     threads: Vec<std::thread::JoinHandle<()>>,
+    /// Holds a game played alone, whatever else pauses it.
+    #[cfg(not(target_arch = "wasm32"))]
+    hold: std::sync::Arc<tango_session::PauseGate>,
     save: Option<SaveBackup>,
 }
 
@@ -84,6 +87,8 @@ impl Running {
             session: Some(Box::new(session)),
             binding,
             threads: vec![],
+            #[cfg(not(target_arch = "wasm32"))]
+            hold: std::sync::Arc::new(tango_session::PauseGate::new(false)),
             save: None,
         }
     }
@@ -105,15 +110,29 @@ impl Running {
         self.session().downcast_ref()
     }
 
+    /// Hold the game while the app is in the background. (Not a fight:
+    /// the opponent plays on.)
+    #[cfg(phone)]
+    pub fn hold(&self, held: bool) {
+        self.hold.set(held && self.kind != Kind::Fight);
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     fn drive(&mut self, name: &str, mut driver: impl tango_session::Drive + Send + 'static) -> std::io::Result<()> {
         // (The thread runs in the runtime: a driver may spawn on it.)
         let runtime = tokio::runtime::Handle::current();
+        let hold = self.hold.clone();
         let thread = std::thread::Builder::new().name(name.to_owned()).spawn(move || {
             let _runtime = runtime.enter();
             let mut pacer = Pacer::new();
             while driver.tick() {
                 pacer.wait(driver.fps_target());
+                if hold.paused() {
+                    while hold.paused() {
+                        hold.wait();
+                    }
+                    pacer = Pacer::new();
+                }
             }
             // Wound down, not dropped: a match's replay gets its end.
             driver.finish();
@@ -139,7 +158,8 @@ impl Running {
         self.flush_save();
     }
 
-    fn flush_save(&mut self) {
+    /// Write the save if it changed.
+    pub fn flush_save(&mut self) {
         let Some(session) = self.session.as_deref() else { return };
         let session: &dyn Session = session;
         let Some(backup) = self.save.as_mut() else { return };
@@ -156,6 +176,8 @@ impl Drop for Running {
         if let Some(session) = &self.session {
             session.request_close();
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.hold.set(false);
         self.flush_save();
         self.binding.take();
         self.session.take();
@@ -284,10 +306,17 @@ pub fn replay(
     // Three loops: the playhead at the speed chosen, and the seek's chase
     // and the keyframes' pass as fast as they go.
     #[cfg(not(target_arch = "wasm32"))]
+    let hold = running.hold.clone();
+    #[cfg(not(target_arch = "wasm32"))]
     let playhead = std::thread::Builder::new().name("tango-replay".into()).spawn(move || {
         use tango_session::Drive as _;
         let mut pacer = Pacer::new();
         loop {
+            if hold.paused() {
+                hold.wait();
+                pacer = Pacer::new();
+                continue;
+            }
             if drive.paused() {
                 // (Parked, not spinning; paused time isn't caught up.)
                 drive.wait_while_paused();

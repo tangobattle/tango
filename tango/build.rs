@@ -43,6 +43,16 @@ END
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let target_os = std::env::var("CARGO_CFG_TARGET_OS")?;
 
+    // The three kinds of system the app is on, by name: a page is
+    // `cfg(target_arch = "wasm32")`, a phone's app `cfg(phone)`, and the
+    // rest `cfg(desktop)`.
+    println!("cargo:rustc-check-cfg=cfg(phone, desktop)");
+    if matches!(target_os.as_str(), "ios" | "android") {
+        println!("cargo:rustc-cfg=phone");
+    } else if std::env::var("CARGO_CFG_TARGET_ARCH")? != "wasm32" {
+        println!("cargo:rustc-cfg=desktop");
+    }
+
     if target_os == "windows" {
         // Always embed a VERSIONINFO resource. `icon.ico` is produced by
         // `win/build.sh` at release time and isn't checked in, so the
