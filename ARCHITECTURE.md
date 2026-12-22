@@ -150,7 +150,6 @@ link, reveal a file, and reach the clipboard.
 | Patches screen, index and downloads | `app/patches.rs` |
 | Settings and the first run | `app/settings.rs`, `app/welcome.rs` |
 | Startup update check, download, and install (desktop) | `updater.rs`, `app/update.rs` |
-| Replacing an install from before Velopack | `updater/migrate.rs` |
 | Discord presence (desktop) | `discord.rs`, `app/presence.rs` |
 | Files brought into a page (browser) | `app/files.rs` |
 | Sessions and their threads or the page's pump | `session.rs`, `web/pump.rs` |

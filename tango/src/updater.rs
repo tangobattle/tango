@@ -21,8 +21,6 @@
 //! Only a packaged app (`win/`, `macos/`, `linux/`) can do any of this; a
 //! build run from the source tree asks nothing.
 
-pub mod migrate;
-
 use crate::platform::crash;
 use anyhow::Context;
 use futures::channel::mpsc;
@@ -79,13 +77,7 @@ pub enum Status {
 /// Windows this also gives the process the taskbar identity its shortcuts
 /// carry.
 pub fn startup() {
-    #[cfg(target_os = "macos")]
-    if !crash::is_child() {
-        migrate::replace_old_copy();
-    }
-
-    #[allow(unused_mut)]
-    let mut app = velopack::VelopackApp::build()
+    velopack::VelopackApp::build()
         // Velopack relaunches the app in the environment of the process that
         // started the update, which is the supervised child. That launch is a
         // new supervisor, not a child.
@@ -93,12 +85,8 @@ pub fn startup() {
         .on_restarted(|_| crash::clear_child_env())
         // Would install a package left over from an update that failed. The
         // player gets asked again instead.
-        .set_auto_apply_on_startup(false);
-    #[cfg(target_os = "windows")]
-    {
-        app = app.on_after_install_fast_callback(|_| migrate::remove_nsis_install());
-    }
-    app.run();
+        .set_auto_apply_on_startup(false)
+        .run();
 }
 
 /// Look for an update. `None` when this isn't a packaged app, which has

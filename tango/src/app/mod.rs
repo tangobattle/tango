@@ -314,7 +314,6 @@ impl App {
             app.check_for_update();
             #[cfg(not(target_arch = "wasm32"))]
             {
-                crate::updater::migrate::remove_old_downloads(&app.config.library.data_path);
                 let me = app.me.clone();
                 app.presence
                     .start(slint::TimerMode::Repeated, Duration::from_secs(1), move || {
