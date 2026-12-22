@@ -21,21 +21,10 @@ fi
 
 # Cleanup.
 function cleanup {
-    rm -rf Tango.iconset tango_win_workdir
+    rm -rf tango_win_workdir
 }
 trap cleanup EXIT
 cleanup
-
-# Create icon. `resource.rc` (which references icon.ico) is rendered by
-# tango's build.rs, which only embeds the resource when icon.ico exists,
-# so the icon must be in place before `cargo build` below.
-mkdir Tango.iconset
-magick tango/src/icon.png -resize 16x16 -depth 32 Tango.iconset/icon_16x16.png
-magick tango/src/icon.png -resize 32x32 -depth 32 Tango.iconset/icon_32x32.png
-magick tango/src/icon.png -resize 128x128 -depth 32 Tango.iconset/icon_128x128.png
-magick tango/src/icon.png -resize 256x256 -depth 32 Tango.iconset/icon_256x256.png
-magick Tango.iconset/*.png tango/icon.ico
-rm -rf Tango.iconset
 
 # The machine this runs on is what it builds for. (Git Bash is itself an
 # x64 program on both, so it is the system that is asked.)
