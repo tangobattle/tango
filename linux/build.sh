@@ -44,7 +44,10 @@ version=$(sed -n 's/^version = "\(.*\)"$/\1/p' tango/Cargo.toml | head -n 1)
 vpk pack --packId net.n1gp.Tango --packVersion "$version" --packTitle Tango --packAuthors "The Tango Developers" \
     --packDir "$appdir" --mainExe tango --icon tango/src/icon.png --compression xz \
     --channel linux-x64 --runtime linux-x64 --outputDir tango_linux_workdir/releases
-mv tango_linux_workdir/releases/*-full.nupkg tango_linux_workdir/releases/releases.linux-x64.json dist/
+# The package goes up as tango-<version>-<channel>-full.nupkg, and the feed
+# says so. (Velopack only finds packages whose names end in -full.nupkg.)
+mv "tango_linux_workdir/releases/net.n1gp.Tango-${version}-linux-x64-full.nupkg" "dist/tango-${version}-linux-x64-full.nupkg"
+sed 's/"net\.n1gp\.Tango-/"tango-/g' tango_linux_workdir/releases/releases.linux-x64.json >dist/releases.linux-x64.json
 # Installed copies from before Velopack look for this file name, and so
 # does the website.
 mv tango_linux_workdir/releases/*.AppImage "dist/tango-${target_arch}-linux.AppImage"

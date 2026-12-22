@@ -65,7 +65,10 @@ vpk pack --packId net.n1gp.Tango --packVersion "$version" --packTitle Tango --pa
     --packDir tango_win_workdir/app --mainExe tango.exe --icon tango/icon.ico \
     --channel win-x64 --runtime win-x64 --noPortable --outputDir tango_win_workdir/releases
 mkdir -p dist
-mv tango_win_workdir/releases/*-full.nupkg tango_win_workdir/releases/releases.win-x64.json dist/
+# The package goes up as tango-<version>-<channel>-full.nupkg, and the feed
+# says so. (Velopack only finds packages whose names end in -full.nupkg.)
+mv "tango_win_workdir/releases/net.n1gp.Tango-${version}-win-x64-full.nupkg" "dist/tango-${version}-win-x64-full.nupkg"
+sed 's/"net\.n1gp\.Tango-/"tango-/g' tango_win_workdir/releases/releases.win-x64.json >dist/releases.win-x64.json
 # Installed copies from before Velopack look for this file name and run
 # it, and the website links it.
 mv tango_win_workdir/releases/*-Setup.exe dist/tango-x86_64-windows.exe

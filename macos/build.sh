@@ -48,7 +48,10 @@ vpk pack --packId net.n1gp.Tango --packVersion "$version" --packTitle Tango --pa
     --packDir Tango.app --mainExe tango --icon Tango.app/Contents/Resources/Tango.icns \
     --channel macos-universal --noInst --outputDir tango_macos_workdir/releases
 mkdir -p dist
-mv tango_macos_workdir/releases/*-full.nupkg tango_macos_workdir/releases/releases.macos-universal.json dist/
+# The package goes up as tango-<version>-<channel>-full.nupkg, and the feed
+# says so. (Velopack only finds packages whose names end in -full.nupkg.)
+mv "tango_macos_workdir/releases/net.n1gp.Tango-${version}-macos-universal-full.nupkg" "dist/tango-${version}-macos-universal-full.nupkg"
+sed 's/"net\.n1gp\.Tango-/"tango-/g' tango_macos_workdir/releases/releases.macos-universal.json >dist/releases.macos-universal.json
 
 # Build the disk image, from the app as Velopack packaged it: its updater
 # is in the bundle. Installed copies from before Velopack look for this
