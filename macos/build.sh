@@ -58,6 +58,9 @@ if [ "$arch" = universal ]; then
     chmod +x Tango.app/Contents/MacOS/tango
 else
     cargo build --bin tango --features gamesupport-all --target="$target" --profile release-dist
+    # (Apple silicon runs no program without a signature. The linker's will
+    # do, and is there on an Intel Mac too.)
+    [ "$arch" = x64 ] || codesign --verify "target/${target}/release-dist/tango"
     cp "target/${target}/release-dist/tango" Tango.app/Contents/MacOS/tango
 fi
 

@@ -133,7 +133,9 @@ jobs:
         include:
           - { arch: arm64, target: aarch64-apple-darwin }
           - { arch: x64, target: x86_64-apple-darwin }
-    runs-on: macos-15
+    # An Intel Mac, for every Mac job: the Apple silicon ones are often all
+    # taken, and GitHub cancels a job that has waited 15 minutes.
+    runs-on: macos-15-intel
     needs: create-release
     env:
       CMAKE_POLICY_VERSION_MINIMUM: 3.5
@@ -197,11 +199,11 @@ jobs:
           retention-days: 1
 
   # The update that moves the apps of 5.2.1 and before, all universal, to
-  # their processor's package (macos/build.sh). 5.2.2 alone needs it: an
+  # their processor's package (macos/build.sh). 5.2.3 alone needs it: an
   # app that old goes by way of it, while it is among the 10 newest
   # releases, which are all that an app looks through.
   release-mac-universal:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     needs: release-mac
 
     steps:
@@ -362,7 +364,7 @@ jobs:
   # AltStore source that names it. AltStore reads the latest release's:
   # https://github.com/tangobattle/tango/releases/latest/download/altstore.json
   release-ios:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     needs: create-release
     env:
       CMAKE_POLICY_VERSION_MINIMUM: 3.5
