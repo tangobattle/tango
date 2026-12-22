@@ -97,8 +97,9 @@ pub(super) struct Editing {
     sort: usize,
     search: String,
     entries: Vec<Entry>,
-    /// The folder slot the library's next chip replaces.
-    replacing: Option<usize>,
+    /// The folder slot marked, the one the cursor was last on: the
+    /// library's next chip goes in it, in place of the one there.
+    filling: usize,
     /// The row being moved.
     moving: Option<usize>,
     /// The Tag chips picked: a pair is set once there are two.
@@ -227,7 +228,7 @@ impl App {
             sort: 0,
             search: String::new(),
             entries: vec![],
-            replacing: None,
+            filling: 0,
             moving: None,
             tags,
             held: None,
@@ -356,6 +357,10 @@ impl App {
         let Some(editing) = &mut self.editing else { return };
         let at = key.index.max(0) as usize;
         match (editing.page(), key.id) {
+            (Page::Folder, Control::EditLeft) if editing.filling != at => {
+                editing.filling = at;
+                self.show_edit();
+            }
             (Page::AutoBattleData, Control::EditRight) => {
                 if let Some(Entry::Counted(id)) = editing.entries.get(at) {
                     editing.counting = Some((*id, at));
@@ -464,7 +469,7 @@ impl App {
             }
             (_, Some(Control::EditRight)) => editing.entries.get(at).map(|entry| match entry {
                 Entry::Chip(id, code) => Detail {
-                    wrong: Adding::to(model, editing.replacing)
+                    wrong: Adding::to(model, editing.filling)
                         .and_then(|adding| adding.breaks(lang, model, *id))
                         .into_iter()
                         .collect(),
@@ -514,7 +519,7 @@ impl App {
                     }
                 };
                 editing.tags.clear();
-                editing.replacing = None;
+                editing.filling = 0;
                 editing.moving = None;
                 self.apply(edit);
             }
@@ -524,8 +529,11 @@ impl App {
             }
             Control::EditPutAway => self.off_press(2),
             Control::EditAdd => {
+                let gap = self.first_gap();
                 let Some(editing) = &mut self.editing else { return };
-                editing.replacing = None;
+                if let Some(gap) = gap {
+                    editing.filling = gap;
+                }
                 editing.message.clear();
                 self.nav.focus(Control::EditRight, 0);
             }
@@ -554,7 +562,7 @@ impl App {
         editing.page = at;
         editing.sort = 0;
         editing.search.clear();
-        editing.replacing = None;
+        editing.filling = 0;
         editing.moving = None;
         editing.own = State::default();
         editing.message.clear();
@@ -593,8 +601,7 @@ impl App {
 
     // ---- The folder ----
 
-    /// Enter on a row of the left list: a folder slot to replace, a card
-    /// to move.
+    /// Enter on a row of the left list: a folder slot to fill.
     fn left_chosen(&mut self, slot: usize) {
         let Some(editing) = &mut self.editing else { return };
         editing.message.clear();
@@ -604,13 +611,12 @@ impl App {
         }
         match editing.page() {
             // The keys go on to the library, for what to put there. The
-            // pointer goes there by itself: the chip clicked stays the one
-            // shown, and another click lets go of it.
+            // pointer goes there by itself: the slot clicked is marked.
             Page::Folder if self.nav.by_keys() || self.ui.global::<Theme>().get_phone() => {
-                editing.replacing = Some(slot);
+                editing.filling = slot;
                 self.nav.focus(Control::EditRight, 0);
             }
-            Page::Folder => editing.replacing = Some(slot).filter(|_| editing.replacing != Some(slot)),
+            Page::Folder => editing.filling = slot,
             Page::AutoBattleData => {
                 let row = editing.dealt.get(slot).copied().flatten();
                 if let Some(row) = row.and_then(|id| editing.row_counting(id)) {
@@ -638,9 +644,7 @@ impl App {
                 self.put_chip(id, code);
             }
             Entry::Part(id) => self.hold(id),
-            Entry::Card(id) => {
-                self.apply(Edit::PatchCard56s(PatchCard56Edit::AddCard { id }));
-            }
+            Entry::Card(id) => self.toggle_card(id),
             Entry::Counted(id) => {
                 if let Some(editing) = &mut self.editing {
                     editing.counting = Some((id, at));
@@ -683,43 +687,53 @@ impl App {
         }
     }
 
-    /// A chip of the library put in the folder, in the slot being replaced or
-    /// at the top; or why it can't be is said, and it isn't.
+    /// A chip of the library put in the folder's marked slot, in place of
+    /// the one there, and the mark on to the next; or why it can't be is
+    /// said, and it isn't.
     fn put_chip(&mut self, id: usize, code: ChipCode) -> bool {
         let lang = self.config.language.clone();
         let (Some(editing), Some(model)) = (&mut self.editing, &self.library.model) else {
             return false;
         };
-        let Some(adding) = Adding::to(model, editing.replacing) else {
+        let Some(adding) = Adding::to(model, editing.filling) else {
             return false;
         };
-        if let Some(why_not) = adding.why_not(&lang, model, id) {
+        if let Some(why_not) = adding.breaks(&lang, model, id) {
             editing.message = why_not;
             return false;
         }
-        let replacing = adding.replacing;
+        let size = model.save.view_chips().map(|v| v.folder_size()).unwrap_or(0);
+        let slot = editing.filling;
         editing.message.clear();
-        editing.replacing = None;
-        let chip = tango_gamesupport_common_dataview::save::Chip { id, code };
-        match replacing {
-            Some(slot) => {
-                // (Out; in, at the top, where a chip added goes; and moved
-                // to where the one out was.)
-                self.apply(Edit::Chips(ChipEdit::RemoveChip { slot }));
-                self.apply(Edit::Chips(ChipEdit::AddChip {
-                    chip_id: chip.id,
-                    code: chip.code,
-                }));
-                self.apply(Edit::Chips(ChipEdit::MoveChip { from: 0, to: slot }));
-                self.nav.focus(Control::EditLeft, slot as i32);
-            }
-            None => self.apply(Edit::Chips(ChipEdit::AddChip {
-                chip_id: chip.id,
-                code: chip.code,
-            })),
-        }
+        editing.tags.retain(|&t| t != slot);
+        editing.filling = (slot + 1).min(size.saturating_sub(1));
+        let chip = Some(tango_gamesupport_common_dataview::save::Chip { id, code });
+        self.apply(Edit::Chips(ChipEdit::PutChip { slot, chip }));
         self.follow_tags();
+        if let Some(editing) = &self.editing {
+            self.nav.focus(Control::EditLeft, editing.filling as i32);
+        }
         true
+    }
+
+    /// A card of the library put in at the end of the list; one that is in
+    /// taken out again. One that would take the cards past their MB isn't
+    /// put in: why is said.
+    fn toggle_card(&mut self, id: usize) {
+        let lang = self.config.language.clone();
+        let (Some(editing), Some(model)) = (&mut self.editing, &self.library.model) else {
+            return;
+        };
+        editing.message.clear();
+        if let Some(slot) = card_in(model, id) {
+            self.apply(Edit::PatchCard56s(PatchCard56Edit::RemoveCard { slot }));
+            return;
+        }
+        if let Some(mb) = card_too_big(model, id) {
+            editing.message = t!(&lang, "edit-card-needs", mb = mb as i64);
+            return;
+        }
+        self.apply(Edit::PatchCard56s(PatchCard56Edit::AddCard { id }));
     }
 
     /// The Tag chips picked, as the save now has them.
@@ -762,23 +776,28 @@ impl App {
             (EditKey::Regular, Page::Folder) if on(Control::EditLeft) => self.toggle_regular(at),
             (EditKey::Tag, Page::Folder) if on(Control::EditLeft) => self.toggle_tag(at),
             (EditKey::Move, Page::Folder | Page::Cards) if on(Control::EditLeft) => {
-                let filled = self.movable();
+                let holds = self.holds(at);
                 let Some(editing) = &mut self.editing else { return };
                 editing.moving = match editing.moving {
                     Some(_) => None,
-                    None if at < filled => Some(at),
+                    None if holds => Some(at),
                     None => None,
                 };
             }
+            // (Its slot stays where it is, empty, to be filled.)
             (EditKey::Remove, Page::Folder) if on(Control::EditLeft) => {
-                if at < self.movable() {
+                if self.holds(at) {
                     self.let_go();
-                    self.apply(Edit::Chips(ChipEdit::RemoveChip { slot: at }));
+                    if let Some(editing) = &mut self.editing {
+                        editing.tags.retain(|&t| t != at);
+                        editing.filling = at;
+                    }
+                    self.apply(Edit::Chips(ChipEdit::PutChip { slot: at, chip: None }));
                     self.follow_tags();
                 }
             }
             (EditKey::Remove, Page::Cards) if on(Control::EditLeft) => {
-                if at < self.movable() {
+                if self.holds(at) {
                     self.let_go();
                     self.apply(Edit::PatchCard56s(PatchCard56Edit::RemoveCard { slot: at }));
                 }
@@ -828,7 +847,7 @@ impl App {
             ..no_acts()
         };
         match (editing.page(), key.id) {
-            (Page::Folder, Control::EditLeft) if at < self.movable() => {
+            (Page::Folder, Control::EditLeft) if self.holds(at) => {
                 let Some(chips) = model.save.view_chips() else {
                     return no_acts();
                 };
@@ -843,7 +862,7 @@ impl App {
                     ..none
                 }
             }
-            (Page::Cards, Control::EditLeft) if at < self.movable() => RowActs { remove: true, ..none },
+            (Page::Cards, Control::EditLeft) if self.holds(at) => RowActs { remove: true, ..none },
             (Page::Navicust, Control::EditInstalled) if at < self.installed_slots().len() => {
                 RowActs { remove: true, ..none }
             }
@@ -887,12 +906,13 @@ impl App {
         };
         let lang = &self.config.language;
         Some(match (editing.page(), key.id) {
-            (Page::Folder, Control::EditLeft) if (key.index.max(0) as usize) < self.movable() => {
-                t!(lang, "hint-replace")
-            }
+            (Page::Folder, Control::EditLeft) if self.holds(key.index.max(0) as usize) => t!(lang, "hint-replace"),
             (Page::Folder, Control::EditLeft) => t!(lang, "hint-add"),
-            (Page::Folder, Control::EditRight) if editing.replacing.is_some() => t!(lang, "hint-put-in"),
-            (Page::Folder | Page::Cards, Control::EditRight) => t!(lang, "hint-add"),
+            (Page::Folder, Control::EditRight) => t!(lang, "hint-put-in"),
+            (Page::Cards, Control::EditRight) => match editing.entries.get(key.index.max(0) as usize) {
+                Some(Entry::Card(id)) if card_in(model, *id).is_some() => t!(lang, "hint-remove"),
+                _ => t!(lang, "hint-add"),
+            },
             (Page::Navicust, Control::EditInstalled) => t!(lang, "hint-pick-up"),
             (Page::Navicust, Control::EditRight) => t!(lang, "hint-take"),
             (Page::AutoBattleData, Control::EditRight) => t!(lang, "hint-type-count"),
@@ -914,11 +934,13 @@ impl App {
             return Some(Landing::Out);
         }
         let onto = registry.row_at(Control::EditLeft, at)?;
-        let filled = self.movable();
+        let places = self.places();
         match editing.page() {
-            Page::Folder if library => Some(Landing::On(onto.min(filled))),
-            Page::Cards if library => Some(Landing::Between(onto.min(filled))),
-            Page::Folder | Page::Cards => Some(Landing::Between(onto.min(filled.checked_sub(1)?))),
+            // (A chip in place of the slot's; a card in at the place, past
+            // the last at the end.)
+            Page::Folder if library => Some(Landing::On(onto.min(places.checked_sub(1)?))),
+            Page::Cards if library => Some(Landing::Between(onto.min(places))),
+            Page::Folder | Page::Cards => Some(Landing::Between(onto.min(places.checked_sub(1)?))),
             Page::Own(_) => {
                 let row = if library { Row::Right(from) } else { Row::Left(from) };
                 own::of(model)?.lands(row, onto, &editing.own).map(Landing::On)
@@ -965,27 +987,35 @@ impl App {
         self.show_edit();
     }
 
-    /// A row of the library put at a place in the left list: a chip in for
-    /// the one there, a card before the one there; and either at the end,
-    /// past the last.
+    /// A row of the library put at a place in the left list: a chip in
+    /// place of the one there, the slot then marked; a card in before the
+    /// one there (past the last, at the end), or moved there if it is in.
     fn put_at(&mut self, row: usize, to: usize) {
-        let filled = self.movable();
+        let places = self.places();
         let Some(editing) = &mut self.editing else { return };
         match editing.entries.get(row).cloned() {
             Some(Entry::Chip(id, code)) => {
-                let was = std::mem::replace(&mut editing.replacing, Some(to).filter(|&to| to < filled));
-                if !self.put_chip(id, code) {
+                let was = std::mem::replace(&mut editing.filling, to);
+                if self.put_chip(id, code) {
                     if let Some(editing) = &mut self.editing {
-                        editing.replacing = was;
+                        editing.filling = to;
                     }
-                } else if to >= filled {
-                    // (One added goes in at the top.)
-                    self.move_row(0, filled);
+                    self.nav.focus(Control::EditLeft, to as i32);
+                } else if let Some(editing) = &mut self.editing {
+                    editing.filling = was;
                 }
             }
             Some(Entry::Card(id)) => {
-                self.apply(Edit::PatchCard56s(PatchCard56Edit::AddCard { id }));
-                self.move_row(filled, to);
+                let Some(model) = &self.library.model else { return };
+                if let Some(at) = card_in(model, id) {
+                    self.move_row(at, to.min(places.saturating_sub(1)));
+                    return;
+                }
+                self.toggle_card(id);
+                let added = self.library.model.as_ref().and_then(|model| card_in(model, id));
+                if added.is_some() && to < places {
+                    self.move_row(places, to);
+                }
             }
             _ => {}
         }
@@ -995,7 +1025,7 @@ impl App {
     /// with it.
     fn move_row(&mut self, from: usize, to: usize) {
         let Some(editing) = &self.editing else { return };
-        if from.max(to) >= self.movable() {
+        if !self.holds(from) || to >= self.places() {
             return;
         }
         let edit = match editing.page() {
@@ -1008,37 +1038,56 @@ impl App {
             self.apply(edit);
             self.follow_tags();
         }
+        if let Some(editing) = &mut self.editing {
+            if editing.page() == Page::Folder {
+                editing.filling = to;
+            }
+        }
         self.nav.focus(Control::EditLeft, to as i32);
     }
 
-    /// No row is being moved or replaced: the rows are about to change
-    /// places.
+    /// No row is being moved: the rows are about to change places.
     fn let_go(&mut self) {
         if let Some(editing) = &mut self.editing {
             editing.moving = None;
-            editing.replacing = None;
         }
     }
 
-    /// How many rows of the left list can change places: the first ones,
-    /// which hold something.
-    fn movable(&self) -> usize {
+    /// How many places the left list's rows can be moved to: the folder's
+    /// slots, filled or not; the cards there are.
+    fn places(&self) -> usize {
         let (Some(editing), Some(model)) = (&self.editing, &self.library.model) else {
             return 0;
+        };
+        match editing.page() {
+            Page::Folder => model.save.view_chips().map(|v| v.folder_size()).unwrap_or(0),
+            Page::Cards => model.save.view_patch_card56s().map(|v| v.count()).unwrap_or(0),
+            // (Their rows don't move.)
+            Page::Navicust | Page::AutoBattleData | Page::Own(_) => 0,
+        }
+    }
+
+    /// Whether row `at` of the left list holds something to move or take
+    /// out: a folder's slot that isn't empty, a card.
+    fn holds(&self, at: usize) -> bool {
+        let (Some(editing), Some(model)) = (&self.editing, &self.library.model) else {
+            return false;
         };
         match editing.page() {
             Page::Folder => model
                 .save
                 .view_chips()
-                .map(|v| {
-                    let folder = v.equipped_folder_index();
-                    (0..v.folder_size()).filter(|&s| v.chip(folder, s).is_some()).count()
-                })
-                .unwrap_or(0),
-            Page::Cards => model.save.view_patch_card56s().map(|v| v.count()).unwrap_or(0),
-            // (Their rows don't move.)
-            Page::Navicust | Page::AutoBattleData | Page::Own(_) => 0,
+                .is_some_and(|v| v.chip(v.equipped_folder_index(), at).is_some()),
+            Page::Cards => at < self.places(),
+            Page::Navicust | Page::AutoBattleData | Page::Own(_) => false,
         }
+    }
+
+    /// The folder's first empty slot, if it has one.
+    fn first_gap(&self) -> Option<usize> {
+        let view = self.library.model.as_ref()?.save.view_chips()?;
+        let folder = view.equipped_folder_index();
+        (0..view.folder_size()).find(|&slot| view.chip(folder, slot).is_none())
     }
 
     fn toggle_regular(&mut self, slot: usize) {
@@ -1167,7 +1216,7 @@ impl App {
             _ => return true,
         };
         let to = from as i32 + by;
-        if to < 0 || to as usize >= self.movable() {
+        if to < 0 || to as usize >= self.places() {
             return true;
         }
         let to = to as usize;
@@ -1224,7 +1273,8 @@ impl App {
             let own = self.library.model.as_ref().and_then(own::of);
             let row = match (editing.page(), own) {
                 (Page::Own(_), Some(own)) => own.back(&mut editing.own),
-                _ => editing.replacing.take().unwrap_or(0),
+                (Page::Folder, _) => editing.filling,
+                _ => 0,
             };
             self.nav.focus(Control::EditLeft, row as i32);
             self.show_edit();
@@ -1830,26 +1880,21 @@ fn show_lists(view: &EditView, lists: Lists) {
     view.set_right_title(lists.right_title.into());
 }
 
-/// The folder, as a chip put in it from the library finds it.
+/// The folder, as a chip put in its marked slot from the library finds it.
 struct Adding {
-    /// The slot whose chip it replaces.
-    replacing: Option<usize>,
-    /// What there is of each kind besides the chip replaced, which doesn't
-    /// count against the one put in.
+    /// What there is of each kind besides the chip in the slot, which
+    /// doesn't count against the one put in.
     usage: FolderUsage,
     limits: FolderLimits,
-    full: bool,
 }
 
 impl Adding {
-    fn to(model: &SaveModel, replacing: Option<usize>) -> Option<Adding> {
+    fn to(model: &SaveModel, slot: usize) -> Option<Adding> {
         let view = model.save.view_chips()?;
         let folder = view.equipped_folder_index();
-        let size = view.folder_size();
-        let filled = (0..size).filter(|&s| view.chip(folder, s).is_some()).count();
-        let gone = replacing.and_then(|slot| Some((slot, view.chip(folder, slot)?)));
+        let gone = view.chip(folder, slot);
         let mut usage = FolderUsage::scan(model.save.as_ref(), model.assets.as_ref(), folder);
-        if let Some((_, gone)) = &gone {
+        if let Some(gone) = &gone {
             if let Some(n) = usage.copies.get_mut(&gone.id) {
                 *n = n.saturating_sub(1);
             }
@@ -1864,27 +1909,15 @@ impl Adding {
             }
         }
         Some(Adding {
-            replacing: gone.as_ref().map(|(slot, _)| *slot),
             usage,
             limits: folder_limits(model),
-            full: gone.is_none() && filled >= size,
         })
     }
 
     fn takes(&self, model: &SaveModel, id: usize) -> bool {
-        !self.full
-            && self
-                .usage
-                .chip_issues(model.assets.as_ref(), id, &self.limits, 1)
-                .is_empty()
-    }
-
-    /// Why chip `id` can't be put in; nothing, if it can.
-    fn why_not(&self, lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> Option<String> {
-        if self.full {
-            return Some(t!(lang, "edit-folder-full"));
-        }
-        self.breaks(lang, model, id)
+        self.usage
+            .chip_issues(model.assets.as_ref(), id, &self.limits, 1)
+            .is_empty()
     }
 
     /// The rule that chip `id` put in would break, if one.
@@ -1892,6 +1925,19 @@ impl Adding {
         let issues = self.usage.chip_issues(model.assets.as_ref(), id, &self.limits, 1);
         issues.first().map(|issue| reason(lang, *issue))
     }
+}
+
+/// Where card `id` is in the list, if it is.
+fn card_in(model: &SaveModel, id: usize) -> Option<usize> {
+    let cards = model.save.view_patch_card56s()?;
+    (0..cards.count()).position(|slot| cards.patch_card(slot).is_some_and(|c| c.id == id))
+}
+
+/// The MB card `id` has, if it would take the cards past theirs.
+fn card_too_big(model: &SaveModel, id: usize) -> Option<u32> {
+    let used = build::patch_card56_total_mb(model.save.as_ref(), model.assets.as_ref()).unwrap_or(0);
+    let mb = model.assets.patch_card56(id)?.mb() as u32;
+    (used + mb > build::MAX_PATCH_CARD56_MB).then_some(mb)
 }
 
 fn folder_limits(model: &SaveModel) -> FolderLimits {
@@ -1936,7 +1982,7 @@ fn show_folder(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, ed
             code: chip.map(|c| c.code.to_string()).unwrap_or_default().into(),
             off: line.off,
             bad: !issues.is_empty(),
-            picked: editing.moving == Some(slot) || editing.replacing == Some(slot),
+            picked: editing.moving.map_or(editing.filling == slot, |moving| moving == slot),
             ..Default::default()
         }
     });
@@ -1987,7 +2033,7 @@ fn show_folder(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, ed
     let search = editing.search.to_lowercase();
     let mut entries = chip_entries(model, editing.sort());
     entries.retain(|(_, name, _)| search.is_empty() || name.to_lowercase().contains(&search));
-    let adding = Adding::to(model, editing.replacing);
+    let adding = Adding::to(model, editing.filling);
     let have_mb = model.assets.chips_have_mb();
     let rows: Vec<EditRow> = entries
         .iter()
@@ -2251,11 +2297,18 @@ fn show_cards(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, edi
             ..Default::default()
         })
     });
+    // (And an empty row after them, where one dragged in goes at the end.)
+    let gap = EditRow {
+        place: (cards.count() + 1).to_string().into(),
+        name: "—".into(),
+        off: true,
+        ..Default::default()
+    };
     let registered: Vec<usize> = (0..cards.count())
         .filter_map(|s| cards.patch_card(s))
         .map(|c| c.id)
         .collect();
-    set_left(view, rows.collect());
+    set_left(view, rows.chain([gap]).collect());
     view.set_left_title(t!(lang, "save-tab-patch-cards").into());
     view.set_left_count(t!(lang, "patch-card-edit-count", count = registered.len() as i64).into());
     let limit = build::MAX_PATCH_CARD56_MB;
@@ -2269,9 +2322,6 @@ fn show_cards(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, edi
     let search = editing.search.to_lowercase();
     let mut ids: Vec<(usize, String, u8)> = vec![];
     for id in 0..model.assets.num_patch_card56s() {
-        if registered.contains(&id) {
-            continue;
-        }
         let Some(info) = model.assets.patch_card56(id) else {
             continue;
         };
@@ -2288,10 +2338,24 @@ fn show_cards(lang: &LanguageIdentifier, view: &EditView, model: &SaveModel, edi
         Sort::Mb => ids.sort_by(|a, b| a.2.cmp(&b.2).then(a.0.cmp(&b.0))),
         _ => {}
     }
-    let rows = ids.iter().map(|(_, name, mb)| EditRow {
-        name: name.as_str().into(),
-        side: format!("{mb}MB").into(),
-        ..Default::default()
+    // (One in says so: Enter takes it out again. One that wouldn't fit is
+    // greyed, and says why.)
+    let rows = ids.iter().map(|(id, name, mb)| {
+        let is_in = registered.contains(id);
+        let too_big = !is_in && card_too_big(model, *id).is_some();
+        EditRow {
+            name: name.as_str().into(),
+            side: format!("{mb}MB").into(),
+            note: match (is_in, too_big) {
+                (true, _) => t!(lang, "edit-card-installed"),
+                (false, true) => t!(lang, "edit-card-needs", mb = *mb as i64),
+                (false, false) => String::new(),
+            }
+            .into(),
+            off: too_big,
+            bad: too_big,
+            ..Default::default()
+        }
     });
     view.set_right(list(rows.collect()));
     view.set_right_title(t!(lang, "edit-cards").into());
