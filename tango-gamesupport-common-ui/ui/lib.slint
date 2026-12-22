@@ -1,0 +1,29 @@
+// The library every game's library and the window import, as
+// `@tango_common_ui`: the parts any game's save is drawn and edited with.
+// (Everything its files export is listed, as `@tango_ui`'s is.)
+
+// (A library this one draws on is imported here, in the file the library is
+// built from: Slint takes a type for that library's own only from this
+// file's imports, and would otherwise make one of its own alike.)
+import { Theme } from "@tango_ui";
+
+export {
+    BuildTab, LineKind, BuildLine, BuildCount, GridCell, GridPart, CardEffect,
+    CardRow, BuildPage, Copied, BuildData, Build, LineRow, NaviGrid,
+    BuildHead, BuildBody, BuildCover,
+} from "build.slint";
+
+export {
+    EditRow, RowAct, RowActs, EditPage, GhostCell, NaviPlate, EditView,
+    RowDrag, RemoveButton, LiftedRow, Pane, HeldPane, WrongText, DetailPane,
+    DetailStrip, ListsPage, PhoneHeld, NavicustPage, ChoicePane, NaviButton,
+    NaviLayer,
+} from "edit.slint";
+
+export { BuildSurface, NoBuild, EditSurface, EditPages } from "surface.slint";
+
+// (Slint makes Rust of the component a library's file exports last, and of
+// no other: what draws with the library builds its own from the rest. So
+// the last is this, which is nothing. With none, it would make no Rust at
+// all, of the library's types and globals neither.)
+export component Unused {}

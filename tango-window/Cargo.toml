@@ -1,0 +1,47 @@
+[package]
+name = "tango-window"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+# Tango's window, compiled: `ui/app.slint` and its screens, drawn with the
+# `@tango_ui` and `@tango_common_ui` libraries, and showing each save with
+# its game's view and editor, from the `-ui` crates of whichever games the
+# app is built with (which `build.rs` finds by what Cargo hands it, and
+# doesn't name). A crate of its own so that editing the app's Rust never
+# recompiles the one large module Slint generates from it.
+
+[features]
+# The games the app is built with: it turns on theirs.
+gamesupport-bcc = ["dep:tango-gamesupport-bcc-ui"]
+gamesupport-bn1 = ["dep:tango-gamesupport-bn1-ui"]
+gamesupport-bn2 = ["dep:tango-gamesupport-bn2-ui"]
+gamesupport-bn3 = ["dep:tango-gamesupport-bn3-ui"]
+gamesupport-bn4 = ["dep:tango-gamesupport-bn4-ui"]
+gamesupport-bn5 = ["dep:tango-gamesupport-bn5-ui"]
+gamesupport-bn5ds = ["dep:tango-gamesupport-bn5ds-ui"]
+gamesupport-bn6 = ["dep:tango-gamesupport-bn6-ui"]
+gamesupport-exe45 = ["dep:tango-gamesupport-exe45-ui"]
+gamesupport-exeoss = ["dep:tango-gamesupport-exeoss-ui"]
+
+[dependencies]
+slint.workspace = true
+tango-ui = { path = "../tango-ui" }
+tango-gamesupport-common-ui = { path = "../tango-gamesupport-common-ui" }
+tango-gamesupport-bcc-ui = { path = "../tango-gamesupport-bcc-ui", optional = true }
+tango-gamesupport-bn1-ui = { path = "../tango-gamesupport-bn1-ui", optional = true }
+tango-gamesupport-bn2-ui = { path = "../tango-gamesupport-bn2-ui", optional = true }
+tango-gamesupport-bn3-ui = { path = "../tango-gamesupport-bn3-ui", optional = true }
+tango-gamesupport-bn4-ui = { path = "../tango-gamesupport-bn4-ui", optional = true }
+tango-gamesupport-bn5-ui = { path = "../tango-gamesupport-bn5-ui", optional = true }
+tango-gamesupport-bn5ds-ui = { path = "../tango-gamesupport-bn5ds-ui", optional = true }
+tango-gamesupport-bn6-ui = { path = "../tango-gamesupport-bn6-ui", optional = true }
+tango-gamesupport-exe45-ui = { path = "../tango-gamesupport-exe45-ui", optional = true }
+tango-gamesupport-exeoss-ui = { path = "../tango-gamesupport-exeoss-ui", optional = true }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[lints]
+workspace = true

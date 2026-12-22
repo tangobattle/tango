@@ -15,7 +15,9 @@ use std::rc::Rc;
 use std::time::Duration;
 use tango_match::screens::{Arrangement, Stacking};
 use tango_session::Priming;
-use tango_ui::{Control, Game, Part, PickRow, Screen, Shell, Theme};
+use tango_ui::Part;
+use tango_ui::{Control, PickRow, Screen, Shell, Theme};
+use tango_window::Game;
 use web_time::Instant;
 
 /// How long the word on reaching the menu stays as a game starts.
@@ -1257,7 +1259,7 @@ impl App {
             let (name, cap, _) = TRAINING_KEYS.iter().find(|(_, _, d)| *d == does)?;
             (!self.config.host.input_mapping.uses_key(name)).then(|| (*cap).into())
         };
-        ui.set_training_keys(tango_ui::TrainingKeys {
+        ui.set_training_keys(tango_window::TrainingKeys {
             play: key(Does::Press(Control::BarPlay)).unwrap_or_default(),
             step: key(Does::Press(Control::BarStep)).unwrap_or_default(),
             slower: key(Does::Speed(-1)).unwrap_or_default(),

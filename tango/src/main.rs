@@ -13,13 +13,12 @@ mod config;
 #[cfg(not(target_arch = "wasm32"))]
 mod discord;
 mod fonts;
+mod games;
 mod host;
 mod input;
 mod library;
 mod markdown;
 mod nav;
-mod navicust;
-mod own;
 mod pace;
 #[cfg(not(target_arch = "wasm32"))]
 mod platform;
@@ -28,7 +27,6 @@ mod theme;
 #[cfg(not(target_arch = "wasm32"))]
 mod updater;
 mod video;
-mod violations;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
@@ -38,7 +36,7 @@ use slint::ComponentHandle;
 use std::rc::Rc;
 use std::time::Duration;
 use tango_i18n::{self as i18n, t};
-use tango_ui::AppWindow;
+use tango_window::AppWindow;
 
 #[derive(Debug, thiserror::Error)]
 enum Error {

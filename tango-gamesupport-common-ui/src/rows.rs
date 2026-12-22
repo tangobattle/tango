@@ -2,16 +2,21 @@
 //! cards.
 
 use crate::Detail;
+use crate::{BuildCount, BuildData, BuildLine, BuildPage, CardRow, LineKind};
 use slint::{Image, Model, ModelRc, VecModel};
 use std::collections::BTreeMap;
 use tango_gamesupport_common_dataview::model::SaveModel;
 use tango_gamesupport_common_dataview::rom::ChipClass;
 use tango_i18n::t;
-use tango_ui::{BuildCount, BuildData, BuildLine, BuildPage, CardRow, LineKind};
 use unic_langid::LanguageIdentifier;
 
 pub fn list<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(rows))
+}
+
+/// A color as Slint has it.
+pub fn color([r, g, b, a]: [u8; 4]) -> slint::Color {
+    slint::Color::from_argb_u8(a, r, g, b)
 }
 
 pub fn picture(image: &image::RgbaImage) -> Image {

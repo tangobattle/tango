@@ -1,0 +1,37 @@
+// The library the screens and every game's library import, as `@tango_ui`:
+// everything its files export. (A library is imported by this one file, and
+// Slint takes `export *` only once in a file, so each name is listed: a
+// name a file newly exports goes here too.)
+
+export {
+    Theme, Host, Tr,
+} from "theme.slint";
+
+export {
+    Control, BuildControls, NavKind, Nav, Focusable,
+} from "nav.slint";
+
+export {
+    Sign, Icon, Keys,
+} from "sign.slint";
+
+export {
+    Cut, Caret, Fact, Facts, Title, Label, KeyCap, ButtonKind, Button,
+    StepArrow, IconButton, BackTitle, Picker, Check, Tab, Field, ListView,
+    ScrollPage, Row,
+} from "widgets.slint";
+
+export {
+    Screen, Hint, PickRow, Shell, Ground, GameSettingsBar, TopBar, TabBar,
+    Sheet, Footer, PickLayer, AskLayer, Cursor,
+} from "shell.slint";
+
+export {
+    ChartSpan, ChartRound, MatchChart,
+} from "chart.slint";
+
+// (Slint makes Rust of the component a library's file exports last, and of
+// no other: what draws with the library builds its own from the rest. So
+// the last is this, which is nothing. With none, it would make no Rust at
+// all, of the library's types and globals neither.)
+export component Unused {}

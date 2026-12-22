@@ -1,21 +1,38 @@
-//! What the app asks of the UI one game's saves have and no other's do
-//! ([`GameUi`], which each `tango-gamesupport-<game>-ui` crate implements
-//! for its game), and what those crates and the app both draw and word a
-//! build with ([`rows`], [`words`]).
+//! A save's build in the app, for every game: what the app asks of a
+//! game's UI ([`GameUi`], which each `tango-gamesupport-<game>-ui` crate
+//! implements, and [`OwnTab`], for a tab no other game has); the tabs games
+//! share, each shown ([`view`]), checked ([`rules`]) and edited on its page
+//! ([`edit`]); and what the games' crates draw and word their own with
+//! ([`rows`], [`words`]).
 //!
-//! A game's crate says what there is to show and what a choice does; the
-//! focus, the keys and the save's reading and writing are the app's. The
-//! Slint that shows a save is in `ui/`: here, what any game's save is drawn
-//! with; in a game's crate, the pages only it has. `tango-ui` compiles it
-//! all, into the one window.
+//! A tab games share is all here, in its module: the folder, the NaviCust,
+//! the patch cards, the auto battle data. The app keeps the focus, the keys
+//! and the save's reading and writing, and asks a tab's page the rest.
+//!
+//! The Slint that shows a save is in `ui/`: here, the parts any game's
+//! save is drawn with, a library the games' crates and the window import as
+//! `@tango_common_ui`; in a game's crate, its `SaveView` and `SaveEdit`,
+//! made of those parts and its own pages. `tango-window` shows a save with
+//! its game's.
 
+pub mod edit;
 pub mod rows;
+pub mod rules;
+pub mod view;
 pub mod words;
 
+mod auto_battle_data;
+mod cards;
+mod folder;
+mod navicust;
+
+// The library's types and globals: the window's are these.
+slint::include_modules!();
+
 use slint::{Color, Image};
-use tango_gamesupport_common_dataview::model::Edit;
+use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
 use tango_i18n::t;
-use tango_ui::{BuildCount, BuildData, EditRow, PickRow};
+use tango_ui::PickRow;
 use unic_langid::LanguageIdentifier;
 
 /// A tab of a save's: a part of its build, shown and edited on its own.
@@ -25,47 +42,90 @@ pub enum Tab {
     Folder,
     PatchCards,
     AutoBattleData,
-    ProgramDeck,
-    Party,
+    /// The one its game alone has: [`GameUi::own`].
+    Own,
 }
 
 impl Tab {
-    pub fn title(self, lang: &LanguageIdentifier) -> String {
+    /// Its name, as `game` has it.
+    pub fn title(self, lang: &LanguageIdentifier, game: &dyn GameUi) -> String {
         match self {
             Tab::Navicust => t!(lang, "save-tab-navicust"),
             Tab::Folder => t!(lang, "save-tab-folder"),
             Tab::PatchCards => t!(lang, "save-tab-patch-cards"),
             Tab::AutoBattleData => t!(lang, "save-tab-auto-battle-data"),
-            Tab::ProgramDeck => t!(lang, "save-tab-program-deck"),
-            Tab::Party => t!(lang, "save-tab-party"),
+            Tab::Own => game.own().map(|own| own.title(lang)).unwrap_or_default(),
         }
     }
 }
 
-/// What is one game's own about a save: a tab the shared views can't fill,
-/// and who the save plays where they can't say.
+/// The tabs that games share which `model`'s save has, in their order;
+/// with `own`, the game's own in place of the patch cards.
+pub fn shared_tabs(model: &SaveModel, own: bool) -> Vec<Tab> {
+    let save = model.save.as_ref();
+    let cards = save.view_patch_card56s().map(|_| Tab::PatchCards);
+    [
+        save.view_navicust().map(|_| Tab::Navicust),
+        save.view_chips().map(|_| Tab::Folder),
+        if own { Some(Tab::Own) } else { cards },
+        save.view_auto_battle_data().map(|_| Tab::AutoBattleData),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// A game's UI over one of its saves: the pages it is shown and edited on,
+/// its tabs, and what about them is the game's own.
 ///
 /// One is made over a save each time something is asked of it, so it holds
 /// nothing between: what the editor remembers from one key to the next is
-/// its [`State`].
+/// its pages' ([`edit::Page`]).
 pub trait GameUi {
-    fn tab(&self) -> Tab;
+    /// Whose library's `SaveView` and `SaveEdit` show the save: its crate's
+    /// name, `env!("CARGO_PKG_NAME")`. (`tango-window` finds them by it.)
+    fn key(&self) -> &'static str;
 
-    /// Whether the tab is the only one the save has. If not, it is where
-    /// other games' patch cards are.
-    fn alone(&self) -> bool {
-        false
+    /// The save's tabs, in their order.
+    fn tabs(&self) -> Vec<Tab>;
+
+    /// The tab of the save's that no other game has, if it has one.
+    fn own(&self) -> Option<&dyn OwnTab> {
+        None
     }
+
+    /// Who the save plays, where that isn't the navi the shared view has.
+    fn identity(&self, _lang: &LanguageIdentifier) -> Option<Identity> {
+        None
+    }
+
+    /// What the save's navi is picked from, where that isn't the navis the
+    /// cartridge has.
+    fn navis(&self) -> Option<Choices> {
+        None
+    }
+
+    /// The files the save has in it, of which one is played.
+    fn files(&self, _lang: &LanguageIdentifier) -> Option<Choices> {
+        None
+    }
+}
+
+/// A tab a game's saves have and no other's do ([`Tab::Own`]): what the
+/// shared views can't fill. It is edited on two lists ([`edit::OwnPage`]):
+/// what the save has, on the left, and what it could have, on the right.
+pub trait OwnTab {
+    fn title(&self, lang: &LanguageIdentifier) -> String;
 
     // ---- The build, to look at ----
 
     fn show(&self, lang: &LanguageIdentifier, data: &mut BuildData);
 
-    /// What `tango-ui/ui/games.slint` calls the page of the game's own markup
-    /// the tab is edited on (and shown on, where [`GameUi::show`] says so).
-    /// Without one, it is edited in the lists that games share.
-    fn page(&self) -> &'static str {
-        ""
+    /// Whether the editor's page for the tab is the game's own markup, on
+    /// `EditPage.own` (and the build view's, where [`OwnTab::show`] says
+    /// so). If not, it is the lists that games share.
+    fn drawn(&self) -> bool {
+        false
     }
 
     /// The tab as it is copied.
@@ -77,17 +137,12 @@ pub trait GameUi {
     /// What does, a line each.
     fn problems(&self, lang: &LanguageIdentifier) -> Vec<String>;
 
-    /// Who the save plays, where that isn't the navi the shared view has.
-    fn identity(&self, _lang: &LanguageIdentifier) -> Option<Identity> {
-        None
-    }
-
     // ---- The build, edited ----
 
     /// What the list on the right can be sorted by, the first to begin with.
     fn sorts(&self, lang: &LanguageIdentifier) -> Vec<String>;
 
-    /// Both lists, the one on the right sorted by [`GameUi::sorts`]' `sort`
+    /// Both lists, the one on the right sorted by [`OwnTab::sorts`]' `sort`
     /// and with only what `search` finds.
     fn lists(&self, lang: &LanguageIdentifier, sort: usize, search: &str, state: &mut State) -> Lists;
 
@@ -114,7 +169,7 @@ pub trait GameUi {
     }
 
     /// Row `from` let go on row `onto` of the left list, which
-    /// [`GameUi::lands`] says takes it.
+    /// [`OwnTab::lands`] says takes it.
     fn dropped(&self, _lang: &LanguageIdentifier, _from: Row, _onto: usize, _state: &mut State) -> Then {
         Then::Nothing
     }
@@ -135,17 +190,6 @@ pub trait GameUi {
 
     /// What Enter does on `row`, for the hints.
     fn enter_hint(&self, lang: &LanguageIdentifier, row: Row, state: &State) -> String;
-
-    /// What the save's navi is picked from, where that isn't the navis the
-    /// cartridge has.
-    fn navis(&self) -> Option<Choices> {
-        None
-    }
-
-    /// The files the save has in it, of which one is played.
-    fn files(&self, _lang: &LanguageIdentifier) -> Option<Choices> {
-        None
-    }
 }
 
 /// Who a save plays, for the line under its name.
@@ -156,7 +200,7 @@ pub struct Identity {
     pub stats: Vec<(String, String)>,
 }
 
-/// What a tab's editor remembers from one key to the next.
+/// What the editor remembers of a game's own tab from one key to the next.
 #[derive(Default)]
 pub struct State {
     /// The slot what is chosen on the right goes in, if one is chosen.

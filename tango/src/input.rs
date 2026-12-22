@@ -4,6 +4,7 @@ use crate::nav::Direction;
 use slint::winit_030::winit::event::KeyEvent;
 use slint::winit_030::winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use std::time::Duration;
+pub use tango_gamesupport_common_ui::edit::EditKey;
 use web_time::Instant;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -31,23 +32,6 @@ pub enum Action {
     Type(String),
     /// One of the save editor's keys.
     Edit(EditKey),
-}
-
-/// A key of the save editor's own.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EditKey {
-    /// R: Regular, or a part turned.
-    Regular,
-    /// T: Tag.
-    Tag,
-    /// M: picked up to be moved, or put down.
-    Move,
-    /// C: a part compressed, or not.
-    Compress,
-    /// S: the library sorted the next way.
-    Sort,
-    /// Delete: taken out.
-    Remove,
 }
 
 /// The letter a shortcut goes by: the one the key types, or on a layout

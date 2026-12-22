@@ -8,7 +8,8 @@ use crate::updater::Status;
 use futures::StreamExt;
 use slint::ComponentHandle;
 use std::sync::Arc;
-use tango_ui::{Control, Part, Shell};
+use tango_ui::Part;
+use tango_ui::{Control, Shell};
 
 impl App {
     /// Look for a newer version, if this app was installed from a package.

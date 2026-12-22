@@ -1,10 +1,13 @@
-//! Tango's UI: what `slint-build` makes of `ui/app.slint`. The app that
-//! drives it is `tango`.
+//! What every screen and every game's page is drawn with, as a Slint
+//! library (`ui/lib.slint`, imported as `@tango_ui`): the theme, the focus,
+//! the widgets and the shell, with their types and globals, and the fonts.
+//! It knows no game; `tango-window` has the screens, which show each save
+//! with its game's view and editor.
 
 slint::include_modules!();
 
 mod control;
-pub use control::Part;
+pub use control::{Direction, Key, Part};
 
 /// The Noto faces the app registers itself (`ui/theme.slint` imports the
 /// UI's own), for the scripts and the emoji the UI's faces don't have.

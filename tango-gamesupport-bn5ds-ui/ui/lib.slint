@@ -1,0 +1,29 @@
+// BN5 DS's saves, as the window shows and edits them: the library it
+// imports as `@tango_bn5ds_ui`. Every game's library has a `SaveView` and a
+// `SaveEdit`, by those names, and the window shows a save with its game's.
+
+// (Each library this one draws on is imported here, in the file the library
+// is built from: see `tango-gamesupport-common-ui/ui/lib.slint`.)
+import { BuildControls, Theme } from "@tango_ui";
+import { BuildBody, BuildSurface, EditPage, EditPages, EditSurface, EditView } from "@tango_common_ui";
+import { PartyEdit } from "party.slint";
+
+// Its build, read only: the pages that games share, the party's lines
+// among them.
+export component SaveView inherits BuildSurface {
+    BuildBody {
+        data: root.data;
+        nav: root.nav.page;
+    }
+}
+
+// Its editor: the pages that games share, and the party's. (A phone has the
+// list of it.)
+export component SaveEdit inherits EditSurface {
+    EditPages { }
+    if !Theme.phone && EditView.page == EditPage.own: PartyEdit { }
+}
+
+// (The one component Slint makes Rust of: see
+// `tango-gamesupport-common-ui/ui/lib.slint`.)
+export component Unused {}

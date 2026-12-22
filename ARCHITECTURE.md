@@ -19,9 +19,13 @@ lobby's `Settings` from `tango-net-protocol` directly and uses
 ```mermaid
 flowchart TD
     App[tango: desktop and browser] --> Library[tango-library]
-    App --> UI[tango-ui: Slint screens]
+    App --> Window[tango-window: the window's screens]
     App --> GameUI[per-game UI]
-    GameUI --> UI
+    Window --> GameUI
+    Window --> CommonUI
+    GameUI --> CommonUI[tango-gamesupport-common-ui: shared save parts]
+    CommonUI --> UI[tango-ui: theme, widgets, shell]
+    CommonUI --> Model
     GameUI --> Model
     App --> Lobby[tango-lobby]
     App --> Session[tango-session]
@@ -58,38 +62,61 @@ flowchart TD
 `tango-gamesupport-common-dataview::model` owns save preparation, staged edits,
 ROM overrides, and checksum-correct session snapshots. Per-game `-dataview`
 crates own layouts, assets, custom edits, and structured validation findings.
-The app renders these models (`build_view.rs`, `navicust.rs`, the editor in
-`app/edit.rs`) and words the findings (`violations.rs`). They stay below the
-UI so headless consumers have parsing and emulation without it.
+`tango-gamesupport-common-ui` renders these models and words the findings
+(`rules.rs`). They stay below the UI so headless consumers have parsing and
+emulation without it.
 
-A few games' saves have a tab no other's do. Each of those games has a `-ui`
-crate for it: `-bcc-ui` the program deck, `-bn4-ui` the mod cards, `-bn5ds-ui`
-the party, the cross, and the file played. It implements
-`tango-gamesupport-common-ui::GameUi`, which returns plain rows, details and
-edits; the focus, the keys and the save's writing stay in the app. `own.rs`
-asks each in turn whether a save is its game's.
+Every game has a `-ui` crate, `tango-gamesupport-<game>-ui`, that shows and
+edits its saves. In Rust it implements `tango-gamesupport-common-ui::GameUi`:
+which tabs a save has, and, where it has a tab no other game does (Battle
+Chip Challenge's program deck, BN4's mod cards, BN5 DS's party), that tab as
+an `OwnTab`, which returns plain rows, details and edits. The tabs that games
+share (the folder, the NaviCust, the patch cards, the auto battle data) are
+in `tango-gamesupport-common-ui`, a module each: how the tab is shown and
+copied, and its editor page. The editor asks each tab's page (`edit::Page`;
+a game's own tab is edited through `OwnPage`) what its lists show and what a
+key, a click or a row let go does, and the page answers with edits and
+where the focus goes. The app keeps the focus, the keys, the drags and the
+save's writing: `app/edit.rs` is the editor around the pages, and
+`build_view.rs` passes a save to its game's view. `games.rs` asks each
+game's crate in turn whether a save is its game's.
 
-The markup is split the same way, in each crate's `ui/`. What draws any
-game's save is `tango-gamesupport-common-ui`'s (`build.slint`, `edit.slint`);
-a page only one game has is its `-ui` crate's (`-bcc-ui`'s `deck.slint`,
-`-bn5ds-ui`'s `party.slint`); the theme, the widgets and the screens around
-them are `tango-ui`'s, whose `ui/games.slint` lists the games' pages by the
-name `GameUi::page` gives. It is all compiled once, into `tango-ui`, since
-one window is one Slint module: `tango-ui/build.rs` tells the compiler where
-`@tango-ui/…` and `@tango-gamesupport-…-ui/…` are. So markup may import from
-a crate that depends on `tango-ui`, though Rust may not.
+In Slint, each game's crate has a library (`ui/lib.slint`) that exports a
+`SaveView` and a `SaveEdit`: the game's build view and editor, made of the
+parts in `tango-gamesupport-common-ui`'s library (the head, the shared
+pages, the surfaces a game puts its pages on) and its own pages
+(`-bcc-ui`'s `deck.slint`, `-bn5ds-ui`'s `party.slint`). Under them,
+`tango-ui` has the theme, the widgets and the shell, and knows no game; above
+them, `tango-window` has the screens. Each library is built on its own
+(Slint's module builds, still experimental there): its crate builds it as
+`@tango_ui`, `@tango_common_ui` or `@tango_<game>_ui` and names it in its
+`links`, and the crates above import it by that name and share its types and
+globals rather than make their own. Slint takes a type for a library's own
+only from the imports of the file it builds from, so each `ui/lib.slint`
+imports each library it draws on. It makes Rust of the last component a
+library exports and of no other (the crates above build theirs from the
+markup), so each ends with an empty one.
+
+`tango-window` shows a save with its game's `SaveView` and `SaveEdit`,
+chosen by the game's key (`GameUi::key`, the crate's name), around which it
+has only what every save has: the streamer mode cover, and under the editor
+what was said, Save and Cancel. The app's `gamesupport-*` flags turn on its
+optional dependencies on the games' `-ui` crates; its `build.rs` finds them
+by what Cargo hands it (each game's build says it is one) and writes
+`games.slint`, which has each one's view and editor, and the file the window
+is built from, which imports every library.
 
 ## Game registration and features
 
 `tango-library/src/game.rs` contains the one registration list. Each entry
 names its core families. `FAMILIES`, `GAMES`, lookup, and localization derive
 from that list. The app's `gamesupport-*` flags forward to the library's, and
-bring in the game's `-ui` crate if it has one; the desktop and browser builds
-take the same flags.
+bring in the game's `-ui` crate, in the app and in the window; the desktop and
+browser builds take the same flags.
 
 ## The app
 
-`main.rs` opens the window (`open`): the Slint `AppWindow` from `tango-ui`,
+`main.rs` opens the window (`open`): the Slint `AppWindow` from `tango-window`,
 the theme, `app::App`, the winit event hook that hands keys to the app
 before Slint sees them, and the pads' poll timer. On a desktop it first
 decides whether this process is the crash supervisor:
@@ -113,7 +140,8 @@ link, reveal a file, and reach the clipboard.
 | Task | Implementation |
 | --- | --- |
 | Play screen, selection, saves, single-player/training launch | `app/mod.rs` |
-| Save editing (folder, NaviCust, patch cards, navis) | `app/edit.rs` |
+| Save editing: the editor around the tabs' pages, the navi, Save and Cancel | `app/edit.rs` |
+| A shared tab, shown, copied and edited (folder, NaviCust, patch cards, auto battle data) | `tango-gamesupport-common-ui/src/<tab>/` |
 | A running game or replay: frames, keys, the pause menu | `app/running.rs`, `app/scrub.rs` |
 | Fighting: link codes, the lobby, the link panel | `app/fight.rs`, `app/link.rs` |
 | Replays screen, queue, video export | `app/replays.rs` |

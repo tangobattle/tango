@@ -111,7 +111,7 @@ mod tests {
         assert!(speakers.len() > 1, "found only {speakers:?}");
         for text in speakers
             .iter()
-            .chain([&"tango-ui".to_string()])
+            .chain(&["tango-ui".to_string(), "tango-window".to_string()])
             .flat_map(|name| sources(&format!("../{name}/ui"), "slint"))
         {
             keys.extend(literals(&text, "Tr.t(").iter().map(|k| k.to_string()));

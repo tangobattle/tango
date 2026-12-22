@@ -6,7 +6,8 @@
 
 use crate::config::{AccentColor, ThemeMode};
 use slint::{Color, ComponentHandle};
-use tango_ui::{AppWindow, Theme};
+use tango_ui::Theme;
+use tango_window::AppWindow;
 
 fn rgb(hex: u32) -> Color {
     Color::from_argb_u8(255, (hex >> 16) as u8, (hex >> 8) as u8, hex as u8)

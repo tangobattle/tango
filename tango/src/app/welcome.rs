@@ -6,7 +6,8 @@ use super::report;
 use super::App;
 use crate::t;
 use slint::ComponentHandle;
-use tango_ui::{Control, Screen, Shell, WelcomeView};
+use tango_ui::{Control, Screen, Shell};
+use tango_window::WelcomeView;
 
 impl App {
     /// Open the first run's questions.

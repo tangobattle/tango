@@ -1,0 +1,512 @@
+// Settings: one scrolling page, and a list at its left that jumps to a
+// section and marks the one the focus is in. Each row is a name, and a
+// control of one width beside it. A console's button is bound by asking
+// for the key or the pad's button to bind.
+
+import { Host, Theme, Tr } from "@tango_ui";
+import { Control, Nav, Focusable } from "@tango_ui";
+import { Button, Check, Field, KeyCap, Label, ListView, Picker, Row, ScrollPage } from "@tango_ui";
+
+// One of the console's buttons and what presses it.
+export struct BindingRow {
+    name: string,
+    keys: [string],
+    // Something it's bound to is held now (to see a binding work).
+    held: bool,
+}
+
+export global SettingsView {
+    // The section the focus is in.
+    in property <int> section;
+    in property <[string]> sections;
+
+    in property <string> language;
+    in property <string> theme;
+    in property <string> accent;
+    in property <string> window-size;
+    in property <string> ui-scale;
+    in property <string> video-filter;
+    in property <bool> hide-border;
+    in property <string> nickname;
+    in property <bool> streamer-mode;
+    in property <string> data-folder;
+    in property <bool> patch-updates;
+    in property <string> patch-repo;
+    in property <bool> fullscreen;
+    in property <bool> fractional-scaling;
+    in property <string> ds-stacking;
+    in property <string> ds-primary;
+    in property <int> volume;
+    in property <[BindingRow]> bindings;
+    // The row asking for a key or a button, or -1.
+    in property <int> capturing: -1;
+    in property <string> matchmaking;
+    in property <string> relay;
+    in property <bool> show-opponent-setup;
+    in property <bool> prerelease;
+    in property <string> version;
+    in property <styled-text> credits;
+    callback link(string);
+
+    // A click on the volume's bar, at a fraction of it.
+    callback volume-at(float);
+}
+
+component SectionTitle inherits Rectangle {
+    in property <string> text;
+    height: 56px;
+    Label {
+        x: 0;
+        y: 22px;
+        height: 20px;
+        text: root.text;
+        color: Theme.gold;
+        font-size: 13px;
+    }
+
+    Rectangle {
+        y: parent.height - 6px;
+        height: 1px;
+        background: Theme.line;
+    }
+}
+
+// A row's name. The control goes beside it at `SettingsScreen`'s column.
+component Name inherits Text {
+    color: Theme.text;
+    font-size: 14px;
+    font-weight: 600;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component Slider inherits Rectangle {
+    in property <int> value;
+    in property <Control> nav;
+    height: 40px;
+    hit := Focusable {
+        nav: root.nav;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                SettingsView.volume-at(clamp((self.mouse-x - 12px) / (root.width - 76px), 0, 1));
+            }
+        }
+        moved => {
+            if self.pressed {
+                SettingsView.volume-at(clamp((self.mouse-x - 12px) / (root.width - 76px), 0, 1));
+            }
+        }
+    }
+
+    Rectangle {
+        x: 12px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - 76px;
+        height: 6px;
+        background: Theme.inset;
+        border-width: 1px;
+        border-color: Theme.control;
+        Rectangle {
+            x: 0;
+            width: parent.width * root.value / 100;
+            background: Theme.action;
+        }
+    }
+
+    Rectangle {
+        x: 12px + (parent.width - 76px) * root.value / 100 - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        width: 12px;
+        height: 22px;
+        background: hit.has-hover ? Theme.action-hover : Theme.text;
+    }
+
+    Text {
+        x: parent.width - 52px;
+        width: 52px;
+        text: root.value + "%";
+        color: Theme.soft;
+        font-size: 14px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+// A console button's row: its name, and the keys and buttons that press
+// it; Enter asks what to do with them.
+component BindingLine inherits Rectangle {
+    in property <BindingRow> binding;
+    in property <int> index;
+    in property <bool> asking;
+    in property <length> column;
+    height: 44px;
+    background: root.binding.held ? Theme.gold-tint : hit.has-hover ? Theme.hover : transparent;
+    hit := Focusable {
+        nav: Control.settings-binding;
+        nav-index: root.index;
+    }
+
+    if root.binding.held: Rectangle {
+        x: 0;
+        width: 3px;
+        background: Theme.gold;
+    }
+
+    Name {
+        x: 0;
+        width: root.column - 16px;
+        text: root.binding.name;
+    }
+
+    HorizontalLayout {
+        x: root.column;
+        width: parent.width - root.column;
+        spacing: 6px;
+        alignment: start;
+        if root.asking: Text {
+            text: Tr.t("settings-input-press-key");
+            color: Theme.gold;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+        if !root.asking && root.binding.keys.length == 0: Text {
+            text: "—";
+            color: Theme.dim;
+            vertical-alignment: center;
+        }
+        if !root.asking: HorizontalLayout {
+            spacing: 6px;
+            for key in root.binding.keys: VerticalLayout {
+                alignment: center;
+                KeyCap {
+                    text: key;
+                }
+            }
+        }
+    }
+}
+
+// A setting: its name, and its control beside it; on a phone, a control that
+// takes any width is under the name instead.
+component Setting inherits Rectangle {
+    in property <string> name;
+    // Its control is as wide as it is itself, whatever the room.
+    in property <bool> narrow;
+    // Its name takes two lines.
+    in property <bool> long;
+    // Where the controls begin, and how wide they are.
+    out property <length> column: !Theme.phone ? 300px : root.narrow ? root.width - control.preferred-width : 0px;
+    property <bool> under: Theme.phone && !root.narrow;
+    height: root.under ? 78px : root.long && !Theme.phone ? 56px : 48px;
+    Name {
+        x: 0;
+        y: 0;
+        width: root.under ? parent.width : root.column - 16px;
+        height: root.under ? 30px : parent.height;
+        text: root.name;
+        color: root.under ? Theme.soft : Theme.text;
+        wrap: root.under ? no-wrap : word-wrap;
+    }
+
+    control := HorizontalLayout {
+        x: root.column;
+        y: root.under ? 30px : (parent.height - 40px) / 2;
+        width: root.narrow ? self.preferred-width : Theme.phone ? parent.width : 420px;
+        height: 40px;
+        @children
+    }
+}
+
+// (A switch, in a setting's row: the row has its name.)
+component Switch inherits VerticalLayout {
+    in property <bool> checked;
+    in property <Control> nav;
+    alignment: center;
+    Check {
+        checked: root.checked;
+        nav: root.nav;
+    }
+}
+
+export component SettingsScreen inherits Rectangle {
+    if !Theme.phone: sections := ListView {
+        x: 32px;
+        y: 24px;
+        width: 220px;
+        height: parent.height - 48px;
+        nav: Control.sections;
+        count: SettingsView.sections.length;
+        row-height: 44px;
+        gap: 2px;
+        for name[i] in SettingsView.sections: Row {
+            y: i * sections.pitch;
+            width: sections.row-width;
+            height: sections.row-height;
+            text: name;
+            on: i == SettingsView.section;
+            font-size: 15px;
+            face: Theme.display;
+            nav: Control.sections;
+            nav-index: i;
+        }
+    }
+
+    if !Theme.phone: Rectangle {
+        x: 268px;
+        y: 24px;
+        width: 1px;
+        height: parent.height - 48px;
+        background: Theme.line;
+    }
+
+    page := ScrollPage {
+        x: Theme.phone ? Theme.margin : 292px;
+        y: 0;
+        width: parent.width - self.x - (Theme.phone ? 4px : 32px);
+        height: parent.height;
+        nav: Control.settings-page;
+        content-height: rows.preferred-height;
+
+        rows := VerticalLayout {
+            // (The scroll bar's room is always kept: the credits' height
+            // depends on this width.)
+            width: page.width - (Theme.phone ? 12px : 28px);
+            padding-bottom: 32px;
+            spacing: 4px;
+
+            SectionTitle { text: Tr.up("settings-section-general"); }
+            Setting {
+                name: Tr.t("settings-language");
+                Picker {
+                    text: SettingsView.language;
+                    label: Tr.t("settings-language");
+                    nav: Control.settings-language;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-theme");
+                Picker {
+                    text: SettingsView.theme;
+                    label: Tr.t("settings-theme");
+                    nav: Control.settings-theme;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-accent");
+                Picker {
+                    text: SettingsView.accent;
+                    label: Tr.t("settings-accent");
+                    nav: Control.settings-accent;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-nickname");
+                Field {
+                    text: SettingsView.nickname;
+                    placeholder: Tr.t("settings-nickname");
+                    nav: Control.settings-nickname;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-streamer-mode");
+                narrow: true;
+                Switch {
+                    checked: SettingsView.streamer-mode;
+                    nav: Control.settings-streamer-mode;
+                }
+            }
+            if !Host.web: Setting {
+                name: Tr.t("settings-data-folder");
+                Picker {
+                    text: SettingsView.data-folder;
+                    label: Tr.t("settings-data-folder");
+                    nav: Control.settings-data-folder;
+                }
+            }
+            // (A browser keeps the files itself: they come in from here.)
+            if Host.web: Setting {
+                name: Tr.t("settings-files");
+                narrow: true;
+                Button {
+                    text: Tr.up("files-add");
+                    nav: Control.settings-add-files;
+                }
+            }
+
+            SectionTitle { text: Tr.up("settings-group-patches"); }
+            Setting {
+                name: Tr.t("settings-enable-patch-autoupdate");
+                narrow: true;
+                Switch {
+                    checked: SettingsView.patch-updates;
+                    nav: Control.settings-patch-updates;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-patch-repo");
+                Field {
+                    text: SettingsView.patch-repo;
+                    placeholder: Tr.t("settings-patch-repo");
+                    nav: Control.settings-patch-repo;
+                }
+            }
+
+            SectionTitle { text: Tr.up("settings-section-graphics"); }
+            if !Host.web: Setting {
+                name: Tr.t("settings-window-size");
+                Picker {
+                    text: SettingsView.window-size;
+                    label: Tr.t("settings-window-size");
+                    // (A size means nothing while the screen is filled.)
+                    enabled: !SettingsView.fullscreen;
+                    nav: Control.settings-window-size;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-fullscreen");
+                narrow: true;
+                Switch {
+                    checked: SettingsView.fullscreen;
+                    nav: Control.settings-fullscreen;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-ui-scale");
+                Picker {
+                    text: SettingsView.ui-scale;
+                    label: Tr.t("settings-ui-scale");
+                    nav: Control.settings-ui-scale;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-fractional-scaling");
+                narrow: true;
+                Switch {
+                    checked: SettingsView.fractional-scaling;
+                    nav: Control.settings-fractional-scaling;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-video-filter");
+                Picker {
+                    text: SettingsView.video-filter;
+                    label: Tr.t("settings-video-filter");
+                    nav: Control.settings-video-filter;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-hide-emulator-border");
+                narrow: true;
+                Switch {
+                    checked: SettingsView.hide-border;
+                    nav: Control.settings-hide-border;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-ds-screen-stacking");
+                Picker {
+                    text: SettingsView.ds-stacking;
+                    label: Tr.t("settings-ds-screen-stacking");
+                    nav: Control.settings-ds-stacking;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-ds-primary-screen");
+                Picker {
+                    text: SettingsView.ds-primary;
+                    label: Tr.t("settings-ds-primary-screen");
+                    nav: Control.settings-ds-primary;
+                }
+            }
+
+            SectionTitle { text: Tr.up("settings-section-audio"); }
+            Setting {
+                name: Tr.t("settings-volume");
+                Slider {
+                    value: SettingsView.volume;
+                    nav: Control.settings-volume;
+                }
+            }
+
+            SectionTitle { text: Tr.up("settings-section-input"); }
+            for line[i] in SettingsView.bindings: BindingLine {
+                binding: line;
+                index: i;
+                column: Theme.phone ? 130px : 300px;
+                asking: SettingsView.capturing == i;
+            }
+            Rectangle {
+                height: 56px;
+                Button {
+                    x: Theme.phone ? 0px : 300px;
+                    y: 8px;
+                    text: Tr.up("settings-input-reset");
+                    nav: Control.settings-bindings-reset;
+                }
+            }
+
+            SectionTitle { text: Tr.up("settings-section-netplay"); }
+            Setting {
+                name: Tr.t("settings-matchmaking-endpoint");
+                Field {
+                    text: SettingsView.matchmaking;
+                    placeholder: Tr.t("settings-matchmaking-endpoint");
+                    nav: Control.settings-matchmaking;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-use-relay");
+                Picker {
+                    text: SettingsView.relay;
+                    label: Tr.t("settings-use-relay");
+                    nav: Control.settings-relay;
+                }
+            }
+            Setting {
+                name: Tr.t("settings-show-opponent-setup");
+                narrow: true;
+                Switch {
+                    checked: SettingsView.show-opponent-setup;
+                    nav: Control.settings-show-opponent-setup;
+                }
+            }
+
+            SectionTitle { text: Tr.up("settings-section-about"); }
+            if !Host.web: Setting {
+                name: Tr.t("settings-allow-prerelease-upgrades");
+                // (A long name, in two lines.)
+                long: true;
+                narrow: true;
+                Switch {
+                    checked: SettingsView.prerelease;
+                    nav: Control.settings-prerelease;
+                }
+            }
+            Text {
+                text: SettingsView.version;
+                color: Theme.text;
+                font-family: Theme.display;
+                font-size: 16px;
+                font-weight: 700;
+            }
+            Rectangle {
+                // (The page can be scrolled down to the end of this.)
+                height: credits.preferred-height + 16px;
+                credits := StyledText {
+                    y: 8px;
+                    width: parent.width;
+                    text: SettingsView.credits;
+                    default-color: Theme.soft;
+                    default-font-size: 13px;
+                    link-color: Theme.action;
+                    link-clicked(url) => {
+                        SettingsView.link(url);
+                    }
+                }
+                about := Focusable {
+                    nav: Control.settings-about;
+                }
+            }
+        }
+    }
+}

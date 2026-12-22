@@ -7182,7 +7182,6 @@ dependencies = [
  "anypad",
  "arboard",
  "arrayvec",
- "base64 0.22.1",
  "bytemuck",
  "chrono",
  "clap 4.5.47",
@@ -7199,7 +7198,6 @@ dependencies = [
  "hqx",
  "i-slint-backend-winit",
  "image",
- "indexmap",
  "js-sys",
  "libc",
  "log",
@@ -7217,10 +7215,17 @@ dependencies = [
  "slint",
  "tango-gamesupport",
  "tango-gamesupport-bcc-ui",
+ "tango-gamesupport-bn1-ui",
+ "tango-gamesupport-bn2-ui",
+ "tango-gamesupport-bn3-ui",
  "tango-gamesupport-bn4-ui",
+ "tango-gamesupport-bn5-ui",
  "tango-gamesupport-bn5ds-ui",
+ "tango-gamesupport-bn6-ui",
  "tango-gamesupport-common-dataview",
  "tango-gamesupport-common-ui",
+ "tango-gamesupport-exe45-ui",
+ "tango-gamesupport-exeoss-ui",
  "tango-i18n",
  "tango-library",
  "tango-lobby",
@@ -7232,11 +7237,10 @@ dependencies = [
  "tango-replay-renderer",
  "tango-session",
  "tango-ui",
+ "tango-window",
  "thiserror 1.0.69",
- "tiny-skia 0.11.4",
  "tokio",
  "tokio-util",
- "ttf-parser",
  "unic-langid",
  "velopack",
  "wasm-bindgen",
@@ -7308,6 +7312,8 @@ dependencies = [
 name = "tango-gamesupport-bcc-ui"
 version = "0.1.0"
 dependencies = [
+ "slint",
+ "slint-build",
  "tango-gamesupport-bcc-dataview",
  "tango-gamesupport-common-dataview",
  "tango-gamesupport-common-ui",
@@ -7342,6 +7348,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tango-gamesupport-bn1-ui"
+version = "0.1.0"
+dependencies = [
+ "slint",
+ "slint-build",
+ "tango-gamesupport-bn1-dataview",
+ "tango-gamesupport-common-dataview",
+ "tango-gamesupport-common-ui",
+ "tango-ui",
+]
+
+[[package]]
 name = "tango-gamesupport-bn2"
 version = "0.1.0"
 dependencies = [
@@ -7365,6 +7383,18 @@ dependencies = [
  "image",
  "num-traits",
  "tango-gamesupport-common-dataview",
+]
+
+[[package]]
+name = "tango-gamesupport-bn2-ui"
+version = "0.1.0"
+dependencies = [
+ "slint",
+ "slint-build",
+ "tango-gamesupport-bn2-dataview",
+ "tango-gamesupport-common-dataview",
+ "tango-gamesupport-common-ui",
+ "tango-ui",
 ]
 
 [[package]]
@@ -7393,6 +7423,18 @@ dependencies = [
  "ndarray",
  "num-traits",
  "tango-gamesupport-common-dataview",
+]
+
+[[package]]
+name = "tango-gamesupport-bn3-ui"
+version = "0.1.0"
+dependencies = [
+ "slint",
+ "slint-build",
+ "tango-gamesupport-bn3-dataview",
+ "tango-gamesupport-common-dataview",
+ "tango-gamesupport-common-ui",
+ "tango-ui",
 ]
 
 [[package]]
@@ -7426,6 +7468,8 @@ dependencies = [
 name = "tango-gamesupport-bn4-ui"
 version = "0.1.0"
 dependencies = [
+ "slint",
+ "slint-build",
  "tango-gamesupport-bn4-dataview",
  "tango-gamesupport-common-dataview",
  "tango-gamesupport-common-ui",
@@ -7463,6 +7507,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tango-gamesupport-bn5-ui"
+version = "0.1.0"
+dependencies = [
+ "slint",
+ "slint-build",
+ "tango-gamesupport-bn5-dataview",
+ "tango-gamesupport-common-dataview",
+ "tango-gamesupport-common-ui",
+ "tango-ui",
+]
+
+[[package]]
 name = "tango-gamesupport-bn5ds"
 version = "0.1.0"
 dependencies = [
@@ -7493,6 +7549,7 @@ name = "tango-gamesupport-bn5ds-ui"
 version = "0.1.0"
 dependencies = [
  "slint",
+ "slint-build",
  "tango-gamesupport-bn5ds-dataview",
  "tango-gamesupport-common-dataview",
  "tango-gamesupport-common-ui",
@@ -7529,6 +7586,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tango-gamesupport-bn6-ui"
+version = "0.1.0"
+dependencies = [
+ "slint",
+ "slint-build",
+ "tango-gamesupport-bn6-dataview",
+ "tango-gamesupport-common-dataview",
+ "tango-gamesupport-common-ui",
+ "tango-ui",
+]
+
+[[package]]
 name = "tango-gamesupport-common"
 version = "0.1.0"
 dependencies = [
@@ -7557,11 +7626,16 @@ dependencies = [
 name = "tango-gamesupport-common-ui"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "image",
+ "indexmap",
  "slint",
+ "slint-build",
  "tango-gamesupport-common-dataview",
  "tango-i18n",
  "tango-ui",
+ "tiny-skia 0.11.4",
+ "ttf-parser",
  "unic-langid",
 ]
 
@@ -7592,6 +7666,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tango-gamesupport-exe45-ui"
+version = "0.1.0"
+dependencies = [
+ "slint",
+ "slint-build",
+ "tango-gamesupport-common-dataview",
+ "tango-gamesupport-common-ui",
+ "tango-gamesupport-exe45-dataview",
+ "tango-ui",
+]
+
+[[package]]
 name = "tango-gamesupport-exeoss"
 version = "0.1.0"
 dependencies = [
@@ -7612,6 +7698,18 @@ dependencies = [
  "image",
  "num-traits",
  "tango-gamesupport-common-dataview",
+]
+
+[[package]]
+name = "tango-gamesupport-exeoss-ui"
+version = "0.1.0"
+dependencies = [
+ "slint",
+ "slint-build",
+ "tango-gamesupport-common-dataview",
+ "tango-gamesupport-common-ui",
+ "tango-gamesupport-exeoss-dataview",
+ "tango-ui",
 ]
 
 [[package]]
@@ -7828,6 +7926,26 @@ version = "0.1.0"
 dependencies = [
  "slint",
  "slint-build",
+]
+
+[[package]]
+name = "tango-window"
+version = "0.1.0"
+dependencies = [
+ "slint",
+ "slint-build",
+ "tango-gamesupport-bcc-ui",
+ "tango-gamesupport-bn1-ui",
+ "tango-gamesupport-bn2-ui",
+ "tango-gamesupport-bn3-ui",
+ "tango-gamesupport-bn4-ui",
+ "tango-gamesupport-bn5-ui",
+ "tango-gamesupport-bn5ds-ui",
+ "tango-gamesupport-bn6-ui",
+ "tango-gamesupport-common-ui",
+ "tango-gamesupport-exe45-ui",
+ "tango-gamesupport-exeoss-ui",
+ "tango-ui",
 ]
 
 [[package]]

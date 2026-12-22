@@ -16,7 +16,10 @@ use slint::{ComponentHandle, Model, ModelRc, ModelTracker};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
-use tango_ui::{AppWindow, Control, NavKind, Part, Screen};
+use tango_ui::Part;
+use tango_ui::{Control, NavKind, Screen};
+pub use tango_ui::{Direction, Key};
+use tango_window::AppWindow;
 
 /// A rectangle in the window, in the UI's units.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -41,32 +44,7 @@ impl Rect {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Direction {
-    Up,
-    Down,
-    Left,
-    Right,
-}
-
-/// A control, and its index (a row's place in its list, else 0).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Key {
-    pub id: Control,
-    pub index: i32,
-}
-
-impl Key {
-    pub fn new(id: Control, index: i32) -> Key {
-        Key { id, index }
-    }
-
-    /// Whether the keys reach it while `scope` is open.
-    fn within(&self, scope: Option<Part>) -> bool {
-        within(self.id, scope)
-    }
-}
-
+/// Whether the keys reach control `id` while `scope` is open.
 fn within(id: Control, scope: Option<Part>) -> bool {
     scope.is_none_or(|part| id.part() == Some(part))
 }
@@ -376,7 +354,7 @@ impl Registry {
         let from_page = from.and_then(|k| self.page_of(k.id)).map(|(page, _)| page);
         let mut out = Vec::new();
         for (key, item) in &self.items {
-            if !key.within(scope) || !self.holds(key) || from == Some(key) {
+            if !within(key.id, scope) || !self.holds(key) || from == Some(key) {
                 continue;
             }
             if let Some((_, view)) = self.page_of(key.id).filter(|(page, _)| from_page != Some(*page)) {
@@ -733,10 +711,10 @@ impl Nav {
     fn settled(&self) -> Option<(Key, bool)> {
         let registry = self.registry.borrow();
         let scope = self.scope();
-        let fits = |key: &Key| key.within(scope) && registry.holds(key);
+        let fits = |key: &Key| within(key.id, scope) && registry.holds(key);
         let focus = self.focus.as_ref().filter(|_| !self.stands_in);
         let shrunk = || {
-            let key = focus.filter(|k| k.within(scope))?;
+            let key = focus.filter(|k| within(k.id, scope))?;
             let rows = registry.lists.get(&key.id)?.rows;
             (rows > 0).then(|| Key::new(key.id, key.index.clamp(0, rows - 1)))
         };
@@ -959,7 +937,7 @@ impl Nav {
     /// elsewhere is confirmed first).
     pub fn pointed(&mut self, id: Control, index: i32) -> Did {
         let key = Key::new(id, index);
-        if !key.within(self.scope()) || !self.registry.borrow().holds(&key) {
+        if !within(key.id, self.scope()) || !self.registry.borrow().holds(&key) {
             return Did::Nothing;
         }
         let did = match &self.edit {

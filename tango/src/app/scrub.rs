@@ -7,7 +7,7 @@ use super::App;
 use crate::session::image_of;
 use slint::ComponentHandle;
 use tango_session::replay::ReplaySession;
-use tango_ui::Game;
+use tango_window::Game;
 
 /// What the pointer is doing with a replay's bar, and the clip marked.
 #[derive(Default)]

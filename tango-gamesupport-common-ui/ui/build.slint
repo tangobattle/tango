@@ -1,13 +1,13 @@
 // A save's build, read only: its tabs (NaviCust, folder, patch cards and
 // whatever else its game has), what can be copied of each, and the pages
 // that games share. The app fills `Build` from the save; the lobby and
-// the replay screens show the same thing of another save. `BuildView` in
-// `tango-ui` puts these together with the games' own pages.
+// the replay screens show the same thing of another save. Each game's
+// `SaveView` is made of them (on `BuildSurface`, in `surface.slint`).
 
-import { Theme, Tr } from "@tango-ui/theme.slint";
-import { BuildControls, Control, Nav, Focusable } from "@tango-ui/nav.slint";
-import { Icon, Sign } from "@tango-ui/sign.slint";
-import { Button, Check, KeyCap, Label, ScrollPage, Tab } from "@tango-ui/widgets.slint";
+import { Theme, Tr } from "@tango_ui";
+import { BuildControls, Control, Nav, Focusable } from "@tango_ui";
+import { Icon, Sign } from "@tango_ui";
+import { Button, Check, KeyCap, Label, ScrollPage, Tab } from "@tango_ui";
 
 export struct BuildTab {
     text: string,
@@ -95,7 +95,7 @@ export enum BuildPage {
     lines,
     navicust,
     cards,
-    // The game's own: `own` says which.
+    // The game's own: its `SaveView` has what shows it.
     own,
 }
 
@@ -134,9 +134,10 @@ export struct BuildData {
     parts: [GridPart],
     cards: [CardRow],
     cards-height: length,
-    // The page of the game's own markup that shows it, by its name in
-    // `tango-ui/ui/games.slint`; its lines are in `left` and `right`.
-    own: string,
+    // The game whose library's `SaveView` shows it (`GameUi::key`); none
+    // when there is no save to show. (Its own pages' lines are in `left`
+    // and `right`.)
+    game: string,
     // Streamer mode: the build hidden behind its game's logo until it is
     // asked for.
     covered: bool,

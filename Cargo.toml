@@ -16,6 +16,7 @@ members = [
     "tango-replay-renderer",
     "tango-session",
     "tango-ui",
+    "tango-window",
 ]
 # The per-game `tango-gamesupport-*` crates auto-join this workspace as
 # path dependencies rather than being listed above. Keep a plain root
@@ -36,6 +37,7 @@ default-members = [
     "tango-replay-renderer",
     "tango-session",
     "tango-ui",
+    "tango-window",
 ]
 # Shared external dependency versions. Members inherit these and enable
 # only the features they need. Keep this list alphabetical.
@@ -86,6 +88,9 @@ serde_json = "1"
 serde_repr = "0.1"
 sha3 = "0.10"
 slint = { version = "~1.17.1", default-features = false, features = ["std", "backend-winit", "compat-1-2", "renderer-femtovg"] }
+# (Module builds: a crate's Slint is built as a library the crates above it
+# import as `@name`, sharing its types and globals. Experimental in Slint.)
+slint-build = { version = "~1.17.1", features = ["experimental-module-builds"] }
 steamlocate = "2"
 subtle = "2"
 tango-patch = { git = "https://github.com/tangobattle/tango-patch" }

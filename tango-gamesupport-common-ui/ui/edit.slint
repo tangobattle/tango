@@ -1,10 +1,11 @@
-// Editing a save: the lists, the panes and the pages that games share.
-// `EditScreen` in `tango-ui` puts them together with the games' own pages.
+// Editing a save: the lists, the panes and the pages that games share,
+// which each game's `SaveEdit` is made of (on `EditSurface`, in
+// `surface.slint`).
 
-import { Theme, Tr } from "@tango-ui/theme.slint";
-import { Control, Nav, Focusable } from "@tango-ui/nav.slint";
-import { Icon, Sign } from "@tango-ui/sign.slint";
-import { Button, ButtonKind, Caret, Cut, Fact, Facts, Field, Label, ListView, ScrollPage, Title } from "@tango-ui/widgets.slint";
+import { Theme, Tr } from "@tango_ui";
+import { Control, Nav, Focusable } from "@tango_ui";
+import { Icon, Sign } from "@tango_ui";
+import { Button, ButtonKind, Caret, Cut, Fact, Facts, Field, Label, ListView, ScrollPage, Title } from "@tango_ui";
 import { BuildCount, BuildTab, GridCell, LineKind, NaviGrid } from "build.slint";
 
 // One row of a list of the editor's: a chip of the folder or the library,
@@ -63,7 +64,7 @@ export enum EditPage {
     navicust,
     // A list with counts to set beside it: the auto battle data.
     counts,
-    // The game's own: `EditView.own` says which.
+    // The game's own: its `SaveEdit` has what shows it.
     own,
 }
 
@@ -95,9 +96,8 @@ export global EditView {
     in property <[BuildTab]> tabs;
     in property <int> tab;
     in property <EditPage> page;
-    // The page of the game's own markup, by its name in
-    // `tango-ui/ui/games.slint`.
-    in property <string> own;
+    // The game whose library's `SaveEdit` edits the save (`GameUi::key`).
+    in property <string> game;
     in property <string> face: "Noto Sans";
     in property <string> navi;
     in property <bool> can-navi;

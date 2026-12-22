@@ -8,7 +8,8 @@ use crate::nav::Key;
 use crate::t;
 use crate::video::Filter;
 use slint::ComponentHandle;
-use tango_ui::{BindingRow, Control, PickRow, SettingsView, Shell, Sign};
+use tango_ui::{Control, PickRow, Shell, Sign};
+use tango_window::{BindingRow, SettingsView};
 use unic_langid::LanguageIdentifier;
 
 /// The page's sections, by the control the list jumps to in each.

@@ -14,12 +14,20 @@ use tango_gamesupport_bn5ds_dataview::NUM_PARTY_PROGRAMS;
 use tango_gamesupport_common_dataview::model::edit::GameEdit;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
 use tango_gamesupport_common_ui::rows::{self, navi_name};
-use tango_gamesupport_common_ui::{words, Choices, Detail, GameUi, Identity, Lists, Row, State, Tab, Then};
+use tango_gamesupport_common_ui::{
+    shared_tabs, words, Choices, Detail, GameUi, Identity, Lists, OwnTab, Row, State, Tab, Then,
+};
+use tango_gamesupport_common_ui::{BuildData, BuildLine, EditRow};
 use tango_i18n::t;
-use tango_ui::{BuildData, BuildLine, EditRow};
 use unic_langid::LanguageIdentifier;
 
-/// The party of a save, if it is this game's.
+/// The library's Rust (`ui/lib.slint`): the window refers to what it
+/// shares through here.
+pub mod markup {
+    slint::include_modules!();
+}
+
+/// BN5 DS's UI over `model`, if its save is BN5 DS's.
 pub fn open(model: &SaveModel) -> Option<Box<dyn GameUi + '_>> {
     Some(Box::new(Party {
         model,
@@ -279,12 +287,61 @@ impl Party<'_> {
 }
 
 impl GameUi for Party<'_> {
-    fn tab(&self) -> Tab {
-        Tab::Party
+    fn key(&self) -> &'static str {
+        env!("CARGO_PKG_NAME")
     }
 
-    fn page(&self) -> &'static str {
-        "party"
+    /// Those that games share, with the party where the patch cards would be.
+    fn tabs(&self) -> Vec<Tab> {
+        shared_tabs(self.model, true)
+    }
+
+    fn own(&self) -> Option<&dyn OwnTab> {
+        Some(self)
+    }
+
+    /// Always MegaMan: what is said is who he is crossed with, and whose
+    /// team he leads.
+    fn identity(&self, lang: &LanguageIdentifier) -> Option<Identity> {
+        let megaman = self.model.assets.navi(0).and_then(|n| n.name());
+        let leader = self.cart.leader_name(self.save.team());
+        Some(Identity {
+            name: self.cart.cross_name(self.save.cross()).or(megaman).unwrap_or_default(),
+            emblem: rows::emblem(self.model, 0).unwrap_or_default(),
+            stats: leader
+                .map(|name| (t!(lang, "bn5ds-leader"), name))
+                .into_iter()
+                .collect(),
+        })
+    }
+
+    /// The crosses the file can bring: plain MegaMan, its team's BassCross,
+    /// and SolCross. Named the way the cartridge names them.
+    fn navis(&self) -> Option<Choices> {
+        let now = self.save.cross();
+        let crosses = [Cross::None, Cross::bass_for(self.save.team()), Cross::Sol];
+        Some(Choices::new(crosses.into_iter().map(|cross| {
+            let name = self.cart.cross_name(cross);
+            let name = name.unwrap_or_else(|| format!("Cross #{}", cross.raw()));
+            (name, same(cross, now), edit(SetCross(cross)))
+        })))
+    }
+
+    fn files(&self, lang: &LanguageIdentifier) -> Option<Choices> {
+        Some(Choices::new(self.save.slots().iter().map(|&slot| {
+            let name = t!(lang, "save-file", num = slot as usize + 1);
+            (name, slot == self.save.slot(), edit(PlayFile(slot)))
+        })))
+    }
+}
+
+impl OwnTab for Party<'_> {
+    fn title(&self, lang: &LanguageIdentifier) -> String {
+        t!(lang, "save-tab-party")
+    }
+
+    fn drawn(&self) -> bool {
+        true
     }
 
     fn show(&self, lang: &LanguageIdentifier, data: &mut BuildData) {
@@ -323,21 +380,6 @@ impl GameUi for Party<'_> {
                 words::said(lang, &subject, reason(lang, self.cost(v.program), v.kind))
             })
             .collect()
-    }
-
-    /// Always MegaMan: what is said is who he is crossed with, and whose
-    /// team he leads.
-    fn identity(&self, lang: &LanguageIdentifier) -> Option<Identity> {
-        let megaman = self.model.assets.navi(0).and_then(|n| n.name());
-        let leader = self.cart.leader_name(self.save.team());
-        Some(Identity {
-            name: self.cart.cross_name(self.save.cross()).or(megaman).unwrap_or_default(),
-            emblem: rows::emblem(self.model, 0).unwrap_or_default(),
-            stats: leader
-                .map(|name| (t!(lang, "bn5ds-leader"), name))
-                .into_iter()
-                .collect(),
-        })
     }
 
     fn sorts(&self, lang: &LanguageIdentifier) -> Vec<String> {
@@ -397,7 +439,7 @@ impl GameUi for Party<'_> {
         state.offered = programs.iter().map(|(program, _)| *program).collect();
         Lists {
             left: left.collect(),
-            left_title: Tab::Party.title(lang),
+            left_title: self.title(lang),
             right: right.collect(),
             right_title: t!(lang, "edit-programs"),
             ..Default::default()
@@ -491,24 +533,5 @@ impl GameUi for Party<'_> {
             Row::Left(_) => t!(lang, "hint-add"),
             Row::Right(_) => t!(lang, "hint-put-in"),
         }
-    }
-
-    /// The crosses the file can bring: plain MegaMan, its team's BassCross,
-    /// and SolCross. Named the way the cartridge names them.
-    fn navis(&self) -> Option<Choices> {
-        let now = self.save.cross();
-        let crosses = [Cross::None, Cross::bass_for(self.save.team()), Cross::Sol];
-        Some(Choices::new(crosses.into_iter().map(|cross| {
-            let name = self.cart.cross_name(cross);
-            let name = name.unwrap_or_else(|| format!("Cross #{}", cross.raw()));
-            (name, same(cross, now), edit(SetCross(cross)))
-        })))
-    }
-
-    fn files(&self, lang: &LanguageIdentifier) -> Option<Choices> {
-        Some(Choices::new(self.save.slots().iter().map(|&slot| {
-            let name = t!(lang, "save-file", num = slot as usize + 1);
-            (name, slot == self.save.slot(), edit(PlayFile(slot)))
-        })))
     }
 }

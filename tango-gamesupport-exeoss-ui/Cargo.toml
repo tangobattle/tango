@@ -1,0 +1,22 @@
+[package]
+name = "tango-gamesupport-exeoss-ui"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+# The Slint library's name, which the crates above import it by: `@tango_exeoss_ui`.
+links = "tango_exeoss_ui"
+
+# Operate Shooting Star's saves, as the window shows and edits them.
+
+[dependencies]
+tango-gamesupport-common-dataview = { path = "../tango-gamesupport-common-dataview" }
+tango-gamesupport-common-ui = { path = "../tango-gamesupport-common-ui" }
+tango-gamesupport-exeoss-dataview = { path = "../tango-gamesupport-exeoss-dataview" }
+tango-ui = { path = "../tango-ui" }
+slint.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+
+[lints]
+workspace = true

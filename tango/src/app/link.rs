@@ -9,7 +9,7 @@ use slint::ComponentHandle;
 use std::collections::VecDeque;
 use std::time::Duration;
 use tango_session::pvp::PvpSession;
-use tango_ui::{Game, LinkFigures};
+use tango_window::{Game, LinkFigures};
 use web_time::Instant;
 
 /// How often the link is sampled, and how many samples the graph shows:

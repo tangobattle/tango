@@ -11,15 +11,21 @@ use tango_gamesupport_common_dataview::model::{ChipEdit, Edit, SaveModel};
 use tango_gamesupport_common_dataview::save::{Chip, ChipCode};
 use tango_gamesupport_common_ui::rows::{chip_detail, chip_line, chip_name, list};
 use tango_gamesupport_common_ui::words::{grouped, named, said};
-use tango_gamesupport_common_ui::{Detail, GameUi, Lists, Row, State, Tab, Then};
+use tango_gamesupport_common_ui::{BuildCount, BuildData, BuildLine, BuildPage, EditRow};
+use tango_gamesupport_common_ui::{Detail, GameUi, Lists, OwnTab, Row, State, Tab, Then};
 use tango_i18n::t;
-use tango_ui::{BuildCount, BuildData, BuildLine, BuildPage, EditRow};
 use unic_langid::LanguageIdentifier;
+
+/// The library's Rust (`ui/lib.slint`): the window refers to what it
+/// shares through here.
+pub mod markup {
+    slint::include_modules!();
+}
 
 /// The triggers' slots, after the nine of the wired run.
 const R_SLOT: usize = 9;
 
-/// The program deck of a save, if it is this game's.
+/// Battle Chip Challenge's UI over `model`, if its save is the game's.
 pub fn open(model: &SaveModel) -> Option<Box<dyn GameUi + '_>> {
     let save: &Save = model.save.as_any().downcast_ref()?;
     let assets: &Assets = model.assets.underlying_any().downcast_ref()?;
@@ -186,23 +192,33 @@ impl ProgramDeck<'_> {
 }
 
 impl GameUi for ProgramDeck<'_> {
-    fn tab(&self) -> Tab {
-        Tab::ProgramDeck
+    fn key(&self) -> &'static str {
+        env!("CARGO_PKG_NAME")
     }
 
-    fn alone(&self) -> bool {
-        true
+    /// Only the program deck.
+    fn tabs(&self) -> Vec<Tab> {
+        vec![Tab::Own]
+    }
+
+    fn own(&self) -> Option<&dyn OwnTab> {
+        Some(self)
+    }
+}
+
+impl OwnTab for ProgramDeck<'_> {
+    fn title(&self, lang: &LanguageIdentifier) -> String {
+        t!(lang, "save-tab-program-deck")
     }
 
     fn show(&self, lang: &LanguageIdentifier, data: &mut BuildData) {
         data.counts = list(self.counts(lang));
         data.left = list(self.cards(lang));
         data.page = BuildPage::Own;
-        data.own = self.page().into();
     }
 
-    fn page(&self) -> &'static str {
-        "deck"
+    fn drawn(&self) -> bool {
+        true
     }
 
     fn text(&self, lang: &LanguageIdentifier) -> String {
@@ -311,7 +327,7 @@ impl GameUi for ProgramDeck<'_> {
         });
         state.offered = chips.iter().map(|(id, ..)| *id).collect();
         Lists {
-            left_title: Tab::ProgramDeck.title(lang),
+            left_title: self.title(lang),
             left_short: self.navi.is_none(),
             left: left.collect(),
             counts: self.counts(lang),

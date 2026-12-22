@@ -53,13 +53,13 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
+use tango_gamesupport_common_ui::{Build, Copied, EditView};
 use tango_library::patch::{Download, Downloads};
 use tango_library::rom::GameRef;
 use tango_library::{game, save};
-use tango_ui::{
-    AppWindow, Build, Control, Copied, EditView, GameTile, Hint, LobbyView, Part, PickRow, PlayState, PlayView,
-    SaveRow, Screen, Shell, Sign, Stat, Theme, Tr,
-};
+use tango_ui::Part;
+use tango_ui::{Control, Hint, PickRow, Screen, Shell, Sign, Theme, Tr};
+use tango_window::{AppWindow, GameTile, LobbyView, PlayState, PlayView, SaveRow, Stat};
 use web_time::Instant;
 
 /// How often the repository is asked for new patches.
@@ -693,7 +693,7 @@ impl App {
             return;
         }
         let lang = &self.config.language;
-        let build = self.ui.global::<tango_ui::Build>();
+        let build = self.ui.global::<tango_gamesupport_common_ui::Build>();
         let mut data = match self.viewed() {
             Some(model) => {
                 let mut data = build_view::data(lang, model, self.tab_at(), self.grouped);
@@ -1145,7 +1145,7 @@ impl App {
                 } else if key.id == Control::EditUsed || key.id == Control::EditSecond {
                     // (What is typed counts once it is done.)
                     if done {
-                        self.typed_count(key.id, &text);
+                        self.edit_typed(key.id, &text);
                     }
                 } else if key.id == Control::Link {
                     self.fight.code = link_code(&text);
@@ -1348,7 +1348,7 @@ impl App {
 
     /// Put the focus on the replay chosen, in its list.
     fn focus_replay(&mut self) {
-        let at = self.ui.global::<tango_ui::ReplaysView>().get_selected().max(0);
+        let at = self.ui.global::<tango_window::ReplaysView>().get_selected().max(0);
         self.nav.focus(Control::ReplaysList, at);
     }
 
@@ -1401,7 +1401,7 @@ impl App {
         match self.screen {
             Screen::Replays => self.focus_replay(),
             Screen::Patches => {
-                let at = self.ui.global::<tango_ui::PatchesView>().get_selected().max(0);
+                let at = self.ui.global::<tango_window::PatchesView>().get_selected().max(0);
                 self.nav.focus(Control::PatchesList, at);
             }
             _ => return false,
@@ -1907,7 +1907,7 @@ impl App {
     /// match's drawer's (`side`).
     fn show_copied(&mut self, side: Option<usize>, copied: Copied) {
         let mark = move |ui: &AppWindow, copied: Copied| {
-            let game = ui.global::<tango_ui::Game>();
+            let game = ui.global::<tango_window::Game>();
             match side {
                 None => {
                     let build = ui.global::<Build>();
@@ -2062,9 +2062,9 @@ fn wire(app: &Rc<RefCell<App>>) {
     let me = Rc::downgrade(app);
     nav.on_edit_done(move |_, _, _| with(&me, |app| app.confirm_edit()));
     let me = Rc::downgrade(app);
-    ui.global::<tango_ui::SettingsView>()
+    ui.global::<tango_window::SettingsView>()
         .on_volume_at(move |at| with(&me, move |app| app.set_volume(at)));
-    let edit = ui.global::<tango_ui::EditView>();
+    let edit = ui.global::<tango_gamesupport_common_ui::EditView>();
     let me = Rc::downgrade(app);
     edit.on_grid_pointer(move |what, column, row| {
         with(&me, move |app| {
@@ -2088,7 +2088,7 @@ fn wire(app: &Rc<RefCell<App>>) {
         })
     });
     let me = Rc::downgrade(app);
-    let drag = ui.global::<tango_ui::RowDrag>();
+    let drag = ui.global::<tango_gamesupport_common_ui::RowDrag>();
     drag.on_over(move |id, from, x, y| with(&me, move |app| app.row_over(id, from.max(0) as usize, (x, y))));
     let me = Rc::downgrade(app);
     drag.on_dropped(move |id, from, x, y| {
@@ -2106,22 +2106,22 @@ fn wire(app: &Rc<RefCell<App>>) {
         })
     });
     let me = Rc::downgrade(app);
-    ui.global::<tango_ui::Game>()
+    ui.global::<tango_window::Game>()
         .on_pointer(move |kind, x, y| with(&me, move |app| app.game_pointer(kind, x, y)));
     let me = Rc::downgrade(app);
-    ui.global::<tango_ui::Game>()
+    ui.global::<tango_window::Game>()
         .on_scrub(move |kind, at| with(&me, move |app| app.scrub(kind, at)));
     let me = Rc::downgrade(app);
-    ui.global::<tango_ui::Game>()
+    ui.global::<tango_window::Game>()
         .on_delay(move |by| with(&me, move |app| app.step_menu_delay(by)));
     let me = Rc::downgrade(app);
-    ui.global::<tango_ui::Game>()
+    ui.global::<tango_window::Game>()
         .on_suggest(move || with(&me, move |app| app.suggest_delay()));
     let me = Rc::downgrade(app);
-    ui.global::<tango_ui::Game>()
+    ui.global::<tango_window::Game>()
         .on_warning(move |kind| with(&me, move |app| app.warning(kind)));
     let me = Rc::downgrade(app);
-    ui.global::<tango_ui::Game>()
+    ui.global::<tango_window::Game>()
         .on_link_toggle(move || with(&me, move |app| app.toggle_link()));
     // (A README's links, and the credits', go to the web and nowhere else.)
     let follow = |url: slint::SharedString| {
@@ -2129,13 +2129,13 @@ fn wire(app: &Rc<RefCell<App>>) {
             report("open a link", crate::host::open_url(url.as_str()));
         }
     };
-    ui.global::<tango_ui::PatchesView>().on_link(follow);
-    ui.global::<tango_ui::SettingsView>().on_link(follow);
+    ui.global::<tango_window::PatchesView>().on_link(follow);
+    ui.global::<tango_window::SettingsView>().on_link(follow);
     let me = Rc::downgrade(app);
-    ui.global::<tango_ui::ReplaysView>()
+    ui.global::<tango_window::ReplaysView>()
         .on_chart_hover(move |at, x| with(&me, move |app| app.chart_hover(at, x)));
     let me = Rc::downgrade(app);
-    ui.global::<tango_ui::Game>().on_open_menu(move || {
+    ui.global::<tango_window::Game>().on_open_menu(move || {
         with(&me, move |app| {
             if !app.menu_open() {
                 app.open_menu();
@@ -2143,10 +2143,10 @@ fn wire(app: &Rc<RefCell<App>>) {
         })
     });
     let me = Rc::downgrade(app);
-    ui.global::<tango_ui::Game>()
+    ui.global::<tango_window::Game>()
         .on_bar_hover(move |on| with(&me, move |app| app.bar_hovered(on)));
     let me = Rc::downgrade(app);
-    ui.global::<tango_ui::Game>().on_resized(move |side, width, done| {
+    ui.global::<tango_window::Game>().on_resized(move |side, width, done| {
         with(&me, move |app| {
             app.resize_drawer(side.clamp(0, 1) as usize, width, done)
         })

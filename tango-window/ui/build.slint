@@ -1,0 +1,27 @@
+// A save's build, read only, as its game shows it (`games.slint`, which
+// `build.rs` writes, has each game's view); or, in streamer mode, hidden
+// behind the game's logo.
+
+import { Build, BuildCover, BuildData } from "@tango_common_ui";
+import { GameView } from "games.slint";
+import { BuildControls, Control } from "@tango_ui";
+
+export component BuildView inherits Rectangle {
+    in property <BuildData> data: Build.data;
+    // Its controls: Play's and the replays', unless another says its own.
+    in property <BuildControls> nav: {
+        tab: Control.build-tab,
+        copy: Control.build-copy,
+        copy-image: Control.build-copy-image,
+        group: Control.build-group,
+        page: Control.build-page,
+    };
+    if !root.data.covered: GameView {
+        data: root.data;
+        nav: root.nav;
+    }
+    if root.data.covered: BuildCover {
+        data: root.data;
+        nav: Control.build-review;
+    }
+}

@@ -56,14 +56,21 @@ deploys it.
 Keep game-specific offsets, save formats, and ROM assets in the game's
 `-dataview` crate, and emulator hooks and registrations in its aggregator
 crate. The app draws and edits every game's saves through the shared
-models in `tango-gamesupport-common-dataview`. What one game alone has
-(Battle Chip Challenge's program deck, BN4's mod cards, BN5 DS's party)
-goes in that game's `-ui` crate, which implements
-`tango-gamesupport-common-ui::GameUi`: it says what is shown and what a
-choice does. If the shared lists don't suit it, its page's Slint goes in
-that crate's `ui/` too, and is listed in `tango-ui/build.rs` and
-`tango-ui/ui/games.slint`; what several games draw goes in
-`tango-gamesupport-common-ui/ui`. Only the app depends on the `-ui` crates.
+models in `tango-gamesupport-common-dataview`. Each game shows and edits
+its saves with its `-ui` crate: in Rust, which implements
+`tango-gamesupport-common-ui::GameUi` and says which tabs a save has; and in
+Slint, a library (`ui/lib.slint`) whose `SaveView` and `SaveEdit` are the
+build view and the editor the window shows the game's saves with. What one
+game alone has (Battle Chip Challenge's program deck, BN4's mod cards, BN5
+DS's party) is that crate's `OwnTab`, which says what is shown and what a
+choice does; if the shared lists don't suit it, its page's Slint goes in
+that crate's `ui/` too, on the surfaces `SaveView` and `SaveEdit` are built
+on (as `-bn5ds-ui`'s party is). What several games share goes in
+`tango-gamesupport-common-ui`: a tab's view, copy and editor page in its
+module under `src/`, and what draws them in `ui/`. The app's editor only
+routes the focus, the keys and the drags to a tab's page; a change to what
+a tab shows or does belongs in the page. Only the app and the window depend
+on the `-ui` crates.
 
 Every string is in `tango/locales`, in each language, and is looked up by
 `tango-i18n`'s `t!` with a literal key; that crate's tests check that each
@@ -96,11 +103,13 @@ Within the larger modules:
 - `tango/src/session.rs` starts sessions from library inputs and owns
   their sound, save persistence, and threads (or the page's pump), with
   their teardown.
-- `tango-ui/ui` holds the Slint screens, and compiles the save views and
-  editors from the `-ui` crates into them. They decide nothing: the app
-  sets their globals and answers their callbacks. For a Slint editor's
-  preview, pass the paths `tango-ui/build.rs` lists
-  (`-L tango-ui=tango-ui/ui` and so on).
+- `tango-window/ui` holds the Slint screens, and builds them into the
+  window with the games' save views and editors, from their `-ui` crates,
+  which are made of `tango-gamesupport-common-ui`'s parts and `tango-ui`'s
+  theme and widgets, all imported as Slint libraries. They decide nothing: the app sets their
+  globals and answers their callbacks. For a Slint editor's preview, give
+  each library's name its entry file (`-L tango_ui=tango-ui/ui/lib.slint`,
+  `-L tango_common_ui=tango-gamesupport-common-ui/ui/lib.slint` and so on).
 - `tango-session/src/pvp/` separates the public session controls from
   setup, frame driving, network supervision, and recording.
   `replay.rs` holds the playback session; `replay/workers.rs` its three
@@ -136,9 +145,11 @@ can accidentally pull native code into a browser build.
 When adding a game, register its families in
 `tango-library/src/game.rs` and add the corresponding `gamesupport-*`
 feature to the library and the app. Include it in each `gamesupport-all`
-list. The app's game features forward only to the library, and to the
-game's `-ui` crate if it has one; that crate's `open` also goes in the list
-in `tango/src/own.rs`.
+list. Give it a `-ui` crate (copy `-bn6-ui`, and its library's name in
+`links` and `build.rs`), and a feature in `tango-window` that turns that
+crate on. The app's game features forward only to the library, to the
+game's `-ui` crate, and to the window's feature; that crate's `open` also
+goes in the list in `tango/src/games.rs`.
 `tools/check_workspace.py` checks
 registration, feature forwarding, shared dependencies, workspace lints,
 and architectural dependency boundaries.

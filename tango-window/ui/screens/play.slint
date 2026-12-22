@@ -1,0 +1,948 @@
+// Play: the game and its saves at the left, the save chosen and its build
+// at the right, and what to do with it under them.
+
+import { Host, Theme, Tr } from "@tango_ui";
+import { Control, Nav, Focusable } from "@tango_ui";
+import { Icon, Sign } from "@tango_ui";
+import { Button, ButtonKind, Caret, Cut, Field, IconButton, KeyCap, Label, ListView, Picker, Row, ScrollPage, Tab, Title } from "@tango_ui";
+import { BuildView } from "../build.slint";
+import { LobbyActions, LobbyColumn, LobbyView } from "lobby.slint";
+import { Sheet } from "@tango_ui";
+
+export struct SaveRow {
+    name: string,
+    // Which of the family's games it is of (`Gregar`).
+    version: string,
+    // Its ROM is in the library.
+    owned: bool,
+    // The patch chosen runs its game (or there's none): a save it can't
+    // run can't be picked under it.
+    runs: bool,
+}
+
+export struct GameTile {
+    name: string,
+    note: string,
+    // Its versions' logos: the second, if it has two.
+    logo: image,
+    second-logo: image,
+    // Its ROM is in the library.
+    owned: bool,
+    on: bool,
+}
+
+export struct Stat {
+    label: string,
+    value: string,
+}
+
+// Why there is no save to show.
+export enum PlayState {
+    ready,
+    scanning,
+    no-roms,
+    no-saves,
+}
+
+export global PlayView {
+    in property <PlayState> state: PlayState.scanning;
+    in property <string> folder;
+    in property <string> game;
+    in property <string> game-full;
+    in property <image> game-logo;
+    in property <image> game-second-logo;
+    in property <[SaveRow]> saves;
+    in property <int> save: -1;
+
+    in property <string> name;
+    in property <string> version;
+    in property <image> emblem;
+    in property <string> navi;
+    in property <[Stat]> stats;
+
+    in property <string> patch;
+    in property <string> patch-note;
+    // The patch's download: 0 none, 1 running (it can be called off), 2
+    // failed (it can be tried again).
+    in property <int> patch-fetch;
+    in property <string> patch-version;
+    in property <bool> can-patch;
+    in property <bool> can-pick-version;
+    in property <bool> can-create;
+    // The save chosen can be played: its game and patch are here.
+    in property <bool> can-play;
+    // And the link code typed is one (or there's none, for one made up).
+    in property <bool> can-fight;
+    in property <bool> can-edit;
+    in property <string> link-code;
+    // (Streamer mode: the code typed is hidden.)
+    in property <bool> code-hidden;
+
+    // The game chooser, over the screen: `games.*`.
+    in property <bool> choosing;
+    in property <[GameTile]> games;
+    // The focused tile's game, under the tiles.
+    in property <string> seen;
+    in property <string> seen-note;
+
+    // On a phone, the saves in a sheet over the screen: `saves`.
+    in property <bool> choosing-save;
+}
+
+// The logos of a game's two versions: one over the other, the second set off
+// to the right, starting where the first ends. A tile's and the Play screen's
+// game are the same, each at its own height.
+component LogoPair inherits Rectangle {
+    in property <image> first;
+    in property <image> second;
+    width: self.height * 113 / 76;
+    Image {
+        x: 0;
+        y: 0;
+        width: parent.width * 0.76;
+        height: parent.height / 2;
+        source: root.first;
+        image-fit: contain;
+        horizontal-alignment: left;
+    }
+
+    Image {
+        x: parent.width - self.width;
+        y: parent.height / 2;
+        width: parent.width * 0.76;
+        height: parent.height / 2;
+        source: root.second;
+        image-fit: contain;
+        horizontal-alignment: right;
+    }
+}
+
+component Tile inherits Rectangle {
+    in property <GameTile> game;
+    in property <int> index;
+    property <string> name: root.game.name;
+    property <color> ink: root.game.on ? Theme.gold-ink : root.game.owned ? Theme.text : Theme.dim;
+    accessible-role: button;
+    accessible-label: self.name + ", " + root.game.note;
+    Cut {
+        width: 100%;
+        height: 100%;
+        background: root.game.on ? Theme.gold : !root.game.owned ? Theme.dead : hit.has-hover ? Theme.raised-hover : Theme.raised;
+        line: root.game.on ? Theme.gold : root.game.owned ? Theme.control : Theme.dead-line;
+    }
+
+    // The game's logos, faded, behind its name; a pair under the name, one
+    // over the other, the second set off to the right.
+    property <bool> paired: root.game.second-logo.width > 0;
+    property <float> fade: root.game.on ? 0.3 : root.game.owned ? (hit.has-hover ? 0.42 : 0.3) : 0.1;
+    if !root.paired: Image {
+        x: 8px;
+        y: 8px;
+        width: parent.width - 16px;
+        height: parent.height - 16px;
+        source: root.game.logo;
+        image-fit: contain;
+        opacity: root.fade;
+    }
+
+    if root.paired: LogoPair {
+        x: 8px;
+        y: 36px;
+        height: min(76px, (parent.width - 16px) * 76 / 113);
+        first: root.game.logo;
+        second: root.game.second-logo;
+        opacity: root.fade;
+    }
+
+    Text {
+        x: 14px;
+        y: 10px;
+        width: parent.width - 28px;
+        text: root.name;
+        color: root.ink;
+        font-family: Theme.display;
+        font-size: root.name.character-count > 6 ? 18px : root.name.character-count > 5 ? 21px : root.name.character-count > 4 ? 25px : 28px;
+        font-weight: 700;
+        overflow: elide;
+    }
+
+    Text {
+        x: 14px;
+        y: parent.height - self.height - 12px;
+        width: parent.width - 34px;
+        text: root.game.note;
+        color: root.ink;
+        font-size: 12px;
+        font-weight: 700;
+        overflow: elide;
+    }
+
+    hit := Focusable {
+        nav: Control.games-tile;
+        nav-index: root.index;
+    }
+}
+
+export component Chooser inherits Rectangle {
+    background: Theme.shade;
+    TouchArea {
+        clicked => {
+            Nav.activate(Control.games-close, 0);
+        }
+    }
+
+    panel := Rectangle {
+        // (Six tiles across; three on a phone, whose window they fill, the
+        // rest a scroll away.)
+        property <int> across: Theme.phone ? 3 : 6;
+        property <int> lines: max(1, ceil(PlayView.games.length / self.across));
+        property <length> edge: Theme.phone ? 16px : 32px;
+        property <length> tile: Theme.phone ? (self.width - 2 * self.edge - 2 * 10px) / 3 : 129px;
+        width: Theme.phone ? parent.width : 900px;
+        height: Theme.phone ? parent.height : 166px + self.lines * 136px;
+        // (A click on the panel isn't one beside it.)
+        TouchArea { }
+
+        Cut {
+            width: 100%;
+            height: 100%;
+            cut: Theme.phone ? 0px : 18px;
+        }
+
+        Title {
+            x: parent.edge;
+            y: Theme.phone ? 14px : 26px;
+            width: close.x - self.x - 12px;
+            height: 40px;
+            text: Tr.up("play-choose-game");
+            font-size: Theme.phone ? 18px : 22px;
+            letter-spacing: Theme.tracked ? 2.6px : 0px;
+            vertical-alignment: center;
+        }
+
+        close := Button {
+            x: parent.width - self.width - parent.edge;
+            y: Theme.phone ? 14px : 26px;
+            least: 104px;
+            text: Tr.up("playback-close");
+            nav: Control.games-close;
+        }
+
+        ScrollPage {
+            x: parent.edge;
+            y: Theme.phone ? 68px : 86px;
+            width: parent.width - parent.edge;
+            height: Theme.phone ? parent.height - self.y : parent.lines * 136px;
+            nav: Control.games-tile;
+            content-height: parent.lines * (Theme.phone ? 134px : 136px) + (Theme.phone ? 6px : -12px);
+            for game[i] in PlayView.games: Tile {
+                x: mod(i, panel.across) * (panel.tile + (Theme.phone ? 10px : 12px));
+                y: floor(i / panel.across) * (Theme.phone ? 134px : 136px);
+                width: panel.tile;
+                height: 124px;
+                game: game;
+                index: i;
+            }
+        }
+
+        // (A finger chooses at once: there is nothing to read first.)
+        if !Theme.phone: HorizontalLayout {
+            x: 32px;
+            y: parent.height - 62px;
+            width: parent.width - 64px;
+            height: 28px;
+            spacing: 16px;
+            Text {
+                horizontal-stretch: 1;
+                text: PlayView.seen;
+                color: Theme.text;
+                font-size: 17px;
+                font-weight: 700;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            Text {
+                text: PlayView.seen-note;
+                color: Theme.soft;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+// Nothing to play: what is missing, and where to put it.
+component Missing inherits VerticalLayout {
+    property <bool> scanning: PlayView.state == PlayState.scanning;
+    property <bool> no-roms: PlayView.state == PlayState.no-roms;
+    property <string> title: root.scanning ? Tr.t("empty-scanning-title") : root.no-roms ? Tr.t("empty-no-roms-title") : Tr.t("empty-no-saves-title");
+    property <string> body: root.scanning ? Tr.t("empty-scanning-body")
+        : root.no-roms ? (Host.web ? Tr.t("welcome-step-roms-description-web") : Tr.t("empty-no-roms-body"))
+        : Host.web ? Tr.t("empty-no-saves-body-web") : Tr.t("empty-no-saves-body");
+    // (A page's files have no folder to name.)
+    property <string> folder: root.scanning || Host.web ? "" : PlayView.folder;
+    alignment: center;
+    spacing: 10px;
+    padding: Theme.phone ? 8px : 40px;
+    Title {
+        text: root.title;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+        overflow: clip;
+    }
+
+    Text {
+        text: root.body;
+        color: Theme.soft;
+        font-size: 14px;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+
+    if root.folder != "": Text {
+        text: root.folder;
+        color: Theme.gold;
+        font-size: 14px;
+        horizontal-alignment: center;
+        wrap: char-wrap;
+    }
+    if !root.scanning: HorizontalLayout {
+        alignment: center;
+        padding-top: 10px;
+        Button {
+            text: Host.web ? Tr.up("files-add") : Tr.up("save-open-folder");
+            nav: Control.missing-open;
+        }
+    }
+}
+
+// The save chosen: its game, its navi, and the navi's figures.
+component Who inherits HorizontalLayout {
+    // (A phone's save button says the version beside the name, and has room
+    // for only so much: what doesn't fit whole isn't shown.)
+    in property <bool> version-shown: true;
+    in property <length> room: 100000px;
+    width: self.preferred-width;
+    x: 0;
+    spacing: 14px;
+    alignment: start;
+    if PlayView.version != "" && root.version-shown: Text {
+        text: PlayView.version;
+        color: Theme.muted;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+
+    if PlayView.navi != "": Rectangle {
+        visible: self.x + self.width <= root.room;
+        HorizontalLayout {
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 15px;
+                    height: 15px;
+                    source: PlayView.emblem;
+                    image-rendering: pixelated;
+                }
+            }
+
+            Text {
+                text: PlayView.navi;
+                color: Theme.soft;
+                font-size: 13px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+    }
+    for stat in PlayView.stats: Rectangle {
+        visible: self.x + self.width <= root.room;
+        HorizontalLayout {
+            spacing: 5px;
+            Text {
+                text: stat.label;
+                color: Theme.muted;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: stat.value;
+                color: Theme.soft;
+                font-size: 13px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+component SetupPanel inherits Rectangle {
+    Cut {
+        width: 100%;
+        height: 100%;
+    }
+
+    if PlayView.state != PlayState.ready: Missing { }
+    if PlayView.state == PlayState.ready: Rectangle {
+        x: 20px;
+        y: 18px;
+        width: parent.width - 40px;
+        height: parent.height - 36px;
+        Title {
+            x: 0;
+            y: 0;
+            width: parent.width - edit.width - 72px;
+            height: 28px;
+            text: PlayView.name;
+            vertical-alignment: center;
+        }
+
+        Rectangle {
+            x: 0;
+            y: 28px;
+            width: parent.width - edit.width - 72px;
+            height: 20px;
+            clip: true;
+            Who { }
+        }
+
+        edit := Button {
+            x: parent.width - self.width - 56px;
+            y: 4px;
+            least: 104px;
+            text: Tr.up("save-edit");
+            enabled: PlayView.can-edit;
+            nav: Control.save-edit;
+        }
+
+        IconButton {
+            x: parent.width - self.width;
+            y: 4px;
+            height: 40px;
+            boxed: true;
+            icon-size: 18px;
+            icon: @image-url("../icons/more.svg");
+            label: Tr.t("save-actions");
+            nav: Control.save-menu;
+        }
+
+        HorizontalLayout {
+            x: 0;
+            y: 62px;
+            width: parent.width;
+            height: 40px;
+            spacing: 14px;
+            Label {
+                text: Tr.up("play-patch");
+            }
+
+            Picker {
+                width: 280px;
+                label: Tr.t("play-patch");
+                text: PlayView.patch;
+                note: PlayView.patch-note;
+                enabled: PlayView.can-patch;
+                nav: Control.patch;
+            }
+
+            Rectangle { width: 4px; }
+
+            Label {
+                text: Tr.up("play-version");
+            }
+
+            Picker {
+                width: 130px;
+                label: Tr.t("play-version");
+                text: PlayView.patch-version;
+                enabled: PlayView.can-pick-version;
+                nav: Control.patch-version;
+            }
+
+            if PlayView.patch-fetch > 0: Button {
+                height: 40px;
+                font-size: 12px;
+                kind: PlayView.patch-fetch == 2 ? ButtonKind.main : ButtonKind.plain;
+                text: PlayView.patch-fetch == 1 ? Tr.up("patches-cancel") : Tr.up("patches-retry");
+                nav: Control.patch-fetch;
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+        }
+
+        BuildView {
+            x: 0;
+            y: 116px;
+            width: parent.width;
+            height: parent.height - 116px;
+        }
+    }
+}
+
+// The game: a button, for the panel it is chosen in.
+component GameButton inherits Rectangle {
+    property <color> ground: game.has-hover ? Theme.raised-hover : Theme.raised;
+    Cut {
+        width: 100%;
+        height: 100%;
+        background: parent.ground;
+        line: Theme.control;
+    }
+
+    // Its logos, faded, at the right, fading out toward the name.
+    property <bool> paired: PlayView.game-second-logo.width > 0;
+    property <float> fade: game.has-hover ? 0.55 : 0.42;
+    // (Clear of the key, which would hide where a pair's two meet.)
+    property <length> free: caret.x - (Theme.phone ? 10px : 44px);
+    if !self.paired: Image {
+        x: parent.free - self.width;
+        y: 3px;
+        width: 110px;
+        height: parent.height - 6px;
+        source: PlayView.game-logo;
+        image-fit: contain;
+        horizontal-alignment: right;
+        opacity: parent.fade;
+    }
+
+    if self.paired: LogoPair {
+        x: parent.free - self.width;
+        y: 2px;
+        height: parent.height - 4px;
+        first: PlayView.game-logo;
+        second: PlayView.game-second-logo;
+        opacity: parent.fade;
+    }
+
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        background: @linear-gradient(90deg, parent.ground 0%, parent.ground 28%, parent.ground.with-alpha(0) 62%);
+    }
+
+    accessible-role: button;
+    accessible-label: Tr.t("play-choose-game");
+    accessible-value: PlayView.game;
+    game := Focusable {
+        nav: Control.game;
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text {
+                height: 24px;
+                text: PlayView.game;
+                color: Theme.text;
+                font-family: Theme.display;
+                font-size: 20px;
+                font-weight: 700;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            Text {
+                height: 18px;
+                text: PlayView.game-full;
+                color: Theme.muted;
+                font-size: 13px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        if !Theme.phone: VerticalLayout {
+            alignment: center;
+            KeyCap {
+                text: Nav.pad ? "Y" : "G";
+            }
+        }
+
+        caret := VerticalLayout {
+            alignment: center;
+            Caret { }
+        }
+    }
+}
+
+// (In a window taller than the reference the list and the panel grow.)
+component WidePlay inherits Rectangle {
+    GameButton {
+        x: 32px;
+        y: 24px;
+        width: 392px;
+        height: 56px;
+    }
+
+    // Its saves; or, while fighting, the lobby.
+    if LobbyView.on: LobbyColumn {
+        x: 32px;
+        y: 24px;
+        width: 392px;
+        height: parent.height - 132px;
+    }
+
+    if !LobbyView.on: saves := ListView {
+        x: 32px;
+        y: 96px;
+        width: 392px;
+        height: parent.height - 204px;
+        nav: Control.saves;
+        count: PlayView.saves.length;
+        for save[i] in PlayView.saves: Row {
+            y: i * saves.pitch;
+            width: saves.row-width;
+            height: saves.row-height;
+            text: save.name;
+            side: save.version;
+            on: i == PlayView.save;
+            enabled: save.owned && save.runs;
+            nav: Control.saves;
+            nav-index: i;
+        }
+    }
+
+    SetupPanel {
+        x: 456px;
+        y: 24px;
+        width: 792px;
+        height: parent.height - 132px;
+    }
+
+    if !LobbyView.on: Button {
+        x: 32px;
+        y: parent.height - 88px;
+        width: 392px;
+        height: 52px;
+        lead: Sign.add;
+        text: Tr.up("save-new");
+        enabled: PlayView.can-create;
+        nav: Control.save-new;
+    }
+
+    if LobbyView.on: LobbyActions {
+        x: 456px;
+        y: parent.height - 88px;
+        width: 792px;
+        height: 52px;
+    }
+
+    if !LobbyView.on: HorizontalLayout {
+        x: 456px;
+        y: parent.height - 88px;
+        width: 792px;
+        height: 52px;
+        spacing: 12px;
+        Button {
+            height: 52px;
+            least: 180px;
+            kind: ButtonKind.main;
+            font-size: 20px;
+            text: Tr.up("play-fight");
+            enabled: PlayView.can-fight;
+            nav: Control.fight;
+        }
+
+        // (As wide as a code needs, or what the words beside it leave.)
+        Field {
+            min-width: 120px;
+            max-width: 312px;
+            horizontal-stretch: 1000;
+            height: 52px;
+            text: PlayView.link-code;
+            placeholder: Tr.t("play-link-code");
+            secret: PlayView.code-hidden;
+            nav: Control.link;
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        Button {
+            height: 52px;
+            text: Tr.up("play-training");
+            enabled: PlayView.can-play;
+            nav: Control.training;
+        }
+
+        Button {
+            height: 52px;
+            text: Tr.up("play-solo");
+            enabled: PlayView.can-play;
+            nav: Control.solo;
+        }
+    }
+}
+
+// ---- On a phone ----
+
+// The save chosen, and who it is: a button, for the sheet of them.
+component SaveButton inherits Rectangle {
+    property <bool> ready: PlayView.state == PlayState.ready;
+    accessible-role: button;
+    accessible-label: Tr.t("save-review");
+    accessible-value: PlayView.name;
+    Cut {
+        width: 100%;
+        height: 100%;
+        background: hit.has-hover ? Theme.raised-hover : Theme.raised;
+        line: Theme.control;
+    }
+
+    hit := Focusable {
+        nav: Control.save-choose;
+    }
+
+    Text {
+        x: 14px;
+        y: root.ready ? 9px : (parent.height - self.height) / 2;
+        width: parent.width - 52px - (version.width > 0 ? version.width + 10px : 0);
+        height: 20px;
+        text: root.ready ? PlayView.name : "—";
+        color: Theme.text;
+        font-size: 15px;
+        font-weight: 700;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    version := Text {
+        x: parent.width - 38px - self.width;
+        y: 9px;
+        width: self.text == "" ? 0 : self.preferred-width;
+        height: 20px;
+        text: root.ready ? PlayView.version : "";
+        color: Theme.muted;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+
+    if root.ready: Rectangle {
+        x: 14px;
+        y: 29px;
+        width: parent.width - 52px;
+        height: 20px;
+        clip: true;
+        Who {
+            version-shown: false;
+            room: parent.width;
+        }
+    }
+
+    Caret {
+        x: parent.width - self.width - 14px;
+    }
+}
+
+// The save chosen, its patch and its build.
+component PhoneSetup inherits VerticalLayout {
+    spacing: 10px;
+    HorizontalLayout {
+        height: 56px;
+        spacing: 8px;
+        if PlayView.saves.length > 0: SaveButton {
+            horizontal-stretch: 1;
+        }
+        if PlayView.saves.length == 0: Button {
+            horizontal-stretch: 1;
+            height: 56px;
+            lead: Sign.add;
+            text: Tr.up("save-new");
+            enabled: PlayView.can-create;
+            nav: Control.save-new;
+        }
+        if PlayView.state == PlayState.ready: Button {
+            height: 56px;
+            pad: 14px;
+            text: Tr.up("save-edit");
+            enabled: PlayView.can-edit;
+            nav: Control.save-edit;
+        }
+        if PlayView.state == PlayState.ready: IconButton {
+            height: 56px;
+            boxed: true;
+            icon-size: 18px;
+            icon: @image-url("../icons/more.svg");
+            label: Tr.t("save-actions");
+            nav: Control.save-menu;
+        }
+    }
+
+    if PlayView.state == PlayState.ready: HorizontalLayout {
+        height: 44px;
+        spacing: 8px;
+        Picker {
+            horizontal-stretch: 1;
+            height: 44px;
+            label: Tr.t("play-patch");
+            text: PlayView.patch;
+            note: PlayView.patch-note;
+            enabled: PlayView.can-patch;
+            nav: Control.patch;
+        }
+
+        Picker {
+            width: 104px;
+            height: 44px;
+            label: Tr.t("play-version");
+            text: PlayView.patch-version;
+            enabled: PlayView.can-pick-version;
+            nav: Control.patch-version;
+        }
+    }
+    if PlayView.state == PlayState.ready && PlayView.patch-fetch > 0: Button {
+        height: 40px;
+        font-size: 12px;
+        kind: PlayView.patch-fetch == 2 ? ButtonKind.main : ButtonKind.plain;
+        text: PlayView.patch-fetch == 1 ? Tr.up("patches-cancel") : Tr.up("patches-retry");
+        nav: Control.patch-fetch;
+    }
+
+    if PlayView.state == PlayState.ready: BuildView {
+        vertical-stretch: 1;
+    }
+    if PlayView.state != PlayState.ready: Rectangle {
+        vertical-stretch: 1;
+        Missing { }
+    }
+}
+
+// Play on a phone: the setup, and what to do with it under it. While
+// fighting, the lobby, with the setup beside it as a tab.
+component PhonePlay inherits Rectangle {
+    property <bool> lobby: LobbyView.on;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        if root.lobby: HorizontalLayout {
+            height: 40px;
+            for name[i] in [Tr.up("lobby-match"), Tr.up("session-self")]: Tab {
+                height: 40px;
+                horizontal-stretch: 1;
+                text: name;
+                on: LobbyView.page == i;
+                nav: Control.lobby-page;
+                nav-index: i;
+            }
+        }
+        if root.lobby && LobbyView.page == 0: LobbyColumn {
+            vertical-stretch: 1;
+        }
+        if !root.lobby || LobbyView.page == 1: GameButton {
+            height: 56px;
+        }
+        if !root.lobby || LobbyView.page == 1: PhoneSetup {
+            vertical-stretch: 1;
+        }
+
+        if !root.lobby: HorizontalLayout {
+            height: 52px;
+            spacing: 8px;
+            Field {
+                horizontal-stretch: 1;
+                height: 52px;
+                text: PlayView.link-code;
+                placeholder: Tr.t("lobby-code-label");
+                secret: PlayView.code-hidden;
+                nav: Control.link;
+            }
+
+            Button {
+                height: 52px;
+                least: 140px;
+                kind: ButtonKind.main;
+                font-size: 20px;
+                text: Tr.up("play-fight");
+                enabled: PlayView.can-fight;
+                nav: Control.fight;
+            }
+        }
+        if !root.lobby: HorizontalLayout {
+            height: 44px;
+            spacing: 8px;
+            Button {
+                width: (parent.width - 8px) / 2;
+                height: 44px;
+                pad: 8px;
+                text: Tr.up("play-training");
+                enabled: PlayView.can-play;
+                nav: Control.training;
+            }
+
+            Button {
+                width: (parent.width - 8px) / 2;
+                height: 44px;
+                pad: 8px;
+                text: Tr.up("play-solo");
+                enabled: PlayView.can-play;
+                nav: Control.solo;
+            }
+        }
+
+        // (Two lines of it have their room, so nothing moves as it changes.)
+        if root.lobby: Text {
+            height: 36px;
+            text: LobbyView.verdict;
+            color: LobbyView.verdict-bad ? Theme.bad : Theme.soft;
+            font-size: 13px;
+            wrap: word-wrap;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        if root.lobby: LobbyActions {
+            height: 52px;
+        }
+    }
+}
+
+// The game's saves on a phone, and a way to make another.
+export component SavesSheet inherits Sheet {
+    width: 100%;
+    height: 100%;
+    title: PlayView.game;
+    close: Control.saves-close;
+    content: saves.count * saves.pitch + 84px;
+    saves := ListView {
+        x: 8px;
+        y: 0;
+        width: parent.width - 16px;
+        height: parent.height - 84px;
+        nav: Control.saves;
+        count: PlayView.saves.length;
+        for save[i] in PlayView.saves: Row {
+            y: i * saves.pitch;
+            width: saves.row-width;
+            height: saves.row-height;
+            text: save.name;
+            side: save.version;
+            on: i == PlayView.save;
+            enabled: save.owned && save.runs;
+            nav: Control.saves;
+            nav-index: i;
+        }
+    }
+
+    Button {
+        x: 16px;
+        y: parent.height - 68px;
+        width: parent.width - 32px;
+        height: 52px;
+        lead: Sign.add;
+        text: Tr.up("save-new");
+        enabled: PlayView.can-create;
+        nav: Control.saves-new;
+    }
+}
+
+export component PlayScreen inherits Rectangle {
+    if !Theme.phone: WidePlay { }
+    if Theme.phone: PhonePlay { }
+}

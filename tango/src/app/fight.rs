@@ -17,7 +17,9 @@ use tango_library::storage::Storage as _;
 use tango_lobby::{compat, Event, Incoming, LinkIdent, MatchmakingParams, Phase};
 use tango_match::analysis::BattleOutcome;
 use tango_net_protocol::control::Settings;
-use tango_ui::{Control, Game, LobbyView, Part, PlayView, Shell};
+use tango_ui::Part;
+use tango_ui::{Control, Shell};
+use tango_window::{Game, LobbyView, PlayView};
 use unic_langid::LanguageIdentifier;
 
 #[derive(Default)]

@@ -18,7 +18,9 @@ use tango_library::replays::{ReplayStats, ScannedReplay};
 use tango_library::storage::Storage as _;
 use tango_library::{game, patch};
 use tango_match::analysis::MatchStats;
-use tango_ui::{Control, Part, PickRow, QueueRow, RenderRound, RenderState, ReplayRow, ReplaysView};
+use tango_ui::Part;
+use tango_ui::{Control, PickRow};
+use tango_window::{QueueRow, RenderRound, RenderState, ReplayRow, ReplaysView};
 use unic_langid::LanguageIdentifier;
 
 /// How long ago the replays shown were recorded, at most.

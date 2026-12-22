@@ -358,7 +358,7 @@ pub async fn make_fight(
     let (local, remote) = (seat(&prepared.local), seat(&prepared.remote));
     let blind = pre_match.terms.remote_settings.blind_setup;
     let opponent = tango_gamesupport_common_dataview::model::from_prepared(prepared.remote.prepared);
-    let opponent_broken = crate::violations::listed(&language, &opponent);
+    let opponent_broken = crate::build_view::problems(&language, &opponent);
     let setups = [
         Some(tango_gamesupport_common_dataview::model::from_prepared(
             prepared.local.prepared,

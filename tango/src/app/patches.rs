@@ -9,7 +9,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tango_library::patch::{self, Download, VersionKey};
-use tango_ui::{Control, Fact, PatchRow, PatchesView, PickRow, Sign};
+use tango_ui::{Control, Fact, PickRow, Sign};
+use tango_window::{PatchRow, PatchesView};
 
 /// Which patches the list shows.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]

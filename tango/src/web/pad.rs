@@ -128,7 +128,7 @@ fn build(changed: Rc<dyn Fn()>, menu: impl Fn() + 'static) -> Result<(), JsValue
     }
 
     let opens = element("pad-menu")?;
-    opens.set_inner_html(include_str!("../../../tango-ui/ui/icons/menu.svg"));
+    opens.set_inner_html(include_str!("../../../tango-window/ui/icons/menu.svg"));
     listen(&opens, &["pointerup"], move |_| menu())?;
     whole.append_child(&opens)?;
 

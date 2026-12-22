@@ -1,0 +1,209 @@
+// What a game's library builds its `SaveView` and `SaveEdit` on: a head,
+// and room under it for the pages the game puts in (its children), with the
+// pages that games share among them as parts of their own.
+
+import { Theme, Tr } from "@tango_ui";
+import { BuildControls, Control } from "@tango_ui";
+import { KeyCap, Picker, Tab, Title } from "@tango_ui";
+import { BuildBody, BuildData, BuildHead } from "build.slint";
+import { ChoicePane, DetailStrip, EditPage, EditView, ListsPage, NaviButton, NavicustPage, PhoneHeld } from "edit.slint";
+
+// A save's build, read only: its head, and under it the page the game puts
+// in.
+export component BuildSurface inherits Rectangle {
+    in property <BuildData> data;
+    in property <BuildControls> nav;
+    head := BuildHead {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        data: root.data;
+        nav: root.nav;
+    }
+
+    Rectangle {
+        x: 0;
+        y: head.height;
+        width: parent.width;
+        height: parent.height - self.y;
+        @children
+    }
+}
+
+// A build seen where there is no game to show it: what `BuildData.empty`
+// says.
+export component NoBuild inherits BuildSurface {
+    BuildBody {
+        data: root.data;
+        nav: root.nav.page;
+    }
+}
+
+// The editor's tabs.
+component Tabs inherits HorizontalLayout {
+    for name[i] in EditView.tabs: Tab {
+        text: name.text.to-uppercase();
+        bad: name.bad;
+        on: i == EditView.tab;
+        nav: Control.edit-tab;
+        nav-index: i;
+    }
+}
+
+// The editor's head: the save's name, who it plays and the file played,
+// and its tabs, Q and W apart.
+component WideHead inherits Rectangle {
+    Title {
+        x: 32px;
+        y: 22px;
+        width: parent.width - (EditView.can-file ? 612px : 420px);
+        text: EditView.title;
+        overflow: elide;
+    }
+
+    if EditView.can-file: Picker {
+        x: parent.width - 32px - 300px - 12px - 180px;
+        y: 18px;
+        width: 180px;
+        height: 40px;
+        label: Tr.up("edit-file");
+        text: EditView.file;
+        nav: Control.edit-file;
+    }
+
+    if EditView.can-navi && EditView.navi-plate.name != "": NaviButton {
+        x: parent.width - 32px - 300px;
+        y: 18px;
+        width: 300px;
+        height: 40px;
+    }
+    if EditView.can-navi && EditView.navi-plate.name == "": Picker {
+        x: parent.width - 32px - 300px;
+        y: 18px;
+        width: 300px;
+        height: 40px;
+        label: Tr.up("edit-navi");
+        text: EditView.navi;
+        nav: Control.edit-navi;
+    }
+
+    HorizontalLayout {
+        x: 32px;
+        y: 70px;
+        height: 36px;
+        spacing: 14px;
+        alignment: start;
+        if EditView.tabs.length > 1: VerticalLayout {
+            alignment: center;
+            KeyCap {
+                text: "Q";
+            }
+        }
+        Tabs {
+            spacing: 14px;
+        }
+
+        if EditView.tabs.length > 1: VerticalLayout {
+            alignment: center;
+            KeyCap {
+                text: "W";
+            }
+        }
+    }
+}
+
+// On a phone: what is in the save, or, once something is to go in it, what
+// can; and under either, the row chosen. (A phone has no room for a page:
+// for any, the list of what is in it.)
+component PhoneSurface inherits Rectangle {
+    property <length> wide: root.width - 2 * Theme.margin;
+    if !EditView.adding: HorizontalLayout {
+        x: Theme.margin;
+        y: 8px;
+        width: root.wide;
+        height: 40px;
+        spacing: 8px;
+        Title {
+            horizontal-stretch: 1;
+            text: EditView.title;
+            font-size: 18px;
+            vertical-alignment: center;
+        }
+
+        if EditView.can-file: Picker {
+            width: 100px;
+            label: Tr.t("edit-file");
+            text: EditView.file;
+            nav: Control.edit-file;
+        }
+        if EditView.can-navi && EditView.navi-plate.name != "": NaviButton {
+            width: 170px;
+        }
+        if EditView.can-navi && EditView.navi-plate.name == "": Picker {
+            width: EditView.can-file ? 130px : 170px;
+            label: Tr.t("edit-navi");
+            text: EditView.navi;
+            nav: Control.edit-navi;
+        }
+    }
+
+    // (They scroll, where a language has them wider than the window.)
+    if !EditView.adding: Flickable {
+        x: 0;
+        y: 50px;
+        width: parent.width;
+        height: 36px;
+        viewport-width: max(self.width, tabs.preferred-width + 2 * Theme.margin);
+        viewport-height: self.height;
+        tabs := Tabs {
+            x: Theme.margin;
+            width: self.preferred-width;
+            height: parent.height;
+        }
+    }
+
+    if !EditView.adding: PhoneHeld {
+        x: Theme.margin;
+        y: 94px;
+        width: root.wide;
+        height: strip.y - 8px - self.y;
+    }
+    if EditView.adding: ChoicePane {
+        x: Theme.margin;
+        y: 8px;
+        width: root.wide;
+        height: strip.y - 8px - self.y;
+    }
+    strip := DetailStrip {
+        x: Theme.margin;
+        y: parent.height - self.height;
+        width: root.wide;
+    }
+}
+
+// Editing a save: its head, and under it the page the game puts in, beside
+// what can go in it. A page is for a wide window only: a phone shows a list
+// for any. (The window has what goes under it: what was said, and Save and
+// Cancel.)
+export component EditSurface inherits Rectangle {
+    if !Theme.phone: WideHead { }
+    if Theme.phone: PhoneSurface { }
+    Rectangle {
+        x: 0;
+        y: 118px;
+        height: parent.height - self.y;
+        // What is in it, and what the row the focus is on is.
+        @children
+        // What can go in it.
+        if !Theme.phone: ChoicePane {
+            x: 808px;
+            width: parent.width - 840px;
+        }
+    }
+}
+
+// The pages that games share, for the room `EditSurface` has for a page.
+export component EditPages inherits Rectangle {
+    if !Theme.phone && (EditView.page == EditPage.lists || EditView.page == EditPage.counts): ListsPage { }
+    if !Theme.phone && EditView.page == EditPage.navicust: NavicustPage { }
+}

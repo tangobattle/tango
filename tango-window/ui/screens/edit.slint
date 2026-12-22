@@ -1,0 +1,131 @@
+// Editing a save, as its game has it (`games.slint`, which `build.rs`
+// writes, has each game's editor); and under it what was said, and Save and
+// Cancel.
+
+import { Theme, Tr } from "@tango_ui";
+import { Icon, Sign } from "@tango_ui";
+import { Button, ButtonKind } from "@tango_ui";
+import { EditView, LiftedRow, RowDrag } from "@tango_common_ui";
+import { GameEdit } from "games.slint";
+import { Control } from "@tango_ui";
+
+// What was said, or else what breaks the game's rules here. (Its room is
+// kept, so that nothing moves as it comes and goes.)
+component Said inherits Rectangle {
+    if EditView.message != "" || EditView.problems != "": Icon {
+        x: 0;
+        y: said.y + 1px;
+        height: 18px;
+        sign: Sign.warning;
+        ink: Theme.bad;
+    }
+
+    said := Text {
+        x: 22px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - 22px;
+        height: min(parent.height, self.preferred-height);
+        text: EditView.message != "" ? EditView.message : EditView.problems;
+        color: Theme.bad;
+        font-size: Theme.phone ? 12px : 13px;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+}
+
+// Under the editor, in a wide window.
+component WideDone inherits Rectangle {
+    // (The room of four lines.)
+    Said {
+        x: 32px;
+        y: parent.height - 100px;
+        width: parent.width - 64px - done.preferred-width - 24px;
+        height: 76px;
+    }
+
+    // Save and Cancel.
+    done := HorizontalLayout {
+        x: parent.width - self.width - 32px;
+        y: parent.height - 88px;
+        width: self.preferred-width;
+        height: 52px;
+        spacing: 12px;
+        Button {
+            height: 52px;
+            least: 160px;
+            kind: ButtonKind.main;
+            font-size: 18px;
+            text: Tr.up("save-edit-save");
+            enabled: EditView.changed && EditView.legal;
+            nav: Control.edit-save;
+        }
+
+        Button {
+            height: 52px;
+            least: 140px;
+            text: Tr.up("save-edit-cancel");
+            nav: Control.edit-cancel;
+        }
+    }
+}
+
+// Under the editor, on a phone.
+component PhoneDone inherits Rectangle {
+    property <length> wide: root.width - 2 * Theme.margin;
+    Said {
+        x: Theme.margin;
+        y: parent.height - 95px;
+        width: root.wide;
+        height: 34px;
+    }
+
+    HorizontalLayout {
+        x: Theme.margin;
+        y: parent.height - 60px;
+        width: root.wide;
+        height: 48px;
+        spacing: 8px;
+        Button {
+            width: (parent.width - 8px) * 0.6;
+            height: 48px;
+            kind: ButtonKind.main;
+            font-size: 16px;
+            text: Tr.up("save-edit-save");
+            enabled: EditView.changed && EditView.legal;
+            nav: Control.edit-save;
+        }
+
+        Button {
+            width: (parent.width - 8px) * 0.4;
+            height: 48px;
+            text: Tr.up("save-edit-cancel");
+            nav: Control.edit-cancel;
+        }
+    }
+}
+
+export component EditScreen inherits Rectangle {
+    // (Under everything: with a part held, a click where nothing else
+    // takes it puts it back where it was, and a right click puts it away.)
+    if EditView.holding: TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                EditView.off-press(e.button == PointerEventButton.right ? 2 : 1);
+            }
+        }
+    }
+
+    GameEdit {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height - (Theme.phone ? 96px : 108px);
+    }
+
+    if Theme.phone: PhoneDone { }
+    if !Theme.phone: WideDone { }
+    LiftedRow {
+        visible: RowDrag.on;
+        origin: root.absolute-position;
+    }
+}

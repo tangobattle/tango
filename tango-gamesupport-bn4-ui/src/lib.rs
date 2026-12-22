@@ -8,16 +8,22 @@ use tango_gamesupport_bn4_dataview::edit::PatchCard4Edit;
 use tango_gamesupport_bn4_dataview::rom::{Assets, PatchCard4Info};
 use tango_gamesupport_bn4_dataview::save::Save;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
-use tango_gamesupport_common_ui::{rows, words, Detail, GameUi, Lists, Row, State, Tab, Then};
+use tango_gamesupport_common_ui::{rows, shared_tabs, words, Detail, GameUi, Lists, OwnTab, Row, State, Tab, Then};
+use tango_gamesupport_common_ui::{BuildData, CardRow, EditRow};
 use tango_i18n::t;
-use tango_ui::{BuildData, CardRow, EditRow};
 use unic_langid::LanguageIdentifier;
 
 mod effects;
 
+/// The library's Rust (`ui/lib.slint`): the window refers to what it
+/// shares through here.
+pub mod markup {
+    slint::include_modules!();
+}
+
 const SLOTS: [&str; 6] = ["0A", "0B", "0C", "0D", "0E", "0F"];
 
-/// The mod cards of a save, if it is this game's.
+/// BN4's UI over `model`, if its save is BN4's.
 pub fn open(model: &SaveModel) -> Option<Box<dyn GameUi + '_>> {
     Some(Box::new(ModCards {
         model,
@@ -83,8 +89,25 @@ impl ModCards<'_> {
 }
 
 impl GameUi for ModCards<'_> {
-    fn tab(&self) -> Tab {
-        Tab::PatchCards
+    fn key(&self) -> &'static str {
+        env!("CARGO_PKG_NAME")
+    }
+
+    /// Those that games share, with the mod cards where the patch cards
+    /// would be.
+    fn tabs(&self) -> Vec<Tab> {
+        shared_tabs(self.model, true)
+    }
+
+    fn own(&self) -> Option<&dyn OwnTab> {
+        Some(self)
+    }
+}
+
+impl OwnTab for ModCards<'_> {
+    /// (Where the other games' patch cards are, and named alike.)
+    fn title(&self, lang: &LanguageIdentifier) -> String {
+        t!(lang, "save-tab-patch-cards")
     }
 
     fn show(&self, lang: &LanguageIdentifier, data: &mut BuildData) {
@@ -184,7 +207,7 @@ impl GameUi for ModCards<'_> {
         let filled = cards.iter().flatten().count();
         Lists {
             left: left.collect(),
-            left_title: Tab::PatchCards.title(lang),
+            left_title: self.title(lang),
             left_count: t!(lang, "patch-card-edit-count", count = filled as i64),
             right: right.collect(),
             right_title: t!(lang, "edit-cards"),
