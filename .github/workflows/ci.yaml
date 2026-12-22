@@ -256,7 +256,8 @@ jobs:
           cargo check -p tango --lib --features gamesupport-all --profile release-dist --target aarch64-linux-android
 
   check-ios:
-    runs-on: macos-15
+    # (macos-15's Xcode builds the emulators for the wrong iOS.)
+    runs-on: macos-26
     env:
       CMAKE_POLICY_VERSION_MINIMUM: 3.5
       IPHONEOS_DEPLOYMENT_TARGET: "15.0"
