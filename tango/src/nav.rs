@@ -657,11 +657,11 @@ impl Nav {
     }
 
     /// The focus leaves where it is, to come back later: to where it was
-    /// going, if it hadn't landed yet (what opens as the app starts can come
-    /// before it has).
+    /// going, if it hadn't landed yet (a dialog can open as the app starts,
+    /// or as a screen changes).
     fn leave(&mut self) -> Option<Key> {
         let focus = self.focus.take().filter(|_| !self.stands_in);
-        focus.or_else(|| self.wanted.take())
+        self.wanted.take().or(focus)
     }
 
     fn take(&mut self, key: Key) {

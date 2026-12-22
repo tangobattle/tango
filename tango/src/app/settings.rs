@@ -593,6 +593,8 @@ impl App {
         self.save_settings();
         self.show_settings();
         self.place_pictures();
+        // (Paused, a game has no next frame to show it.)
+        self.draw_pictures();
     }
 
     fn save_settings(&self) {

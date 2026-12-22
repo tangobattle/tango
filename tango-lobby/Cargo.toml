@@ -42,5 +42,9 @@ tango-net = { path = "../tango-net" }
 tango-platform = { path = "../tango-platform" }
 tango-signaling.workspace = true
 
+# (The tests' lobbies meet over this computer's own network.)
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+
 [lints]
 workspace = true

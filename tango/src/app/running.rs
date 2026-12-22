@@ -6,7 +6,7 @@ use crate::bindings::{self, Button, Held, PadButton};
 use crate::build_view;
 use crate::config::{DsPrimaryScreen, DsScreenStacking, OpponentView};
 use crate::nav::Key;
-use crate::session::{self, image_of, Kind, Presentation, Running};
+use crate::session::{self, Kind, Presentation, Running};
 use crate::t;
 use i_slint_backend_winit::winit;
 use slint::{ComponentHandle, Image, Model};
@@ -41,6 +41,11 @@ const JUMP: u32 = 300;
 
 /// How long a replay's bar stays after it was last used, playing.
 const BAR_FOR: Duration = Duration::from_secs(3);
+
+/// How long the app stays, quitting from a lobby: its connection says that
+/// it closes once the other side has what it was sent, a round trip and a
+/// little more.
+const LOBBY_CLOSES: Duration = Duration::from_millis(400);
 
 /// The height of training's bar (`TrainingBar`), which the pictures go
 /// above.
@@ -311,15 +316,25 @@ impl App {
         }
     }
 
-    /// The app is closing: the game ends; and a match being fought gives
-    /// what says its opponent has been told.
-    pub fn quit(&mut self) -> Option<tokio_util::sync::CancellationToken> {
+    /// The app is closing: the game ends, or the lobby is left. What ends
+    /// once the opponent, if there is one, has been told.
+    pub fn quit(&mut self) -> Option<impl std::future::Future<Output = ()>> {
         // (The window's size, as it was left.)
         self.config.save(&crate::library::STORAGE);
-        let playing = self.playing.take()?;
-        let said = playing.running_fight().map(|f| f.supervisor_done());
-        drop(playing);
-        said
+        let lobby = self.in_lobby();
+        self.fight.state.disconnect();
+        let said = self
+            .playing
+            .take()
+            .and_then(|p| p.running_fight().map(|f| f.supervisor_done()));
+        (lobby || said.is_some()).then(|| async move {
+            if let Some(said) = said {
+                said.cancelled().await;
+            }
+            if lobby {
+                tango_platform::sleep(LOBBY_CLOSES).await;
+            }
+        })
     }
 
     /// The game ends: its session closes, and Play is back.
@@ -377,6 +392,25 @@ impl App {
         }
         let Some(playing) = &mut self.playing else { return false };
         playing.running.autosave();
+        self.draw_pictures();
+        self.show_replay_state();
+        self.show_inputs();
+        self.show_fight_state();
+        self.show_training();
+        self.show_priming();
+        self.sample_link();
+        if self.replay_ran_out() && self.config.host.replay_autoplay_queue && !self.replays.queue.is_empty() {
+            // (Once this frame is done with.)
+            let me = self.me.clone();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || with(&me, |app| app.watch_next()));
+        }
+        true
+    }
+
+    /// The game's frame, and the opponent's where it shows, as the settings
+    /// lay them out.
+    pub(super) fn draw_pictures(&self) {
+        let Some(playing) = &self.playing else { return };
         let presentation = Presentation {
             arrangement: arrangement(&self.config),
             filter: crate::video::Filter::from_key(&self.config.host.video_filter),
@@ -395,25 +429,15 @@ impl App {
             }
         }
         if ui.get_other_shown() {
-            if let Some(pixels) = session.pip_frame() {
-                let (width, height) = session.screen_layout().composite_size();
-                if let Some(image) = image_of(pixels, width, height) {
-                    ui.set_other(image);
-                }
+            // (Its room is the size the settings lay a frame out to, as the
+            // first's is.)
+            if let Some(image) = session
+                .pip_frame()
+                .and_then(|pixels| presentation.image(session, pixels))
+            {
+                ui.set_other(image);
             }
         }
-        self.show_replay_state();
-        self.show_inputs();
-        self.show_fight_state();
-        self.show_training();
-        self.show_priming();
-        self.sample_link();
-        if self.replay_ran_out() && self.config.host.replay_autoplay_queue && !self.replays.queue.is_empty() {
-            // (Once this frame is done with.)
-            let me = self.me.clone();
-            slint::Timer::single_shot(std::time::Duration::ZERO, move || with(&me, |app| app.watch_next()));
-        }
-        true
     }
 
     /// Whether the replay playing has just run out: it was playing, and

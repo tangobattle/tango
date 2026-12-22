@@ -143,8 +143,8 @@ pub enum Phase {
     /// Both peers agreed on the protocol. The lobby pump is running in
     /// the background; settings exchange + match start come next.
     Lobby { ident: LinkIdent },
-    /// Last attempt failed. Stays here until the user starts a new
-    /// connection or clears the field.
+    /// The attempt (or the lobby it led to) ended this way. Stays here
+    /// until the host has said so ([`State::disconnect`]).
     Failed { error: Error },
 }
 

@@ -38,7 +38,7 @@ pub(super) struct Fight {
 }
 
 impl App {
-    /// Whether the lobby is up (or coming up, or what went wrong with it).
+    /// Whether the lobby is up, or coming up.
     pub(super) fn in_lobby(&self) -> bool {
         !matches!(self.fight.state.phase, Phase::Idle) || self.fight.state.handoff_pending()
     }
@@ -133,6 +133,7 @@ impl App {
         }
         self.reconcile();
         self.show();
+        self.leave_failed();
     }
 
     /// Tell the opponent what this side brings, again if it changed; and
@@ -164,6 +165,7 @@ impl App {
     /// and begun if the lobby still wants it when it is.
     pub(super) fn hand_over(&mut self) {
         let Some((ticket, pre_match)) = self.fight.state.take_pre_match() else {
+            self.leave_failed();
             return;
         };
         let work = session::make_fight(
@@ -177,8 +179,9 @@ impl App {
         self.after(work, move |app, made| {
             let made = made.map_err(|e| format!("{e:#}"));
             let Some(mut parts) = app.fight.state.complete_handoff(ticket, made) else {
-                // (Left meanwhile, or it failed: the lobby says which.)
+                // (Left meanwhile, or it failed.)
                 app.show();
+                app.leave_failed();
                 return;
             };
             app.show_lobby();
@@ -283,7 +286,28 @@ impl App {
         self.fight.state.disconnect();
         self.fight.shown_code = None;
         self.show();
-        self.nav.focus(Control::Fight, 0);
+        // (The opponent can leave while the save is being edited.)
+        if self.screen == Screen::Play {
+            self.nav.focus(Control::Fight, 0);
+        }
+    }
+
+    /// If the opponent left, or there was no reaching them, the lobby is
+    /// left too, and why is said.
+    fn leave_failed(&mut self) {
+        let Phase::Failed { error } = &self.fight.state.phase else {
+            return;
+        };
+        log::info!("the lobby ended: {error}");
+        let lang = &self.config.language;
+        let (title, body) = match error {
+            tango_lobby::Error::PeerDisconnected => (t!(lang, "session-results-disconnected"), String::new()),
+            error => (t!(lang, "play-status-failed"), failure(lang, error)),
+        };
+        // (Whatever was being asked or chosen gives way to it.)
+        self.close();
+        self.leave();
+        self.tell(title, body);
     }
 
     fn verdict(&self) -> Option<compat::Verdict> {
@@ -360,10 +384,9 @@ impl App {
         self.reconcile();
     }
 
-    /// The lobby's agreed settings can't change: it failed, or the match is
-    /// being made.
+    /// The lobby's agreed settings can't change: the match is being made.
     fn lobby_frozen(&self) -> bool {
-        matches!(self.fight.state.phase, Phase::Failed { .. }) || self.fight.state.handoff_pending()
+        self.fight.state.handoff_pending()
     }
 
     /// The lobby, as the Play screen shows it.
@@ -388,7 +411,6 @@ impl App {
         let phase = &state.phase;
         let lobby = &state.lobby;
         let ready = state.ready_view();
-        let failed = matches!(phase, Phase::Failed { .. });
         let here = lobby.remote.is_some() && matches!(phase, Phase::Lobby { .. });
         view.set_here(here);
         let streamer = self.config.host.streamer_mode;
@@ -411,7 +433,8 @@ impl App {
             code.into()
         });
         let status = match phase {
-            Phase::Idle => String::new(),
+            // (A failure is said once the lobby is left.)
+            Phase::Idle | Phase::Failed { .. } => String::new(),
             Phase::Connecting {
                 ident,
                 waiting_for_opponent,
@@ -423,10 +446,8 @@ impl App {
             Phase::Negotiating { .. } => t!(lang, "play-status-negotiating"),
             Phase::Lobby { .. } if lobby.remote.is_none() => t!(lang, "lobby-handshake"),
             Phase::Lobby { .. } => String::new(),
-            Phase::Failed { error } => failure(lang, error),
         };
         view.set_status(status.into());
-        view.set_failed(failed);
 
         let mine = lobby
             .local
@@ -436,7 +457,7 @@ impl App {
         view.set_my_name(nickname(lang, &mine.nickname).into());
         view.set_my_game(game.into());
         view.set_my_detail(detail.into());
-        view.set_my_ready(ready.local_ready && !failed);
+        view.set_my_ready(ready.local_ready);
         match &lobby.remote {
             Some(theirs) => {
                 let (game, detail) = describe(lang, theirs);
@@ -452,7 +473,7 @@ impl App {
                 view.set_op_blind(false);
             }
         }
-        view.set_op_ready(ready.remote_ready && !failed);
+        view.set_op_ready(ready.remote_ready);
 
         let connection = match (lobby.latency_counter.latest(), lobby.connection_kind) {
             (Some(_), kind) if here => {
@@ -513,7 +534,7 @@ impl App {
             (t!(lang, "lobby-ready"), can)
         };
         view.set_ready_text(ready_text.to_uppercase().into());
-        view.set_can_ready(can && !failed);
+        view.set_can_ready(can);
         view.set_ready_on(ready.local_ready);
     }
 }
@@ -574,7 +595,6 @@ fn verdict_name(lang: &LanguageIdentifier, verdict: &compat::Verdict) -> String 
 fn failure(lang: &LanguageIdentifier, error: &tango_lobby::Error) -> String {
     use tango_lobby::Error as E;
     match error {
-        E::PeerDisconnected => t!(lang, "play-status-peer-disconnected"),
         E::SignalingVersionTooOld => t!(lang, "play-status-signaling-version-too-old"),
         E::SignalingVersionTooNew => t!(lang, "play-status-signaling-version-too-new"),
         E::SignalingRejected(reason) => t!(lang, "play-status-signaling-rejected", reason = reason.clone()),
@@ -585,7 +605,7 @@ fn failure(lang: &LanguageIdentifier, error: &tango_lobby::Error) -> String {
         E::NegotiateVersionTooOld => t!(lang, "play-status-negotiate-version-too-old"),
         E::NegotiateVersionTooNew => t!(lang, "play-status-negotiate-version-too-new"),
         E::Negotiate(e) => t!(lang, "play-status-negotiate-failed", error = e.clone()),
-        other => t!(lang, "play-status-failed", error = other.to_string()),
+        other => other.to_string(),
     }
 }
 

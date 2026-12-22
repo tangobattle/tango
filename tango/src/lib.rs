@@ -320,14 +320,11 @@ fn run_app() -> Result<(), Error> {
     slint::Timer::single_shot(Duration::ZERO, platform::mac_quit::install);
     slint::run_event_loop().map_err(no_gpu)?;
 
-    // A match being fought tells the opponent it is left, before the
-    // threads that would say so go.
+    // The opponent is told that the match, or the lobby, is left, before
+    // the threads that would say so go.
     let goodbye = app.borrow_mut().quit();
     if let Some(said) = goodbye {
-        let _ = threads.block_on(tokio::time::timeout(
-            Duration::from_millis(1500),
-            said.cancelled_owned(),
-        ));
+        let _ = threads.block_on(async { tokio::time::timeout(Duration::from_millis(1500), said).await });
     }
     config::flush();
     Ok(())

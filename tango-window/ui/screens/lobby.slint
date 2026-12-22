@@ -7,7 +7,7 @@ import { Control, Nav, Focusable } from "@tango_ui";
 import { Button, ButtonKind, Cut, Label, StepArrow } from "@tango_ui";
 
 export global LobbyView {
-    // The lobby is up, coming up, or failed.
+    // The lobby is up, or coming up.
     in property <bool> on;
     // The opponent is in it.
     in property <bool> here;
@@ -16,9 +16,8 @@ export global LobbyView {
     // where it connects to.
     in property <string> direct;
     in property <bool> copied;
-    // How the connection is going, or why it failed.
+    // How the connection is going.
     in property <string> status;
-    in property <bool> failed;
     in property <string> my-name;
     in property <string> my-game;
     in property <string> my-detail;
@@ -71,11 +70,11 @@ component SideBox inherits Rectangle {
     background: root.mine ? @linear-gradient(100deg, Theme.you-deep 0%, Theme.you-fade 75%) : @linear-gradient(260deg, Theme.them-deep 0%, Theme.them-fade 75%);
     border-width: 1px;
     border-color: root.mine ? Theme.you-line : Theme.them-line;
-    min-height: Theme.phone ? 104px : 140px;
-    HorizontalLayout {
+    min-height: max(row.min-height, Theme.phone ? 104px : 140px);
+    row := HorizontalLayout {
         padding-left: Theme.phone ? 14px : 18px;
         padding-right: self.padding-left;
-        padding-top: Theme.phone ? 8px : 14px;
+        padding-top: Theme.phone ? 6px : 14px;
         padding-bottom: self.padding-top;
         spacing: 12px;
         @children
@@ -195,9 +194,12 @@ component Stepper inherits Rectangle {
 }
 
 // What the connection is: the code to send while waiting, the opponent
-// once they are here; then this side, then the match's terms.
+// once they are here; then this side, then the match's terms. (Each as
+// tall as it is, the room under them left: in a tall window there is a lot
+// of it.)
 export component LobbyColumn inherits Rectangle {
     VerticalLayout {
+        alignment: start;
         spacing: Theme.phone ? 8px : 12px;
         if !LobbyView.here: SideBox {
             mine: false;
@@ -229,14 +231,14 @@ export component LobbyColumn inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                if LobbyView.direct == "" || LobbyView.failed: Text {
-                    text: LobbyView.failed ? LobbyView.status : Tr.t("lobby-send-code");
-                    color: LobbyView.failed ? Theme.bad : Theme.them-soft;
+                if LobbyView.direct == "": Text {
+                    text: Tr.t("lobby-send-code");
+                    color: Theme.them-soft;
                     font-size: 13px;
                     wrap: word-wrap;
                 }
 
-                if !LobbyView.failed: Text {
+                Text {
                     text: LobbyView.status;
                     color: Theme.them-soft;
                     font-size: 12px;
@@ -274,79 +276,77 @@ export component LobbyColumn inherits Rectangle {
             note: LobbyView.blind ? Tr.t("lobby-blind-self-on") : "";
         }
 
-        // The match's terms.
+        // The match's terms. (On a computer's reference size, down to the
+        // setup's foot.)
         Rectangle {
-            vertical-stretch: 1;
+            min-height: max(terms.min-height, Theme.phone ? 0px : 256px);
             Cut {
                 width: parent.width;
                 height: parent.height;
                 cut: 18px;
             }
 
-            VerticalLayout {
+            terms := VerticalLayout {
+                alignment: start;
                 padding: Theme.phone ? 14px : 20px;
                 padding-top: Theme.phone ? 10px : 16px;
-        VerticalLayout {
-            spacing: 2px;
-            Label {
-                text: Tr.up("lobby-match");
-            }
-
-            HorizontalLayout {
-                height: 36px;
-                Text {
-                    text: Tr.t("lobby-link");
-                    color: Theme.muted;
-                    font-size: 13px;
-                    vertical-alignment: center;
+                spacing: 2px;
+                Label {
+                    text: Tr.up("lobby-match");
                 }
 
-                Rectangle { }
+                HorizontalLayout {
+                    height: 36px;
+                    Text {
+                        text: Tr.t("lobby-link");
+                        color: Theme.muted;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
 
-                Text {
-                    text: LobbyView.connection != "" ? LobbyView.connection : Tr.t("lobby-not-connected");
-                    color: LobbyView.connection != "" ? Theme.soft : Theme.dim;
-                    font-size: 13px;
-                    vertical-alignment: center;
+                    Rectangle { }
+
+                    Text {
+                        text: LobbyView.connection != "" ? LobbyView.connection : Tr.t("lobby-not-connected");
+                        color: LobbyView.connection != "" ? Theme.soft : Theme.dim;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
                 }
-            }
 
-            Stepper {
-                text: Tr.t("lobby-match-type");
-                value: LobbyView.match-type;
-                enabled: LobbyView.can-match-type;
-                nav: Control.lobby-match-type;
-            }
-
-            Stepper {
-                text: Tr.t("settings-netplay-frame-delay");
-                value: LobbyView.frame-delay;
-                nav: Control.lobby-delay;
-            }
-
-            HorizontalLayout {
-                height: 34px;
-                Rectangle { }
-
-                Button {
-                    height: 32px;
-                    font-size: 12px;
-                    pad: 12px;
-                    text: Tr.up("lobby-frame-delay-suggest");
-                    enabled: LobbyView.can-suggest;
-                    nav: Control.lobby-suggest;
+                Stepper {
+                    text: Tr.t("lobby-match-type");
+                    value: LobbyView.match-type;
+                    enabled: LobbyView.can-match-type;
+                    nav: Control.lobby-match-type;
                 }
-            }
 
-            Stepper {
-                text: Tr.t("lobby-blind-mine");
-                value: LobbyView.blind ? Tr.t("lobby-on") : Tr.t("lobby-off");
-                enabled: LobbyView.can-blind;
-                nav: Control.lobby-blind;
-            }
-        }
+                Stepper {
+                    text: Tr.t("settings-netplay-frame-delay");
+                    value: LobbyView.frame-delay;
+                    nav: Control.lobby-delay;
+                }
 
-                Rectangle { }
+                HorizontalLayout {
+                    height: 34px;
+                    Rectangle { }
+
+                    Button {
+                        height: 32px;
+                        font-size: 12px;
+                        pad: 12px;
+                        text: Tr.up("lobby-frame-delay-suggest");
+                        enabled: LobbyView.can-suggest;
+                        nav: Control.lobby-suggest;
+                    }
+                }
+
+                Stepper {
+                    text: Tr.t("lobby-blind-mine");
+                    value: LobbyView.blind ? Tr.t("lobby-on") : Tr.t("lobby-off");
+                    enabled: LobbyView.can-blind;
+                    nav: Control.lobby-blind;
+                }
             }
         }
     }

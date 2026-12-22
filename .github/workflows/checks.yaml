@@ -58,5 +58,5 @@ jobs:
         run: python3 tools/check_workspace.py --resolved
       - name: Test lobby and offline sessions independently
         run: |
-          cargo test --locked --lib -p tango-lobby -p tango-net
+          cargo test --locked --tests -p tango-lobby -p tango-net
           cargo test --locked --no-default-features --lib -p tango-session

@@ -11,8 +11,8 @@
 //! The pump is detached from whatever the host built to drain the
 //! progress channel, so an incidental drop of that bridge can't abort it
 //! mid-`.await` and strand the data-channel receiver. It exits only when
-//! the cancellation token fires, and hands the receiver back down a
-//! oneshot for the PvP handoff to take.
+//! the cancellation token fires or the state machine is dropped, and hands
+//! the receiver back down a oneshot for the PvP handoff to take.
 
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -33,9 +33,9 @@ pub(crate) enum Command {
 
 /// Lobby pump: pings every second, answers Ping with Pong, measures Pong
 /// RTT, forwards every other packet inward, and performs queued commands.
-/// Exits cleanly when the cancel token fires, reporting
-/// [`Inbound::PeerDisconnected`] on a clean channel close and
-/// [`Inbound::Failed`] on a transport error.
+/// Exits cleanly when the cancel token fires or the state machine is
+/// dropped, reporting [`Inbound::PeerDisconnected`] on a clean channel
+/// close and [`Inbound::Failed`] on a transport error.
 ///
 /// `progress` is unbounded so reporting never blocks — important, because
 /// the only awaits here are in `select!` arm heads. If a report could
@@ -67,9 +67,9 @@ pub(crate) async fn run_pump(
                 }
             }
             cmd = commands.next() => {
-                // The state machine dropped its sender — the session is
-                // over; wait for the cancel that follows it.
-                let Some(cmd) = cmd else { continue };
+                // The state machine is gone without a word (the host is
+                // quitting): so is the session.
+                let Some(cmd) = cmd else { return receiver };
                 if let Err(e) = perform(cmd, &sender, &progress, &cancel).await {
                     progress.send(Inbound::Failed(e));
                     return receiver;

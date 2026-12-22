@@ -28,8 +28,7 @@ impl State {
     /// the live session in the background, so the user doesn't see the
     /// bottom strip flash back to the singleplayer chrome. The host
     /// reports the build's outcome to [`complete_handoff`], which clears
-    /// the snapshot or parks the failure in the lobby's sticky Failed
-    /// status.
+    /// the snapshot and, if it failed, keeps why in [`Phase::Failed`].
     ///
     /// [`complete_handoff`]: State::complete_handoff
     pub fn take_pre_match(&mut self) -> Option<(HandoffTicket, PreMatchData)> {
@@ -143,12 +142,11 @@ impl State {
     /// even though its hash matched the commitment (checked back in
     /// `maybe_finish_handshake`). By this point `take_pre_match` has already
     /// consumed the connection handles, so the session can't proceed — tear it
-    /// down into a visible Failed banner. Returning a bare `None` instead
-    /// would read as "already drained" to the host, leaving the lobby stuck on
-    /// its "Starting match…" chrome with no error.
+    /// down into [`Phase::Failed`]. Returning a bare `None` instead would
+    /// read as "already drained" to the host, leaving the lobby stuck on its
+    /// "Starting match…" chrome with no error.
     fn fail_handoff<T>(&mut self, error: Error) -> Option<T> {
-        self.cancel_and_renew();
-        self.phase = Phase::Failed { error };
+        self.end_failed(error);
         None
     }
 
@@ -164,15 +162,10 @@ impl State {
     /// the attempt still in the lobby, whose snapshot is cleared now that
     /// the match takes over the screen.
     ///
-    /// A failed build parks the failure in the same sticky Failed status
-    /// every other netplay failure lands in — the lobby chrome is still
-    /// on screen at this point ([`handoff_pending`] kept it up while the
-    /// session was built), so the failure shows in the status line the
-    /// user is already looking at. A build for an abandoned attempt is
-    /// dropped here, whatever its outcome: dropping a built session
-    /// winds its workers down.
-    ///
-    /// [`handoff_pending`]: State::handoff_pending
+    /// A failed build ends in [`Phase::Failed`], as every other netplay
+    /// failure does. A build for an abandoned attempt is dropped here,
+    /// whatever its outcome: dropping a built session winds its workers
+    /// down.
     pub fn complete_handoff<T>(&mut self, ticket: HandoffTicket, result: Result<T, String>) -> Option<T> {
         if !self.is_current(ticket) {
             if let Err(e) = result {
@@ -189,7 +182,7 @@ impl State {
             }
             Err(e) => {
                 log::error!("netplay: match build failed: {e}");
-                self.fail_keeping_lobby(Error::SessionBuild(e));
+                self.end_failed(Error::SessionBuild(e));
                 None
             }
         }

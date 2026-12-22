@@ -252,16 +252,14 @@ impl State {
                 None
             }
             Inbound::Failed(e) => {
-                self.cancel_and_renew();
-                self.phase = Phase::Failed { error: e };
+                self.end_failed(e);
                 None
             }
-            // Remote side closed the data channel. Park in Failed (with a
-            // peer-cancelled marker the UI surfaces) rather than silently
-            // dropping back to Idle, so the user sees what happened and
-            // clears it explicitly.
+            // Remote side closed the data channel. A failure like any
+            // other, rather than a silent drop back to Idle: the user is
+            // to hear what happened.
             Inbound::PeerDisconnected => {
-                self.fail_keeping_lobby(Error::PeerDisconnected);
+                self.end_failed(Error::PeerDisconnected);
                 None
             }
             Inbound::Ping(dur) => {
@@ -474,19 +472,10 @@ impl State {
         // commit unnecessarily.
     }
 
-    /// Tear the live connection down into a sticky `Phase::Failed`, but
-    /// deliberately do NOT wipe `self.lobby` — the opponent's card stays
-    /// populated with their last-known nickname / game so the failure
-    /// banner has a face attached to it.
-    fn fail_keeping_lobby(&mut self, error: Error) {
-        self.cancel.cancel();
-        self.cancel = CancellationToken::new();
-        self.session_id = self.session_id.wrapping_add(1);
-        self.incoming_rx_slot = Arc::new(std::sync::Mutex::new(None));
-        self.progress = None;
-        self.commands = None;
-        self.conn = None;
-        self.handshake = Handshake::default();
+    /// Tear the connection down over `error`. [`Phase::Failed`] keeps why
+    /// until the host has said it ([`State::disconnect`] clears it).
+    fn end_failed(&mut self, error: Error) {
+        self.cancel_and_renew();
         self.phase = Phase::Failed { error };
     }
 }
