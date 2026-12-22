@@ -46,8 +46,7 @@ mv "tango_macos_workdir/releases/net.n1gp.Tango-${version}-macos-universal-full.
 sed 's/"net\.n1gp\.Tango-/"tango-/g' tango_macos_workdir/releases/releases.macos-universal.json >dist/releases.macos-universal.json
 
 # Build the disk image, from the app as Velopack packaged it: its updater
-# is in the bundle. Installed copies from before Velopack look for this
-# file name, and so does the website.
+# is in the bundle. (The website goes by this name.)
 rm -rf Tango.app
 ditto -x -k tango_macos_workdir/releases/net.n1gp.Tango-macos-universal-Portable.zip .
 python3 -m dmgbuild -s "$(dirname "${BASH_SOURCE[0]}")/dmgbuild.settings.py" Tango dist/tango-macos.dmg

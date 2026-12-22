@@ -63,11 +63,10 @@ mkdir -p dist
 # says so. (Velopack only finds packages whose names end in -full.nupkg.)
 mv "tango_win_workdir/releases/net.n1gp.Tango-${version}-${channel}-full.nupkg" "dist/tango-${version}-${channel}-full.nupkg"
 sed 's/"net\.n1gp\.Tango-/"tango-/g' "tango_win_workdir/releases/releases.${channel}.json" >"dist/releases.${channel}.json"
-# Installed copies from before Velopack look for this file name and run
-# it, and the website links it.
-mv tango_win_workdir/releases/*-Setup.exe "dist/tango-${target_arch}-windows.exe"
+# (The website goes by this name.)
+mv tango_win_workdir/releases/*-Setup.exe "dist/tango-${channel}-Setup.exe"
 # Publish the standalone PDB as a release asset so crash-log
 # `module+offset` frames resolve offline (release-dist builds with
 # debug = 1).
-cp "target/${target}/release-dist/tango.pdb" "dist/tango-${target_arch}-windows.pdb"
+cp "target/${target}/release-dist/tango.pdb" "dist/tango-${channel}.pdb"
 rm -rf tango_win_workdir

@@ -35,8 +35,8 @@ cp "target/${target_arch}-unknown-linux-gnu/release-dist/tango" "${appdir}/usr/b
 # the Windows .pdb — so users don't download line tables with every
 # update but crash-log module+offset frames still resolve offline.
 mkdir -p dist
-objcopy --only-keep-debug "${appdir}/usr/bin/tango" "dist/tango-${target_arch}-linux.debug"
-objcopy --strip-debug --add-gnu-debuglink="dist/tango-${target_arch}-linux.debug" "${appdir}/usr/bin/tango"
+objcopy --only-keep-debug "${appdir}/usr/bin/tango" "dist/tango-${channel}.debug"
+objcopy --strip-debug --add-gnu-debuglink="dist/tango-${channel}.debug" "${appdir}/usr/bin/tango"
 
 # Build the AppImage, and the update package and feed the installed app
 # downloads. (gzip, not xz, vpk's only other choice: its AppImage runtime
@@ -51,7 +51,6 @@ vpk pack --packId net.n1gp.Tango --packVersion "$version" --packTitle Tango --pa
 # says so. (Velopack only finds packages whose names end in -full.nupkg.)
 mv "tango_linux_workdir/releases/net.n1gp.Tango-${version}-${channel}-full.nupkg" "dist/tango-${version}-${channel}-full.nupkg"
 sed 's/"net\.n1gp\.Tango-/"tango-/g' "tango_linux_workdir/releases/releases.${channel}.json" >"dist/releases.${channel}.json"
-# Installed copies from before Velopack look for this file name, and so
-# does the website.
-mv tango_linux_workdir/releases/*.AppImage "dist/tango-${target_arch}-linux.AppImage"
+# (The website goes by this name.)
+mv tango_linux_workdir/releases/*.AppImage "dist/tango-${channel}.AppImage"
 rm -rf tango_linux_workdir

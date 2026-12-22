@@ -123,8 +123,8 @@ jobs:
           files: |
             ./dist/*-full.nupkg
             ./dist/releases.win-*.json
-            ./dist/tango-*-windows.exe
-            ./dist/tango-*-windows.pdb
+            ./dist/tango-win-*-Setup.exe
+            ./dist/tango-win-*.pdb
 
   release-mac-universal:
     runs-on: macos-15
@@ -249,8 +249,8 @@ jobs:
           files: |
             ./dist/*-full.nupkg
             ./dist/releases.linux-*.json
-            ./dist/tango-*-linux.AppImage
-            ./dist/tango-*-linux.debug
+            ./dist/tango-linux-*.AppImage
+            ./dist/tango-linux-*.debug
 
   # The APK, for arm64, signed with the release key: Android installs an
   # update only over an app the same key signed. Its secrets are
