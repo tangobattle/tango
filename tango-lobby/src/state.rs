@@ -346,7 +346,7 @@ impl State {
         };
         // Resolve how the transport actually flows for the lobby's ping
         // line.
-        self.lobby.connection_kind = tango_net::channel::Channels::relayed(&connected.peer_conn).map(|relayed| {
+        self.lobby.connection_kind = connected.peer_conn.relayed().map(|relayed| {
             if relayed {
                 ConnectionKind::Relayed
             } else {

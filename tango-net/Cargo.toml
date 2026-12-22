@@ -7,8 +7,7 @@ publish = false
 
 [dependencies]
 async-trait.workspace = true
-datachannel-wrapper.workspace = true
-futures.workspace = true
+deacy.workspace = true
 log.workspace = true
 rennet.workspace = true
 tango-platform = { path = "../tango-platform" }

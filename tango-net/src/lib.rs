@@ -14,9 +14,8 @@
 //! [`PacketStream`] byte-pipe defined here — a message-boundary-preserving
 //! datagram transport, agnostic to whether the underlying channel is
 //! reliable/ordered. [`channel`] owns the data-channel specs (labels / stream
-//! ids / reliability) and the adapters that split a WebRTC `DataChannel` into
-//! either pair ([`channel::control_pair`] for control, [`channel::data_pair`]
-//! for data). [`direct_rtc`] is the signaling-free direct transport.
+//! ids / reliability) and the adapters that make a WebRTC connection's channels
+//! into either pair. [`direct_rtc`] is the signaling-free direct transport.
 //!
 //! The control plane's `Sender` / `Receiver` and the `protocol` module are
 //! re-exported at the root so callers can keep saying `crate::Sender`,

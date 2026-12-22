@@ -75,10 +75,9 @@ pub async fn connect(params: MatchmakingParams, cancel: CancellationToken, progr
     report(work, cancel, reporter).await;
 }
 
-/// Direct signaling-free entry: bring up a libdatachannel peer connection
-/// whose SDP both sides fabricate from fixed ICE creds (host listens on a
-/// pinned UDP port; connect dials it), then run the same negotiate
-/// handshake the matchmaking path uses. See
+/// Direct signaling-free entry: bring up a peer connection from ICE
+/// credentials both sides know (host listens on a UDP port; connect dials
+/// it), then run the same negotiate handshake the matchmaking path uses. See
 /// [`tango_net::direct_rtc`].
 ///
 /// Native-only — a browser has no UDP socket of its own to pin.
@@ -147,7 +146,6 @@ impl From<tango_net::ConnectError> for Error {
         use tango_net::ConnectError as C;
         match e {
             C::Signaling(e) => signaling_error(e),
-            C::Channels(e) => Error::Channels(e.to_string()),
             C::Direct { hosting, source } => Error::Direct {
                 hosting,
                 message: source.to_string(),
@@ -184,9 +182,10 @@ fn signaling_error(e: tango_signaling::Error) -> Error {
         // is the readable one; the variant's own is `{0:?}`.
         S::Websocket(inner) => Error::SignalingUnreachable(inner.to_string()),
         S::Io(inner) => Error::SignalingUnreachable(inner.to_string()),
-        e @ (S::PeerConnectionDisconnected | S::PeerConnectionFailed | S::PeerConnectionClosed) => {
-            Error::PeerConnection(e.to_string())
-        }
+        e @ (S::PeerConnection(_)
+        | S::PeerConnectionDisconnected
+        | S::PeerConnectionFailed
+        | S::PeerConnectionClosed) => Error::PeerConnection(e.to_string()),
         e => Error::Signaling(e.to_string()),
     }
 }

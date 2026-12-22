@@ -191,7 +191,7 @@ pub struct LinkParts {
     pub in_match_receiver: super::data::Receiver,
     /// The peer connection; brought up by both transports and kept alive for
     /// the channels' lifetime.
-    pub peer_conn: datachannel_wrapper::PeerConnection,
+    pub peer_conn: super::channel::PeerConnection,
     /// Recipe for transparently rebuilding the connection if it drops
     /// mid-match, or `None` for a transport that can't be rebuilt.
     pub recipe: Option<ReconnectRecipe>,
@@ -226,10 +226,10 @@ pub struct Link {
     /// The current peer connection. `reconnect` drops the old one and slots
     /// the rebuilt one in; the link keeps it alive for the channels' lifetime,
     /// and its eventual graceful drop (DTLS close_notify) is what hands the
-    /// peer a prompt EOF when we leave. libdatachannel has no silent teardown,
+    /// peer a prompt EOF when we leave. There is no silent teardown,
     /// so the peer also sees a clean EOF mid-reconnect — which is why a close
     /// enters the peer's reconnect path instead of ending its match.
-    peer_conn: std::sync::Mutex<Option<datachannel_wrapper::PeerConnection>>,
+    peer_conn: std::sync::Mutex<Option<super::channel::PeerConnection>>,
     /// The in-match send handle: rennet out/in streams + retransmit heartbeat.
     /// Its streams are keyed to the session cancellation token, so they (and
     /// the unacked window) persist across a transport swap.
@@ -461,8 +461,8 @@ impl Link {
         self.retire_latency();
 
         // Tear the old peer connection down *before* rebuilding so the host's
-        // pinned UDP port frees up for the re-bind. libdatachannel has no
-        // silent teardown — the drop closes gracefully, handing the peer a
+        // pinned UDP port frees up for the re-bind. There is no silent
+        // teardown — the drop closes gracefully, handing the peer a
         // clean EOF mid-rebuild — which is exactly why the peer's supervisor
         // treats an unannounced close as reconnectable rather than "the peer
         // left". The socket is released asynchronously as the stack tears

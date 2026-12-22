@@ -81,10 +81,6 @@ pub enum Error {
     /// connection never came up, or dropped during the SDP exchange.
     #[error("peer connection: {0}")]
     PeerConnection(String),
-    /// The rendezvous succeeded but its data channels couldn't be
-    /// bundled.
-    #[error("{0}")]
-    Channels(String),
     /// The signaling-free direct link couldn't be hosted or dialed.
     #[error("direct {}: {message}", if *.hosting { "host" } else { "connect" })]
     Direct { hosting: bool, message: String },

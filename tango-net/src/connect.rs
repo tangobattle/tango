@@ -63,9 +63,6 @@ pub enum ConnectError {
     /// handshake it brokers.
     #[error("signaling: {0}")]
     Signaling(#[source] tango_signaling::Error),
-    /// The rendezvous succeeded but its channels couldn't be bundled.
-    #[error("{0}")]
-    Channels(#[source] std::io::Error),
     /// The signaling-free direct link couldn't be hosted or dialed.
     #[error("direct {}: {source}", if *.hosting { "host" } else { "connect" })]
     Direct {
@@ -109,7 +106,7 @@ pub async fn open_channels(route: Route<'_>, mut on_status: impl FnMut(Status)) 
             // away does it here, having taken the socket first.
             on_status(Status::WaitingForOpponent);
             let connected = connecting.await.map_err(ConnectError::Signaling)?;
-            Channels::from_signaling(connected).map_err(ConnectError::Channels)?
+            Channels::from_signaling(connected)
         }
         #[cfg(not(target_arch = "wasm32"))]
         Route::Direct(DirectRole::Host { port }) => super::direct_rtc::host(*port)

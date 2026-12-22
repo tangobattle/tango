@@ -1,4 +1,4 @@
-# The NDK's own, for the C and C++ cargo has CMake build (mGBA, melonDS, libdatachannel).
+# The NDK's own, for the C and C++ cargo has CMake build (mGBA, melonDS).
 set(ANDROID_ABI arm64-v8a)
 set(ANDROID_PLATFORM android-26)
 set(ANDROID_STL c++_shared)

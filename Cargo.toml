@@ -56,7 +56,7 @@ chrono = { version = "0.4", default-features = false }
 cpal = "0.18"
 clap = { version = "4", features = ["derive"] }
 crc32fast = "1"
-datachannel-wrapper = { git = "https://github.com/tangobattle/datachannel-wrapper" }
+deacy = { git = "https://github.com/tangobattle/deacy" }
 directories-next = "2"
 vidja = { git = "https://github.com/tangobattle/vidja" }
 env_logger = "0.9"

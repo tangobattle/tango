@@ -31,7 +31,7 @@ fn rotate_logs(dir: &std::path::Path, base: &str) {
 ///      sessions' logs and open a fresh `tango.log` inside it.
 ///   2. Spawn `current_exe()` again with `TANGO_CHILD=1` +
 ///      `RUST_BACKTRACE=1`, redirecting the child's stderr into
-///      the log file so panics + datachannel/mgba C-side stderr
+///      the log file so panics + mgba/melonDS C-side stderr
 ///      get captured.
 ///   3. Wait. On non-zero exit, pop up a localized rfd dialog
 ///      pointing at the log file path.

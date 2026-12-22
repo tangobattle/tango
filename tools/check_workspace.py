@@ -138,7 +138,7 @@ def check_resolved_boundaries(root: Path) -> list[str]:
     checks = {
         "tango-gamesupport-common-dataview": {"slint", "tango-ui"},
         "tango-library": {"slint", "tango-ui", "tango-session", "tango-lobby", "tango-net"},
-        "tango-session": {"slint", "tango-net", "datachannel-wrapper", "tango-signaling"},
+        "tango-session": {"slint", "tango-net", "deacy", "tango-signaling"},
         "tango-lobby": {"slint", "tango-library", "tango-session", "tango-match", "mgba", "melonds"},
     }
     for crate, forbidden in checks.items():

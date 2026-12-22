@@ -16,7 +16,7 @@ name: ci
 #
 # `cargo check` doesn't emit the rlibs a release `cargo build` links, so
 # what carries over is ~/.cargo and the build-script half of target/ —
-# the vendored C and C++ (melonDS, mgba, libdatachannel, Mbed TLS) that
+# the vendored C and C++ (melonDS, mgba) that
 # dominates a cold build. The dependency crates still compile at release
 # time.
 on:
@@ -40,15 +40,6 @@ jobs:
       CMAKE_POLICY_VERSION_MINIMUM: 3.5
 
     steps:
-      # See release.yaml: libdatachannel's vendored nlohmann/json fixtures
-      # run past Windows' 260-character path cap under ~/.cargo/git, and
-      # the checkout fails outright without this.
-      - name: Allow long paths
-        shell: bash
-        run: |
-          git config --global core.longpaths true
-          git config --system core.longpaths true || true
-
       - uses: actions/checkout@v4
 
       - name: Install Protoc

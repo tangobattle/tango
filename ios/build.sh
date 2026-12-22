@@ -17,8 +17,7 @@ simulator) target=aarch64-apple-ios-sim platform=iPhoneSimulator ;;
     ;;
 esac
 profile="${PROFILE:-release-dist}"
-# The oldest iOS it runs on; the C the emulators and the network library
-# are is compiled for it too.
+# The oldest iOS it runs on; the emulators' C and C++ is compiled for it too.
 export IPHONEOS_DEPLOYMENT_TARGET=15.0
 
 cargo build --bin tango --features gamesupport-all --target "$target" --profile "$profile"

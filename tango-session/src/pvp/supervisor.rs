@@ -51,7 +51,7 @@ pub(super) fn spawn_primed_announcer(
             Err(e) => {
                 // The control channel is reliable and ordered, so this
                 // only fails when it is dead or dying — its status
-                // settled to Error/Closed, or libdatachannel refused the
+                // settled to closed, or the connection refused the
                 // write. There is nothing to retry into: the peer's gate
                 // never opens without this packet, and a gate that never
                 // opens is a match that hangs with both sides idle. End
@@ -158,7 +158,7 @@ pub(super) fn spawn_supervisor(ctx: SupervisorContext) {
             /// so the match ends at once — no reconnect window at all.
             PeerQuit,
             /// A channel hit EOF without a goodbye — the peer's reconnect
-            /// dropping its old transport (libdatachannel closes gracefully;
+            /// dropping its old transport (which closes gracefully;
             /// there is no silent teardown), its transport declaring the
             /// link dead, or a quit whose goodbye was lost. An unannounced
             /// close is treated as recoverable link loss and gets the normal

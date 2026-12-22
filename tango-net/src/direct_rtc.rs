@@ -1,208 +1,88 @@
-//! Signaling-free WebRTC `DataChannel` transport for the direct
-//! local-play link (`/host` and `/connect`). It replaces the old raw-TCP
-//! adapter: instead of a TCP stream we bring up a real libdatachannel
-//! peer connection, but with **no signaling exchange whatsoever**.
+//! Signaling-free WebRTC transport for the direct local-play link (`/host` and
+//! `/connect`): a peer connection with **no signaling exchange whatsoever**.
 //!
-//! Normally the two peers swap SDP (ICE ufrag/pwd + DTLS fingerprint +
-//! candidates) through a signaling server. Here both sides instead
-//! *fabricate* each other's description from constants they already
-//! agree on:
+//! Normally the two peers swap descriptions (ICE credentials, the DTLS
+//! certificate's fingerprint, candidates) through a signaling server. Here each
+//! side knows what it needs of the other's beforehand:
 //!
-//! * **ICE credentials** are pinned to fixed values (see [`UFRAG_HOST`] /
-//!   [`UFRAG_CLIENT`] / [`ICE_PWD`]) via libdatachannel's
-//!   `LocalDescriptionInit`, so each side knows the other's ufrag/pwd up
-//!   front and ICE connectivity checks validate.
-//! * **The DTLS fingerprint** is unknowable without an exchange, so we
-//!   disable fingerprint verification ([`RtcConfig::disable_fingerprint_verification`])
-//!   and put a dummy (but well-formed) `sha-256` fingerprint in the
-//!   fabricated SDP. The handshake still encrypts; it just doesn't pin
-//!   the cert.
-//! * **Addresses**: the host pins its UDP port (so the dialer knows where
-//!   to send), and the dialer's fabricated offer carries a single host
-//!   candidate for the typed `addr`. The host itself needs no remote
-//!   candidate — it learns the dialer from the incoming STUN check
-//!   (peer-reflexive).
+//! * **ICE credentials** are fixed ([`HOST`], [`CLIENT`]), so the connectivity
+//!   checks validate.
+//! * **The DTLS fingerprint** is unknowable without an exchange, so it isn't
+//!   checked. The connection is still encrypted; it just doesn't pin the
+//!   certificate.
+//! * **Addresses**: the host binds a UDP port of the user's choosing, and the
+//!   dialer is told where that is. The host learns the dialer's address from
+//!   its first check.
 //!
-//! Two data channels are pre-negotiated on fixed stream ids so there's no
-//! in-band DCEP handshake either: a reliable/ordered control channel (stream 0)
-//! and an unreliable/unordered in-match channel (stream 1) for the live
-//! `data::wire` datagrams. The peer connection must be kept alive by the caller
-//! for the channels' lifetime (see `netplay::NegotiationOutput`).
+//! The two data channels are pre-negotiated on fixed stream ids, as on the
+//! matchmaking path ([`super::channel`]).
 
 use super::channel::Channels;
-use datachannel_wrapper::{LocalDescriptionInit, PeerConnection, RtcConfig, SdpType, SessionDescription};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 
-/// Fixed local ICE ufrag for the host (offerer) side. Must be a valid
-/// ICE ufrag (>= 4 chars); both peers know both values.
-const UFRAG_HOST: &str = "tangoHost";
-/// Fixed local ICE ufrag for the dialing (answerer) side.
-const UFRAG_CLIENT: &str = "tangoClient";
-/// Shared ICE pwd. Must be a valid ICE pwd (>= 22 chars). Both sides use
-/// the same value — ICE only requires each peer to know the other's pwd,
-/// and a fixed shared secret satisfies that without an exchange.
-const ICE_PWD: &str = "tangoDirectNoSignalingPwd";
+/// Each side's ICE username fragment.
+const HOST: &str = "tangoHost";
+const CLIENT: &str = "tangoClient";
+/// Both sides' ICE password. ICE only requires each peer to know the other's.
+const PASSWORD: &str = "tangoDirectNoSignalingPwd";
 
-/// Build a fabricated remote SDP for the peer. `setup` is the DTLS role
-/// the *peer* advertises (`actpass` for an offer, `active` for an answer);
-/// `ufrag` is the peer's pinned ICE ufrag. `candidate` is an optional
-/// `a=candidate:` payload (host candidate for the dialer's view of the
-/// host; `None` when the host learns the peer reflexively).
-fn fabricate_sdp(sdp_type: SdpType, setup: &str, ufrag: &str, candidate: Option<&str>) -> SessionDescription {
-    // sha-256 fingerprint: 32 colon-joined hex byte pairs (95 chars). The
-    // value is a dummy — verification is disabled — but it must be
-    // well-formed or the SDP parser rejects it.
-    let fingerprint = ["AB"; 32].join(":");
+/// How long the dialer gives the host to answer.
+const DIAL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
 
-    let mut lines = vec![
-        "v=0".to_string(),
-        "o=rtc 0 0 IN IP4 127.0.0.1".to_string(),
-        "s=-".to_string(),
-        "t=0 0".to_string(),
-        "a=group:BUNDLE 0".to_string(),
-        "a=msid-semantic:WMS *".to_string(),
-        format!("a=fingerprint:sha-256 {fingerprint}"),
-        "m=application 9 UDP/DTLS/SCTP webrtc-datachannel".to_string(),
-        "c=IN IP4 0.0.0.0".to_string(),
-        "a=mid:0".to_string(),
-        "a=sendrecv".to_string(),
-        "a=sctp-port:5000".to_string(),
-        "a=max-message-size:262144".to_string(),
-        format!("a=setup:{setup}"),
-        format!("a=ice-ufrag:{ufrag}"),
-        format!("a=ice-pwd:{ICE_PWD}"),
-    ];
-    if let Some(candidate) = candidate {
-        lines.push(format!("a=candidate:{candidate}"));
-    }
-    lines.push("a=end-of-candidates".to_string());
-
-    // libdatachannel parses on \r\n line endings; trailing CRLF too.
-    let mut sdp = lines.join("\r\n");
-    sdp.push_str("\r\n");
-    SessionDescription { sdp_type, sdp }
-}
-
-/// Open both pre-negotiated data channels on a fresh peer connection (the
-/// reliable control channel + the unreliable in-match channel) and split each
-/// into our transport-agnostic Sender/Receiver, returning the peer connection
-/// so the caller can keep it alive.
-fn open_channels(mut pc: PeerConnection, is_offerer: bool) -> Channels {
-    let (label, init) = super::channel::control_channel();
-    let control_dc = pc
-        .create_data_channel(label, init)
-        .expect("create pre-negotiated control data channel");
-    let (label, init) = super::channel::in_match_channel();
-    let in_match_dc = pc
-        .create_data_channel(label, init)
-        .expect("create pre-negotiated in-match data channel");
-    Channels {
-        control: super::channel::control_pair(control_dc),
-        in_match: super::channel::data_pair(in_match_dc),
-        peer_conn: pc,
-        is_offerer,
-        // Fabricated SDP with fingerprint verification disabled, so the dummy
-        // fingerprint is meaningless; the direct path rebuilds via re-run, not a
-        // derived session_id. Leave the pair empty.
-        local_dtls_fingerprint: Vec::new(),
-        peer_dtls_fingerprint: Vec::new(),
-    }
-}
-
-/// Drain (and log) a peer connection's state changes for its lifetime. The
-/// event stream is otherwise unused on the direct path, so without this a
-/// drop's cause (ICE/SCTP tearing the link down) is invisible. The task ends
-/// when the connection is dropped (the event sender goes away).
-fn spawn_state_logger(mut events: datachannel_wrapper::EventReceiver) {
-    tokio::spawn(async move {
-        while let Some(ev) = futures::StreamExt::next(&mut events).await {
-            if let datachannel_wrapper::PeerConnectionEvent::ConnectionStateChange(state) = ev {
-                log::info!("pvp peer connection state: {state:?}");
-            }
-        }
-    });
-}
-
-/// Host side: pin the UDP `port`, offer with fixed ICE creds, and accept
-/// the dialer reflexively. Returns once the descriptions are set; the
-/// channels open asynchronously and the first `send` blocks until they do.
-pub async fn host(port: u16) -> std::io::Result<Channels> {
-    let (pc, events) = PeerConnection::new(RtcConfig {
-        disable_fingerprint_verification: true,
-        // We drive setLocalDescription ourselves (with pinned ICE creds);
-        // an auto offer would race ahead with random creds.
-        disable_auto_negotiation: true,
-        // Pin the listen port so the dialer's fabricated host candidate
-        // can target it.
-        port_range: Some((port, port)),
+/// A connection of `ufrag`'s to `peer_ufrag`, on `bind`, with both channels.
+fn start(
+    bind: SocketAddr,
+    ufrag: &str,
+    peer_ufrag: &str,
+    dialed: Option<SocketAddr>,
+) -> Result<Channels, deacy::Error> {
+    let mut peer_conn = deacy::PeerConnection::new(deacy::Configuration {
+        native: deacy::Options {
+            bind: Some(bind),
+            ice_credentials: Some((ufrag.to_owned(), PASSWORD.to_owned())),
+            skip_fingerprint_check: true,
+            checks_for: DIAL_TIMEOUT,
+        },
         ..Default::default()
     })?;
-    spawn_state_logger(events);
-
-    let mut channels = open_channels(pc, true);
-
-    channels.peer_conn.set_local_description(
-        SdpType::Offer,
-        Some(&LocalDescriptionInit {
-            ice_ufrag: Some(UFRAG_HOST.to_string()),
-            ice_pwd: Some(ICE_PWD.to_string()),
-        }),
-    )?;
-    // The dialer answers as the DTLS client (`active`); no candidate — we
-    // learn its address from the incoming connectivity check.
-    channels
-        .peer_conn
-        .set_remote_description(fabricate_sdp(SdpType::Answer, "active", UFRAG_CLIENT, None))?;
-
-    Ok(channels)
+    let (label, options) = super::channel::control_channel();
+    let control = peer_conn.create_channel(label, options)?;
+    let (label, options) = super::channel::in_match_channel();
+    let in_match = peer_conn.create_channel(label, options)?;
+    peer_conn.start_direct(peer_ufrag, PASSWORD, dialed.is_some())?;
+    if let Some(addr) = dialed {
+        peer_conn.add_remote_candidate(&format!(
+            "candidate:1 1 udp 2122260223 {} {} typ host",
+            addr.ip(),
+            addr.port()
+        ))?;
+    }
+    Ok(Channels::new(
+        peer_conn,
+        [control, in_match],
+        Vec::new(),
+        dialed.is_none(),
+    ))
 }
 
-/// Dialer side: fabricate the host's offer (carrying a host candidate for
-/// `addr`), then answer with fixed ICE creds.
+/// Host side: listen on UDP `port` for the dialer, for as long as it takes.
+/// Returns at once; the channels open when the dialer comes, and the first
+/// `send` waits until they do.
+pub async fn host(port: u16) -> std::io::Result<Channels> {
+    start((Ipv6Addr::UNSPECIFIED, port).into(), HOST, CLIENT, None).map_err(std::io::Error::other)
+}
+
+/// Dialer side: dial the host at `addr`. Returns at once, like [`host`].
 pub async fn connect(addr: &str) -> std::io::Result<Channels> {
-    // Resolve the typed address into a concrete host candidate.
-    let sock = tokio::net::lookup_host(addr)
+    let addr = tokio::net::lookup_host(addr)
         .await?
         .next()
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "could not resolve address"))?;
-    let candidate = host_candidate(&sock);
-
-    let (pc, events) = PeerConnection::new(RtcConfig {
-        disable_fingerprint_verification: true,
-        // We drive setLocalDescription ourselves (with pinned ICE creds);
-        // an auto offer would race ahead with random creds and make us an
-        // offerer instead of the answerer.
-        disable_auto_negotiation: true,
-        ..Default::default()
-    })?;
-    spawn_state_logger(events);
-
-    let mut channels = open_channels(pc, false);
-
-    // The host offers as `actpass`; we become the DTLS client by answering
-    // `active`. Set the remote offer first, then generate our answer.
-    channels.peer_conn.set_remote_description(fabricate_sdp(
-        SdpType::Offer,
-        "actpass",
-        UFRAG_HOST,
-        Some(&candidate),
-    ))?;
-    channels.peer_conn.set_local_description(
-        SdpType::Answer,
-        Some(&LocalDescriptionInit {
-            ice_ufrag: Some(UFRAG_CLIENT.to_string()),
-            ice_pwd: Some(ICE_PWD.to_string()),
-        }),
-    )?;
-
-    Ok(channels)
-}
-
-/// Format an `a=candidate:` payload (everything after `a=candidate:`) for
-/// a single UDP host candidate at `sock`.
-fn host_candidate(sock: &std::net::SocketAddr) -> String {
-    // foundation=1, component=1 (RTP), udp, an arbitrary host-typed
-    // priority. libjuice resolves the rest from the connectivity check.
-    format!("1 1 udp 2122260223 {} {} typ host", sock.ip(), sock.port())
+    let bind = match addr {
+        SocketAddr::V4(_) => (Ipv4Addr::UNSPECIFIED, 0).into(),
+        SocketAddr::V6(_) => (Ipv6Addr::UNSPECIFIED, 0).into(),
+    };
+    start(bind, CLIENT, HOST, Some(addr)).map_err(std::io::Error::other)
 }
 
 /// Synthetic skew A/B measurement, transport-stack-agnostic: everything it
