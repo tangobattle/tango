@@ -110,7 +110,8 @@ pub mod derive;
 // bytes — the file the game itself calls most recently saved — so the
 // choice travels inside `save_data` and priming reads it there on both
 // peers.
-// (Still 0x56: the WebRTC stack is deacy, str0m again, in libdatachannel's
-// place. The channels keep their pre-agreed stream ids, and the two connect to
-// each other, by link code and directly.)
-pub const PROTOCOL_VERSION: u32 = 0x56;
+// 0x57: the WebRTC stack is deacy, str0m again, in libdatachannel's place.
+// The wire format is untouched, the channels keep their pre-agreed stream
+// ids, and the two stacks do connect to each other; the number keeps a match
+// on one of them.
+pub const PROTOCOL_VERSION: u32 = 0x57;
