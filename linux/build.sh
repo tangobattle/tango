@@ -39,11 +39,11 @@ objcopy --only-keep-debug "${appdir}/usr/bin/tango" "dist/tango-${target_arch}-l
 objcopy --strip-debug --add-gnu-debuglink="dist/tango-${target_arch}-linux.debug" "${appdir}/usr/bin/tango"
 
 # Build the AppImage, and the update package and feed the installed app
-# downloads. (zstd, or gzip, vpk's own choice: vpk's AppImage runtime can
-# open no other squashfs. One packed with xz starts nowhere.)
+# downloads. (gzip, not xz, vpk's only other choice: its AppImage runtime
+# can't open that, and Tango would start nowhere.)
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' tango/Cargo.toml | head -n 1)
 vpk pack --packId net.n1gp.Tango --packVersion "$version" --packTitle Tango --packAuthors "The Tango Developers" \
-    --packDir "$appdir" --mainExe tango --icon tango/src/icon.png --compression zstd \
+    --packDir "$appdir" --mainExe tango --icon tango/src/icon.png --compression gzip \
     --channel "$channel" --runtime "$channel" --outputDir tango_linux_workdir/releases
 # The runtime can open what it was given.
 (cd tango_linux_workdir && ./releases/*.AppImage --appimage-extract AppRun && test -x squashfs-root/AppRun)
