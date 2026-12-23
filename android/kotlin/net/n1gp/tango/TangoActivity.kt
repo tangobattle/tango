@@ -1,11 +1,15 @@
 package net.n1gp.tango
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.system.Os
 import android.text.Editable
 import android.text.InputType
 import android.text.Selection
+import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -57,6 +61,15 @@ class TangoActivity : GameActivity() {
     fun keepAwake(on: Boolean) = runOnUiThread {
         val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         if (on) window.addFlags(flag) else window.clearFlags(flag)
+    }
+
+    /** A web page opened (called by the app, on its own thread). */
+    fun openUrl(url: String) = runOnUiThread {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: ActivityNotFoundException) {
+            Log.w("tango", "opening $url: $e")
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = Gamepads.take(event) || super.dispatchKeyEvent(event)

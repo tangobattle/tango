@@ -1,6 +1,5 @@
 //! Android: the activity (`android/kotlin`, a GameActivity), which loads the
-//! app as a library and calls [`android_main`]; and what the app asks of
-//! Java's side of it, `TangoFiles` and the activity itself.
+//! app as a library and calls [`android_main`]; and what the app asks of it.
 //!
 //! Android gives the activity a window to draw in only while it is in front.
 //! Slint makes the app's window as soon as its loop runs, and keeps it: so
@@ -9,16 +8,15 @@
 //! (`SLINT_DESTROY_WINDOW_ON_HIDE`, which the activity sets).
 
 use super::Folders;
-use crate::host::Picked;
 use i_slint_backend_winit::winit::platform::android::activity::AndroidApp;
 use i_slint_backend_winit::winit::platform::android::EventLoopBuilderExtAndroid;
 use i_slint_backend_winit::{winit, BackendBuilder, SlintEvent};
-use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
-use jni::sys::{jint, jlong};
-use jni::{jni_sig, jni_str, Env, EnvUnowned, NativeMethod};
+use jni::objects::{JObject, JString, JValue};
+use jni::sys::jint;
+use jni::{jni_sig, jni_str, Env, EnvUnowned};
 use slint::platform::{Key, WindowEvent};
 use slint::ComponentHandle;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
 static ACTIVITY: OnceLock<AndroidApp> = OnceLock::new();
@@ -41,7 +39,7 @@ struct Typed {
 /// The app, on a thread of its own, until the activity is gone.
 #[no_mangle]
 fn android_main(activity: AndroidApp) {
-    // (What else asks for the activity, anypad and cpal, finds it there:
+    // (What else asks for the activity, anypad, cpal and tayne, finds it there:
     // android-activity put the application there, which has no window.)
     // SAFETY: the VM is the process's, and the activity a global reference
     // GameActivity holds; nothing else runs yet.
@@ -64,44 +62,6 @@ fn java<T>(call: impl FnOnce(&mut Env, &JObject) -> jni::errors::Result<T>) -> R
         call(env, &activity)
     })
     .map_err(|e: jni::errors::Error| e.to_string())
-}
-
-/// `TangoFiles`, by the activity's class loader (a native thread's own finds
-/// only the system's classes), with what it calls here.
-fn files<'local>(env: &mut Env<'local>, activity: &JObject) -> jni::errors::Result<JClass<'local>> {
-    let loader = env
-        .call_method(
-            activity,
-            jni_str!("getClassLoader"),
-            jni_sig!("()Ljava/lang/ClassLoader;"),
-            &[],
-        )?
-        .l()?;
-    let name = env.new_string("net.n1gp.tango.TangoFiles")?;
-    let class = env
-        .call_method(
-            &loader,
-            jni_str!("loadClass"),
-            jni_sig!("(Ljava/lang/String;)Ljava/lang/Class;"),
-            &[JValue::Object(&name)],
-        )?
-        .l()?;
-    let class = env.cast_local::<JClass>(class)?;
-    // SAFETY: the functions take what their signatures say.
-    unsafe {
-        env.register_native_methods(
-            &class,
-            &[
-                NativeMethod::from_raw_parts(
-                    jni_str!("read"),
-                    jni_str!("(JLjava/lang/String;[B)V"),
-                    read as *mut std::ffi::c_void,
-                ),
-                NativeMethod::from_raw_parts(jni_str!("done"), jni_str!("(J)V"), done as *mut std::ffi::c_void),
-            ],
-        )?;
-    }
-    Ok(class)
 }
 
 /// One of `Context`'s folders.
@@ -220,88 +180,17 @@ fn type_in() {
     }
 }
 
-/// The files a picker's reading so far, by request.
-static READ: Mutex<Vec<(u64, Picked)>> = Mutex::new(vec![]);
-
-pub fn pick_files(request: u64) -> Result<(), String> {
-    java(|env, activity| {
-        let class = files(env, activity)?;
-        env.call_static_method(
-            &class,
-            jni_str!("open"),
-            jni_sig!("(Landroid/app/Activity;J)V"),
-            &[JValue::Object(activity), JValue::Long(request as jlong)],
-        )?;
-        Ok(())
-    })
-}
-
-pub fn picker_closed(_request: u64) {}
-
-/// `TangoFiles.read`: one of the files picked.
-extern "system" fn read<'local>(
-    mut env: EnvUnowned<'local>,
-    _class: JClass<'local>,
-    request: jlong,
-    name: JString<'local>,
-    bytes: JByteArray<'local>,
-) {
-    env.with_env(|env| -> jni::errors::Result<()> {
-        let name = name.try_to_string(env)?;
-        let bytes = env.convert_byte_array(&bytes)?;
-        READ.lock().unwrap().push((request as u64, Picked { name, bytes }));
-        Ok(())
-    })
-    .resolve::<jni::errors::LogErrorAndDefault>();
-}
-
-/// `TangoFiles.done`: that was all of them, or the picker was dismissed.
-extern "system" fn done<'local>(_env: EnvUnowned<'local>, _class: JClass<'local>, request: jlong) {
-    let mut read = READ.lock().unwrap();
-    let (these, others) = std::mem::take(&mut *read)
-        .into_iter()
-        .partition::<Vec<_>, _>(|(r, _)| *r == request as u64);
-    *read = others;
-    drop(read);
-    super::picked(request as u64, these.into_iter().map(|(_, file)| file).collect());
-}
-
-/// Call one of `TangoFiles`' functions of a string.
-fn tell(name: &'static jni::strings::JNIStr, text: &str) -> Result<(), String> {
-    java(|env, activity| {
-        let class = files(env, activity)?;
-        let text = env.new_string(text)?;
-        env.call_static_method(
-            &class,
-            name,
-            jni_sig!("(Landroid/app/Activity;Ljava/lang/String;)V"),
-            &[JValue::Object(activity), JValue::Object(&text)],
-        )?;
-        Ok(())
-    })
-}
-
-/// Ask where to save a file, and copy it there.
-pub fn hand_over(file: &Path) {
-    if let Err(e) = tell(jni_str!("save"), &file.to_string_lossy()) {
-        log::warn!("the save dialog didn't open for {}: {e}", file.display());
-    }
-}
-
-pub fn copy_text(text: &str) -> Result<(), String> {
-    tell(jni_str!("copyText"), text)
-}
-
-/// (The clipboard has a picture as a file it can read.)
-pub fn copy_png(png: &[u8]) -> Result<(), String> {
-    let file = super::folders().cache.join("clipboard").join("tango.png");
-    std::fs::create_dir_all(file.parent().unwrap()).map_err(|e| e.to_string())?;
-    std::fs::write(&file, png).map_err(|e| e.to_string())?;
-    tell(jni_str!("copyImage"), &file.to_string_lossy())
-}
-
 pub fn open_url(url: &str) -> Result<(), String> {
-    tell(jni_str!("openUrl"), url)
+    java(|env, activity| {
+        let url = env.new_string(url)?;
+        env.call_method(
+            activity,
+            jni_str!("openUrl"),
+            jni_sig!("(Ljava/lang/String;)V"),
+            &[JValue::Object(&url)],
+        )?;
+        Ok(())
+    })
 }
 
 /// Keep the screen from dimming, or let it.

@@ -1,5 +1,5 @@
 //! What the app asks of the system it runs on, said once for all: a
-//! desktop (threads, the file manager, the clipboard crate), a phone (see
+//! desktop (threads, the file manager), a phone (see
 //! [`crate::phone`]) or a browser (see [`crate::web`]).
 
 use std::path::Path;
@@ -130,21 +130,18 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     return opener::reveal(path).map_err(|e| e.to_string());
     #[cfg(phone)]
     {
-        let copy = crate::phone::outgoing(path).map_err(|e| e.to_string())?;
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let copy = tayne::files::outgoing(&name).map_err(|e| e.to_string())?;
         std::fs::copy(path, &copy).map_err(|e| e.to_string())?;
-        crate::phone::hand_over(&copy);
+        tayne::files::hand_over(&copy);
         Ok(())
     }
     #[cfg(target_arch = "wasm32")]
     {
         use tango_library::storage::Storage as _;
         let bytes = crate::library::STORAGE.read(path).map_err(|e| e.to_string())?;
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        crate::web::download(&bytes, &name);
-        Ok(())
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        tayne::files::send(&name, &bytes).map_err(|e| e.to_string())
     }
 }
 
@@ -156,74 +153,20 @@ pub struct Picked {
 }
 
 /// Ask for files, through the system's own picker, with no filter (see
-/// `app::files`). Nothing comes back if it is dismissed.
+/// `app::files`). None come back if it is dismissed.
 #[cfg(not(desktop))]
-pub async fn pick_files() -> Vec<Picked> {
-    #[cfg(phone)]
-    return crate::phone::pick_files().await;
-    #[cfg(target_arch = "wasm32")]
-    return crate::web::pick_files().await;
-}
-
-/// The clipboard, reached the first time it's wanted.
-#[derive(Default)]
-pub struct Clipboard {
-    #[cfg(desktop)]
-    inner: std::cell::RefCell<Option<arboard::Clipboard>>,
-}
-
-impl Clipboard {
-    pub fn text(&self, text: String) -> Result<(), String> {
-        #[cfg(desktop)]
-        return self.with(|c| c.set_text(text));
-        #[cfg(phone)]
-        return crate::phone::copy_text(&text);
-        #[cfg(target_arch = "wasm32")]
-        return crate::web::copy_text(&text);
-    }
-
-    /// `text`, and `html` where the clipboard keeps both (pasted where
-    /// formatting goes, the table comes with it).
-    pub fn rich_text(&self, text: String, html: String) -> Result<(), String> {
-        #[cfg(desktop)]
-        return self.with(|c| c.set_html(html, Some(text)));
-        #[cfg(not(desktop))]
-        {
-            let _ = html;
-            self.text(text)
+pub fn pick_files() -> impl std::future::Future<Output = std::io::Result<Vec<Picked>>> {
+    let chosen = tayne::files::open(tayne::files::Filter {
+        kind: "",
+        extensions: &[],
+    });
+    async move {
+        let mut picked = vec![];
+        for file in chosen.await? {
+            let name = file.name().to_string();
+            let bytes = file.read().await?;
+            picked.push(Picked { name, bytes });
         }
-    }
-
-    pub fn image(&self, picture: image::RgbaImage) -> Result<(), String> {
-        #[cfg(desktop)]
-        {
-            self.with(|c| {
-                c.set_image(arboard::ImageData {
-                    width: picture.width() as usize,
-                    height: picture.height() as usize,
-                    bytes: picture.into_raw().into(),
-                })
-            })
-        }
-        #[cfg(not(desktop))]
-        {
-            let mut png = vec![];
-            picture
-                .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-                .map_err(|e| e.to_string())?;
-            #[cfg(phone)]
-            return crate::phone::copy_png(&png);
-            #[cfg(target_arch = "wasm32")]
-            return crate::web::copy_png(&png);
-        }
-    }
-
-    #[cfg(desktop)]
-    fn with(&self, put: impl FnOnce(&mut arboard::Clipboard) -> Result<(), arboard::Error>) -> Result<(), String> {
-        let mut clipboard = self.inner.borrow_mut();
-        if clipboard.is_none() {
-            *clipboard = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
-        }
-        put(clipboard.as_mut().unwrap()).map_err(|e| e.to_string())
+        Ok(picked)
     }
 }

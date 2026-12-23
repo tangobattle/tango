@@ -45,7 +45,6 @@ default-members = [
 # only the features they need. Keep this list alphabetical.
 [workspace.dependencies]
 anyhow = "1"
-arboard = { version = "3", default-features = false }
 # The sound's output device, shared with Nettai.
 audial = { git = "https://github.com/tangobattle/audial" }
 async-trait = "0.1"
@@ -87,7 +86,7 @@ rand = "0.8"
 rand_pcg = { version = "0.3", features = ["serde1"] }
 rennet = { git = "https://github.com/tangobattle/rennet" }
 reqwest = { version = "0.12", default-features = false, features = ["http2", "system-proxy"] }
-rfd = "0.14"
+rfd = "0.15"
 semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

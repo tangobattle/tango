@@ -837,14 +837,14 @@ impl App {
                 .parent()
                 .map(Path::to_path_buf)
                 .unwrap_or_else(|| self.config.library.replays_path());
-            let chosen = rfd::AsyncFileDialog::new()
-                .set_directory(&folder)
-                .set_file_name(format!("{stem}.{ext}"))
-                .add_filter(ext.to_uppercase(), &[ext])
-                .save_file();
+            let kind = tayne::files::Filter {
+                kind: &ext.to_uppercase(),
+                extensions: &[ext],
+            };
+            let chosen = tayne::files::choose_save(kind, &format!("{stem}.{ext}"), Some(&folder));
             self.after_here(chosen, move |app, chosen| {
                 if let Some(output) = chosen {
-                    app.render_to(replay, output.path().to_path_buf());
+                    app.render_to(replay, output);
                 }
             });
         }
@@ -943,7 +943,7 @@ impl App {
             result: None,
         });
         #[cfg(phone)]
-        let output = match crate::phone::outgoing(&output) {
+        let output = match tayne::files::outgoing(&output.to_string_lossy()) {
             Ok(output) => output,
             Err(e) => {
                 if let Some(job) = self.replays.render.shown_mut() {
@@ -1031,10 +1031,9 @@ impl App {
                 }
             };
             let rendered: Result<Vec<u8>, tango_replay_renderer::Error> = rendered.await;
-            let result = rendered.map_err(in_words).map(|bytes| {
-                let name = output.to_string_lossy();
-                crate::web::download(&bytes, &name);
-                output
+            let result = rendered.map_err(in_words).and_then(|bytes| {
+                let sent = tayne::files::send(&output.to_string_lossy(), &bytes);
+                sent.map(|()| output).map_err(|e| e.to_string())
             });
             let _ = tell.send(Ok(result));
         });
@@ -1057,7 +1056,7 @@ impl App {
                             }
                             #[cfg(phone)]
                             if let Ok(video) = &result {
-                                crate::phone::hand_over(video);
+                                tayne::files::hand_over(video);
                             }
                             job.result = Some(result);
                             true

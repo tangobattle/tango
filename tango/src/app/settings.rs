@@ -450,12 +450,10 @@ impl App {
     /// Ask where the data is to be kept, and keep it there.
     #[cfg(desktop)]
     fn change_data_folder(&mut self) {
-        let chosen = rfd::AsyncFileDialog::new()
-            .set_directory(&self.config.library.data_path)
-            .pick_folder();
+        let chosen = tayne::files::choose_folder(Some(&self.config.library.data_path));
         self.after_here(chosen, |app, chosen| {
             if let Some(folder) = chosen {
-                app.data_folder_chosen(folder.path().to_path_buf());
+                app.data_folder_chosen(folder);
             }
         });
     }

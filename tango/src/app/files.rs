@@ -29,9 +29,14 @@ impl App {
     pub(super) fn add_files(&mut self) {
         let library = self.config.library.clone();
         self.after_here(crate::host::pick_files(), move |app, picked| {
-            if picked.is_empty() {
-                return;
-            }
+            let picked = match picked {
+                Ok(picked) if picked.is_empty() => return,
+                Ok(picked) => picked,
+                Err(e) => {
+                    log::error!("no files were picked: {e}");
+                    return;
+                }
+            };
             let filed: Vec<Filed> = picked
                 .into_iter()
                 .map(|file| file_one(&library, &file.name, file.bytes))

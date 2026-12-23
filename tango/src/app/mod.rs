@@ -154,7 +154,7 @@ pub struct App {
     editing: Option<edit::Editing>,
     patches: patches::Patches,
     replays: replays::Replays,
-    clipboard: crate::host::Clipboard,
+    clipboard: tayne::clipboard::Clipboard,
     copied: slint::Timer,
     /// The name being typed in a question.
     name: String,
@@ -1901,7 +1901,7 @@ impl App {
 
     /// Copy words: the link code, said copied on its button for a moment.
     fn copy_text(&mut self, text: String) {
-        if let Err(e) = self.clipboard.text(text) {
+        if let Err(e) = self.clipboard.text(&text) {
             log::error!("nothing was copied: {e}");
             return;
         }
@@ -1939,9 +1939,9 @@ impl App {
         };
         let Some(picture) = picture else { return false };
         let done = match picture {
-            Ok(picture) => self.clipboard.image(picture),
-            Err((text, Some(html))) => self.clipboard.rich_text(text, html),
-            Err((text, None)) => self.clipboard.text(text),
+            Ok(picture) => self.clipboard.picture(picture.width(), picture.into_raw()),
+            Err((text, Some(html))) => self.clipboard.rich_text(&text, &html),
+            Err((text, None)) => self.clipboard.text(&text),
         };
         if let Err(e) = done {
             log::error!("nothing was copied: {e}");

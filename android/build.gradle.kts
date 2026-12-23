@@ -3,7 +3,7 @@
 //   tango.out                          target/android: jniLibs/, assets/, res/ (the icon); this build's own go in gradle/
 //   tango.version, tango.versionCode   the version, and its number
 //   tango.anypad                       anypad's android folder (its Kotlin), where cargo has that crate's source
-//   tango.kickup                       kickup's, likewise
+//   tango.kickup, tango.tayne          kickup's and tayne's, likewise
 //   tango.keystore, tango_keystorePassword, tango.keyAlias   the key it is signed with
 plugins {
     id("com.android.application") version "9.5.0"
@@ -30,7 +30,7 @@ android {
 
     sourceSets["main"].apply {
         manifest.srcFile("AndroidManifest.xml")
-        kotlin.srcDirs(file("kotlin"), file(setting("tango.anypad")), file(setting("tango.kickup")))
+        kotlin.srcDirs(file("kotlin"), file(setting("tango.anypad")), file(setting("tango.kickup")), file(setting("tango.tayne")))
         jniLibs.srcDir(out.resolve("jniLibs"))
         assets.srcDir(out.resolve("assets"))
         res.srcDirs(file("res"), out.resolve("res"))

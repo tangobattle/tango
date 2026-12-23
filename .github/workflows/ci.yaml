@@ -275,14 +275,15 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
           out="$PWD/target/android"
-          anypad=$(cargo metadata --format-version 1 | jq -r '.packages[] | select(.name == "anypad").manifest_path')
+          kotlin() { dirname "$(cargo metadata --format-version 1 | jq -r ".packages[] | select(.name == \"$1\").manifest_path")"; }
           mkdir -p "$out/jniLibs" "$out/assets" "$out/res/mipmap-xxxhdpi"
           cp tango/src/icon.png "$out/res/mipmap-xxxhdpi/ic_launcher.png"
           "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$out/check.keystore" -storepass android \
             -alias check -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Tango check"
           export ORG_GRADLE_PROJECT_tango_keystorePassword=android
           android/gradlew --project-dir android --quiet assembleRelease -Ptango.out="$out" \
-            -Ptango.version=0.0.0 -Ptango.versionCode=1 -Ptango.anypad="$(dirname "$anypad")/android" \
+            -Ptango.version=0.0.0 -Ptango.versionCode=1 -Ptango.anypad="$(kotlin anypad)/android" \
+            -Ptango.kickup="$(kotlin kickup)/android" -Ptango.tayne="$(kotlin tayne)/android" \
             -Ptango.keystore="$out/check.keystore" -Ptango.keyAlias=check
 
   check-ios:

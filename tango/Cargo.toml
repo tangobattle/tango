@@ -65,7 +65,7 @@ slint = { workspace = true, features = ["unstable-fontique-012"] }
 # for Android. The version `slint` itself takes.
 i-slint-backend-winit = { version = "=1.19.1", default-features = false }
 tango-patch.workspace = true
-tayne.workspace = true
+tayne = { workspace = true, features = ["pictures"] }
 thiserror.workspace = true
 # Channels only, everywhere; the runtime isn't a page's (below).
 tokio = { workspace = true, features = ["sync"] }
@@ -84,7 +84,6 @@ tokio = { workspace = true, features = ["rt-multi-thread", "sync", "fs", "io-uti
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))'.dependencies]
 # (The software renderer is for machines whose GPU can't draw the window.)
 slint = { workspace = true, features = ["renderer-software", "unstable-winit-030"] }
-arboard = { workspace = true, features = ["image-data"] }
 directories-next.workspace = true
 opener = { workspace = true, features = ["reveal"] }
 rfd.workspace = true
@@ -100,16 +99,13 @@ minidumper = "0.8"
 libc = "0.2"
 arrayvec = "0.7"
 
-# iOS (`ios/build.sh`): UIKit's pickers, share sheet and pasteboard, and the
-# window's scene (src/phone/ios.rs).
+# iOS (`ios/build.sh`): the window's scene (src/phone/ios.rs).
 [target.'cfg(target_os = "ios")'.dependencies]
 # (Slint draws with Skia there, on Metal, and builds only told so.)
 i-slint-backend-winit = { version = "=1.19.1", default-features = false, features = ["renderer-skia"] }
 objc2 = "0.6"
-objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSError", "NSObject", "NSSet", "NSString", "NSURL"] }
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "objc2-uniform-type-identifiers", "UIActivity", "UIActivityViewController", "UIApplication", "UIDocumentPickerViewController", "UIOpenURLContext", "UIPasteboard", "UIPopoverPresentationController", "UIPresentationController", "UIResponder", "UIScene", "UISceneDefinitions", "UISceneOptions", "UISceneSession", "UIView", "UIViewController", "UIWindow", "UIWindowScene"] }
-objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType", "UTCoreTypes"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSEnumerator", "NSObject", "NSSet", "NSString", "NSURL"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "UIApplication", "UIOpenURLContext", "UIResponder", "UIScene", "UISceneDefinitions", "UISceneOptions", "UISceneSession", "UIView", "UIWindow", "UIWindowScene"] }
 
 # Android (`android/build.sh`): the activity, whose event loop winit's is,
 # and Java's side of it, through JNI (src/phone/android.rs).
@@ -145,10 +141,8 @@ web-sys = { version = "0.3", features = [
     "Event",
     "EventTarget",
     "File",
-    "FileList",
     "FocusEvent",
     "Headers",
-    "HtmlAnchorElement",
     "HtmlCanvasElement",
     "HtmlElement",
     "HtmlInputElement",

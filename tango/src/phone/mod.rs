@@ -1,10 +1,8 @@
 //! The app on a phone: how it starts, and what it asks of iOS (`ios.rs`)
 //! and Android (`android.rs`), said once for both.
 //!
-//! A phone's app has folders only it sees. Files come in through the
-//! system's picker, copied; and go out made whole in a folder of their own
-//! ([`outgoing`]) and handed over: to iOS's share sheet, or Android's save
-//! dialog.
+//! A phone's app has folders only it sees. Files come in and go out through
+//! the system's own dialogs (`tayne::files`).
 
 #[cfg(target_os = "android")]
 mod android;
@@ -16,16 +14,15 @@ use android as system;
 #[cfg(target_os = "ios")]
 use ios as system;
 
-pub use system::{copy_png, copy_text, hand_over, keep_awake, open_url, safe_area};
+pub use system::{keep_awake, open_url, safe_area};
 
-use crate::host::Picked;
 use i_slint_backend_winit::winit;
 use i_slint_backend_winit::{CustomApplicationHandler, EventResult};
 use slint::ComponentHandle;
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 use std::time::Duration;
 use tango_window::AppWindow;
 
@@ -41,41 +38,6 @@ pub struct Folders {
 pub fn folders() -> Folders {
     static FOLDERS: OnceLock<Folders> = OnceLock::new();
     FOLDERS.get_or_init(system::folders).clone()
-}
-
-/// Where a file to be handed over is made: named as `file` is, in a folder
-/// that is emptied as the app starts.
-pub fn outgoing(file: &Path) -> std::io::Result<PathBuf> {
-    let folder = folders().cache.join("outgoing");
-    std::fs::create_dir_all(&folder)?;
-    Ok(folder.join(file.file_name().unwrap_or_default()))
-}
-
-/// The pickers that are up, each waiting for its files.
-static ASKED: Mutex<Vec<(u64, futures::channel::oneshot::Sender<Vec<Picked>>)>> = Mutex::new(vec![]);
-
-/// Ask for files, through the system's picker. Nothing comes back if it is
-/// dismissed.
-pub async fn pick_files() -> Vec<Picked> {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    let request = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let (tell, told) = futures::channel::oneshot::channel();
-    ASKED.lock().unwrap().push((request, tell));
-    if let Err(e) = system::pick_files(request) {
-        log::warn!("the file picker didn't open: {e}");
-        picked(request, vec![]);
-    }
-    let files = told.await.unwrap_or_default();
-    system::picker_closed(request);
-    files
-}
-
-/// The picker of `request` was answered, on any thread.
-fn picked(request: u64, files: Vec<Picked>) {
-    let mut asked = ASKED.lock().unwrap();
-    if let Some(at) = asked.iter().position(|(r, _)| *r == request) {
-        let _ = asked.remove(at).1.send(files);
-    }
 }
 
 thread_local! {
@@ -118,7 +80,6 @@ fn try_run() -> Result<(), crate::Error> {
         .with_custom_application_handler(Box::new(LifeCycle::default()))
         .build()?;
     slint::platform::set_platform(Box::new(backend)).map_err(|e| slint::PlatformError::Other(e.to_string()))?;
-    let _ = std::fs::remove_dir_all(folders().cache.join("outgoing"));
 
     let config = crate::config::Config::load(&crate::library::STORAGE);
     let window = crate::open(config, None)?;
