@@ -63,7 +63,7 @@ type Held = Box<dyn Session>;
 pub struct Running {
     pub kind: Kind,
     session: Option<Held>,
-    binding: Option<audio::Binding>,
+    sound: Option<audial::Playing>,
     threads: Vec<std::thread::JoinHandle<()>>,
     /// Holds a game played alone, whatever else pauses it.
     #[cfg(not(target_arch = "wasm32"))]
@@ -76,16 +76,18 @@ impl Running {
         kind: Kind,
         session: impl Session + tango_platform::WasmNotSend,
         stream: audio::Stream,
-        binder: &audio::LateBinder,
+        output: Option<&audial::Output>,
     ) -> Running {
-        let binding = binder
-            .bind(Some(Box::new(stream)))
-            .inspect_err(|e| log::warn!("the game's sound: {e}"))
-            .ok();
+        // (A page's sound may start now, from what the player did.)
+        #[cfg(target_arch = "wasm32")]
+        if let Some(output) = output {
+            output.resume();
+        }
+        let sound = output.map(|output| output.play(audio::output::Resampler::new(stream)));
         Running {
             kind,
             session: Some(Box::new(session)),
-            binding,
+            sound,
             threads: vec![],
             #[cfg(not(target_arch = "wasm32"))]
             hold: std::sync::Arc::new(tango_session::PauseGate::new(false)),
@@ -179,7 +181,7 @@ impl Drop for Running {
         #[cfg(not(target_arch = "wasm32"))]
         self.hold.set(false);
         self.flush_save();
-        self.binding.take();
+        self.sound.take();
         self.session.take();
         // Wound down, not dropped: a match's replay gets its end.
         #[cfg(target_arch = "wasm32")]
@@ -225,7 +227,7 @@ impl SaveBackup {
 pub fn solo(
     catalog: &Catalog,
     config: &tango_library::config::Config,
-    binder: &audio::LateBinder,
+    output: Option<&audial::Output>,
     selection: &Selection,
 ) -> Result<Running, Error> {
     let resolved = catalog.resolver(&STORAGE, config).resolve(selection, None)?;
@@ -238,9 +240,9 @@ pub fn solo(
         // (The cart's clock is the real one, which a page has none of to
         // give a console: there it is set to the time now.)
         cfg!(target_arch = "wasm32").then(now),
-        binder.sample_rate(),
+        audio::MIX_SAMPLE_RATE,
     )?;
-    let mut running = Running::new(Kind::Solo, session, stream, binder);
+    let mut running = Running::new(Kind::Solo, session, stream, output);
     running.drive("tango-solo", driver)?;
     running.save = Some(SaveBackup {
         path: resolved.prepared.save_path,
@@ -256,7 +258,7 @@ pub fn solo(
 pub fn training(
     catalog: &Catalog,
     config: &tango_library::config::Config,
-    binder: &audio::LateBinder,
+    output: Option<&audial::Output>,
     selection: &Selection,
     snapshot: &[u8],
     opponent_shown: bool,
@@ -268,10 +270,10 @@ pub fn training(
         resolved.sram,
         now(),
         rand::random(),
-        binder.sample_rate(),
+        audio::MIX_SAMPLE_RATE,
     );
     session.set_opponent_visible(opponent_shown);
-    let mut running = Running::new(Kind::Training, session, stream, binder);
+    let mut running = Running::new(Kind::Training, session, stream, output);
     running.drive("tango-training", driver)?;
     Ok(running)
 }
@@ -280,7 +282,7 @@ pub fn training(
 pub fn replay(
     catalog: &Catalog,
     config: &tango_library::config::Config,
-    binder: &audio::LateBinder,
+    output: Option<&audial::Output>,
     path: &std::path::Path,
     opponent_shown: bool,
 ) -> Result<Running, Error> {
@@ -289,14 +291,14 @@ pub fn replay(
         resolved.games,
         resolved.roms,
         std::sync::Arc::new(recording),
-        binder.sample_rate(),
+        audio::MIX_SAMPLE_RATE,
         opponent_shown,
         // (No match analysis: the screen draws none.)
         false,
         vec![],
     )?;
     #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
-    let mut running = Running::new(Kind::Replay, session, stream, binder);
+    let mut running = Running::new(Kind::Replay, session, stream, output);
     // (In a page, the pump's: one driver that plays, chases a seek and
     // passes the keyframes by turns.)
     #[cfg(target_arch = "wasm32")]
@@ -419,10 +421,10 @@ pub async fn make_fight(
 
 /// Begin a fight made: its sound bound now, its pair booted on its
 /// thread's first turn.
-pub fn fight(parts: FightParts, binder: &audio::LateBinder, frame_delay: u32) -> Result<Running, Error> {
+pub fn fight(parts: FightParts, output: Option<&audial::Output>, frame_delay: u32) -> Result<Running, Error> {
     // (The delay may have changed while it was made.)
     parts.session.set_frame_delay(frame_delay);
-    let mut running = Running::new(Kind::Fight, parts.session, parts.stream, binder);
+    let mut running = Running::new(Kind::Fight, parts.session, parts.stream, output);
     running.drive("tango-fight", parts.boot)?;
     Ok(running)
 }

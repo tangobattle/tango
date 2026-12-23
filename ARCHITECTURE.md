@@ -177,7 +177,7 @@ chosen and shown.
 1. `session.rs` resolves ROMs, saves, and patches, constructs a portable
    session, and starts it: on a desktop on threads of its own, paced by
    deadlines; in a browser on the page's pump (`web/pump.rs`), advanced by
-   animation frames, a worker's heartbeat and the audio worklet's reports.
+   animation frames and a worker's heartbeat.
 2. A fight is made off the window's thread as the lobby hands it over
    (`make_fight`) and begun only if the lobby still wants it; the lobby
    stays visible meanwhile.
@@ -222,8 +222,8 @@ Post-match results survive session close so watching their replay can return
 to the results screen.
 
 In a browser, `web/storage.rs` keeps the files in IndexedDB with a copy in
-memory (so `Storage` stays synchronous), `web/audio.rs` is the audio
-worklet, and `web/pump.rs` holds the one running driver. The settings,
+memory (so `Storage` stays synchronous), and `web/pump.rs` holds the one
+running driver. The settings,
 saves and replays go through the same `Storage` as on a desktop; a fight's
 replay is kept in memory and written whole as the match lets it go.
 Pending match builds carry the lobby's handoff ticket, so a disconnect

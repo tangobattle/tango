@@ -172,7 +172,7 @@ impl App {
             self.library.catalog.clone(),
             self.config.library.clone(),
             self.config.language.clone(),
-            self.audio.sample_rate(),
+            crate::audio::MIX_SAMPLE_RATE,
             self.config.host.frame_delay,
             pre_match,
         );
@@ -188,7 +188,7 @@ impl App {
             app.fight.setups = std::mem::take(&mut parts.setups);
             app.fight.opponent_broken = std::mem::take(&mut parts.opponent_broken);
             app.fight.warnings_open = false;
-            match session::fight(parts, &app.audio, app.config.host.frame_delay) {
+            match session::fight(parts, app.audio.as_ref(), app.config.host.frame_delay) {
                 Ok(running) => {
                     app.begin(running);
                     app.show_warnings();

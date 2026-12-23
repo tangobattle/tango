@@ -1,26 +1,23 @@
 //! A game on the page's thread: its driver advanced by the time that has
-//! passed, the sound topped up, a replay's keyframes laid down in what a
+//! passed, a replay's keyframes laid down in what a
 //! frame leaves over.
 //!
 //! The desktop gives a driver a thread that sleeps to its pace. A page
-//! has one thread, so three things call [`pump_now`] instead, and each
+//! has one thread, so two things call [`pump_now`] instead, and each
 //! advances the game by however long it has been:
 //! - the animation frames, while the page is shown;
 //! - a worker's heartbeat (`web/tick-worker.js`), because a hidden page
 //!   gets no frames and its own timers fire once a second, which would
-//!   stall a match and drop its link;
-//! - the sound's reports from its worklet, which keep coming too.
+//!   stall a match and drop its link.
 //!
-//! The frames own the clock while they come: the others stay out unless a
+//! The frames own the clock while they come: the heartbeat stays out unless a
 //! frame is overdue, or the uneven beats would show as judder.
 
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
-use crate::audio::LateBinder;
 use crate::pace::Cadence;
 
 /// A game's driver, as the pump ticks it.
@@ -79,7 +76,7 @@ const MAX_TICKS_PER_PUMP: u32 = 8;
 /// Nor does it start another tick once it has taken this long: a game too
 /// slow for the computer runs slow, and the page still answers.
 const MAX_PUMP_MS: f64 = 32.0;
-/// How long without an animation frame before the others step in.
+/// How long without an animation frame before the heartbeat steps in.
 const FALLBACK_AFTER_MS: f64 = 50.0;
 /// The keyframe pass's share of a frame's leftover time, and its ceiling.
 const PREFETCH_FRAME_SHARE: f64 = 0.5;
@@ -103,10 +100,6 @@ struct Game {
 #[derive(Default)]
 struct Pump {
     game: RefCell<Option<Game>>,
-    /// Where the sound comes from (the app's one binder).
-    sound: RefCell<Option<LateBinder>>,
-    sink: RefCell<Option<Rc<RefCell<super::audio::Sink>>>>,
-    sink_asked: Cell<bool>,
     raf: RefCell<Option<Closure<dyn FnMut(f64)>>>,
     raf_pending: Cell<bool>,
     last_frame_ms: Cell<f64>,
@@ -115,11 +108,6 @@ struct Pump {
 
 thread_local! {
     static PUMP: Pump = Pump::default();
-}
-
-/// The sound the pump keeps the worklet fed from.
-pub fn sound_from(binder: LateBinder) {
-    PUMP.with(|p| *p.sound.borrow_mut() = Some(binder));
 }
 
 /// Run `driver` from now on, in place of any game before it.
@@ -136,7 +124,6 @@ pub fn start(driver: Box<dyn Driven>) {
         });
         p.last_frame_ms.set(f64::NEG_INFINITY);
     });
-    open_sound();
     super::wakelock::hold();
     schedule_frame();
     set_ticking(true);
@@ -153,33 +140,7 @@ pub fn stop() -> Option<Box<dyn Driven>> {
     let game = PUMP.with(|p| p.game.borrow_mut().take())?;
     set_ticking(false);
     super::wakelock::release();
-    if let Some(sink) = PUMP.with(|p| p.sink.borrow().clone()) {
-        // (The game's last sound mustn't play under the next.)
-        sink.borrow_mut().flush();
-    }
     (!game.over).then_some(game.driver)
-}
-
-/// The worklet, made on the first game: it has to be made from what the
-/// player did (a game starts from a key or a click), or it starts mute.
-fn open_sound() {
-    if let Some(sink) = PUMP.with(|p| p.sink.borrow().clone()) {
-        let mut sink = sink.borrow_mut();
-        sink.resume_if_suspended();
-        sink.prime();
-        return;
-    }
-    if PUMP.with(|p| p.sink_asked.replace(true)) {
-        return;
-    }
-    wasm_bindgen_futures::spawn_local(async {
-        let handle = super::audio::Handle::default();
-        let Some(sink) = super::audio::sink(&handle, pump_now).await else {
-            return;
-        };
-        sink.borrow_mut().prime();
-        PUMP.with(|p| *p.sink.borrow_mut() = Some(sink));
-    });
 }
 
 /// A tick source's call: advance the game by the time since the last.
@@ -205,13 +166,6 @@ fn pump(frame: Option<f64>) {
             drop(slot);
             driver.finish();
         }
-    });
-    PUMP.with(|p| {
-        let (Some(sink), Some(sound)) = (p.sink.borrow().clone(), p.sound.borrow().clone()) else {
-            return;
-        };
-        let mut sound = sound;
-        sink.borrow_mut().pump(&mut sound);
     });
 }
 

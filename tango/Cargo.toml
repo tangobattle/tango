@@ -69,13 +69,13 @@ thiserror.workspace = true
 # Channels only, everywhere; the runtime isn't a page's (below).
 tokio = { workspace = true, features = ["sync"] }
 unic-langid.workspace = true
+audial.workspace = true
 # `Instant` and `SystemTime`, which a browser has only through its own
 # clocks.
 web-time.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tango-library = { path = "../tango-library" }
-audial.workspace = true
 env_logger.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "fs", "io-util", "time"] }
 
@@ -134,15 +134,6 @@ getrandom = { version = "0.2", features = ["js"] }
 chrono = { workspace = true, features = ["clock", "wasmbind"] }
 web-sys = { version = "0.3", features = [
     "AddEventListenerOptions",
-    "AudioContext",
-    "AudioContextOptions",
-    "AudioContextState",
-    "AudioDestinationNode",
-    "AudioNode",
-    "AudioWorklet",
-    "AudioWorkletNode",
-    "AudioWorkletNodeOptions",
-    "BaseAudioContext",
     "Blob",
     "BlobPropertyBag",
     "Document",
@@ -157,7 +148,6 @@ web-sys = { version = "0.3", features = [
     "FocusEvent",
     "Headers",
     "HtmlAnchorElement",
-    "HtmlAudioElement",
     "HtmlCanvasElement",
     "HtmlElement",
     "HtmlInputElement",
@@ -172,7 +162,6 @@ web-sys = { version = "0.3", features = [
     "MediaQueryList",
     "MessageChannel",
     "MessageEvent",
-    "MessagePort",
     "Navigator",
     "Performance",
     "PointerEvent",
@@ -186,7 +175,6 @@ web-sys = { version = "0.3", features = [
     "Storage",
     "Window",
     "Worker",
-    "Worklet",
 ] }
 
 [features]

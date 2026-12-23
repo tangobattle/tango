@@ -158,10 +158,8 @@ pub struct App {
     copied: slint::Timer,
     /// The name being typed in a question.
     name: String,
-    /// Where the games' sound goes, and what plays it.
-    audio: crate::audio::LateBinder,
-    #[cfg(not(target_arch = "wasm32"))]
-    _audio_out: Option<audial::Output>,
+    /// What plays the games' sound.
+    audio: Option<audial::Output>,
     playing: Option<running::Playing>,
     games_begun: u64,
     /// The console button a key or a pad's button is being asked for.
@@ -191,15 +189,9 @@ pub struct App {
 
 impl App {
     pub fn new(ui: AppWindow, config: Config) -> Rc<RefCell<App>> {
-        let audio = crate::audio::LateBinder::new();
-        audio.set_volume(config.host.volume);
-        #[cfg(not(target_arch = "wasm32"))]
-        let audio_out = crate::audio::output::open(audio.clone())
+        let audio = crate::audio::output::open(config.host.volume)
             .inspect_err(|e| log::error!("no sound: {e}"))
             .ok();
-        // (In a page, the game's pump feeds the sound from the binder.)
-        #[cfg(target_arch = "wasm32")]
-        crate::web::pump::sound_from(audio.clone());
         let app = Rc::new_cyclic(|me: &Weak<RefCell<App>>| {
             // (A control came, went or moved: the focus is settled once,
             // when the UI is done with what it is doing.)
@@ -250,8 +242,6 @@ impl App {
                 copied: slint::Timer::default(),
                 name: String::new(),
                 audio,
-                #[cfg(not(target_arch = "wasm32"))]
-                _audio_out: audio_out,
                 playing: None,
                 games_begun: 0,
                 capturing: None,

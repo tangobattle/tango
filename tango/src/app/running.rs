@@ -167,7 +167,12 @@ impl App {
         let Some(model) = &self.library.model else { return };
         let library = &self.library;
         let started = match kind {
-            Kind::Solo => session::solo(&library.catalog, &self.config.library, &self.audio, &library.selection),
+            Kind::Solo => session::solo(
+                &library.catalog,
+                &self.config.library,
+                self.audio.as_ref(),
+                &library.selection,
+            ),
             Kind::Replay | Kind::Fight => return,
             Kind::Training => {
                 // (The save as it is read, its checksums made right: what a
@@ -176,7 +181,7 @@ impl App {
                 session::training(
                     &library.catalog,
                     &self.config.library,
-                    &self.audio,
+                    self.audio.as_ref(),
                     &library.selection,
                     &snapshot,
                     self.config.host.opponent_view != OpponentView::Off,

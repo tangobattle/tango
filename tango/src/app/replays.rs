@@ -1381,7 +1381,7 @@ impl App {
         match session::replay(
             &self.library.catalog,
             &self.config.library,
-            &self.audio,
+            self.audio.as_ref(),
             &path,
             opponent_shown,
         ) {

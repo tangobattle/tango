@@ -6,18 +6,15 @@
 //!   the library's synchronous [`tango_library::Storage`] still holds;
 //! - HTTP is `fetch` ([`http`]);
 //! - a game runs on the page's thread, advanced by elapsed time from the
-//!   animation frames, a worker's heartbeat and the sound's reports
-//!   ([`pump`]), since the page has no thread to give it (the DS pair's
-//!   own workers aside);
-//! - sound goes out through an `AudioWorklet` ([`audio`]);
+//!   animation frames and a worker's heartbeat ([`pump`]), since the page
+//!   has no thread to give it (the DS pair's own workers aside);
 //! - on a phone or a tablet, a game has a pad on the screen ([`pad`]);
 //! - ROMs, saves and replays come in through the browser's file picker
 //!   and go out as downloads.
 //!
 //! The page must be cross-origin isolated (`web/_headers`, `web/serve.py`):
-//! the module's memory is shared, for the DS engine's threads.
+//! the module's memory is shared, for the DS engine's threads and the sound's.
 
-pub mod audio;
 pub mod http;
 pub mod pump;
 pub mod storage;

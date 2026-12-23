@@ -526,7 +526,9 @@ impl App {
             return;
         }
         self.config.host.volume = volume;
-        self.audio.set_volume(volume);
+        if let Some(audio) = &self.audio {
+            audio.set_volume(volume);
+        }
         self.changed_setting("volume");
     }
 

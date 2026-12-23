@@ -8,15 +8,18 @@
 
 use crate::audio;
 
-/// Play `source` on the default device, or on one that comes.
-pub fn open(source: audio::LateBinder) -> std::io::Result<audial::Output> {
-    audial::Output::open(Some(audio::SAMPLES as u32), move |rate| {
-        let mut resampler = Resampler::new(source.clone(), rate);
-        move |frames: &mut [[f32; audio::NUM_CHANNELS]]| resampler.fill(frames)
-    })
+pub fn open(volume: f32) -> std::io::Result<audial::Output> {
+    let output = audial::Output::open(audial::Options {
+        buffer_frames: Some(audio::SAMPLES as u32),
+        // (An iPhone's ringer switch mutes a page's games otherwise.)
+        over_ringer_switch: true,
+    })?;
+    output.set_volume(volume);
+    Ok(output)
 }
 
-struct Resampler<S> {
+/// A session's [`Stream`](audio::Stream) at the device's rate.
+pub struct Resampler<S> {
     source: S,
     source_buf: Vec<[i16; audio::NUM_CHANNELS]>,
     source_index: usize,
@@ -28,7 +31,7 @@ struct Resampler<S> {
 }
 
 impl<S: audio::Source> Resampler<S> {
-    fn new(source: S, output_sample_rate: u32) -> Self {
+    pub fn new(source: S) -> Self {
         Self {
             source,
             source_buf: Vec::new(),
@@ -36,7 +39,7 @@ impl<S: audio::Source> Resampler<S> {
             current: [0.0; audio::NUM_CHANNELS],
             next: [0.0; audio::NUM_CHANNELS],
             phase: 0.0,
-            source_step: audio::MIX_SAMPLE_RATE as f64 / output_sample_rate as f64,
+            source_step: 1.0,
             initialized: false,
         }
     }
@@ -78,6 +81,12 @@ impl<S: audio::Source> Resampler<S> {
 
         frame
     }
+}
+
+impl<S: audio::Source + Send> audial::Source for Resampler<S> {
+    fn start(&mut self, rate: u32) {
+        self.source_step = audio::MIX_SAMPLE_RATE as f64 / rate as f64;
+    }
 
     fn fill(&mut self, frames: &mut [[f32; audio::NUM_CHANNELS]]) {
         for frame in frames {
@@ -89,6 +98,7 @@ impl<S: audio::Source> Resampler<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use audial::Source as _;
 
     struct Ramp {
         next: i16,
@@ -106,7 +116,8 @@ mod tests {
 
     #[test]
     fn resampling_phase_is_continuous_across_callbacks() {
-        let mut resampler = Resampler::new(Ramp { next: 0 }, 96_000);
+        let mut resampler = Resampler::new(Ramp { next: 0 });
+        resampler.start(96_000);
         let mut first = [[0.0_f32; 2]; 3];
         let mut second = [[0.0_f32; 2]; 2];
         resampler.fill(&mut first);

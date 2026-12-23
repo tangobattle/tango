@@ -48,7 +48,7 @@
 
 use num_traits::ToPrimitive;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// Interleaved stereo, everywhere audio crosses this seam.
 pub const CHANNELS: usize = 2;
@@ -102,6 +102,23 @@ impl Ring {
     }
 }
 
+/// The ring, once the other end is done with it: a copy's time at most.
+///
+/// In a browser neither end may sleep for it, the page's main thread nor
+/// its audio thread (a wait there is a trap), so there they spin.
+fn lock(ring: &Mutex<Ring>) -> MutexGuard<'_, Ring> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return ring.lock().unwrap();
+    #[cfg(target_arch = "wasm32")]
+    loop {
+        match ring.try_lock() {
+            Ok(ring) => return ring,
+            Err(std::sync::TryLockError::WouldBlock) => std::hint::spin_loop(),
+            Err(std::sync::TryLockError::Poisoned(e)) => panic!("{e}"),
+        }
+    }
+}
+
 /// A ring sized to hold `capacity` frames, as the two ends that share
 /// it: [`AudioIn`] for whoever runs the simulation, [`AudioOut`] for
 /// whoever plays it.
@@ -142,7 +159,7 @@ impl AudioIn {
     /// Racing it from this end would drop audio out of the middle of
     /// what is about to play.
     pub fn push(&mut self, frames: &[i16]) -> usize {
-        let mut ring = self.ring.lock().unwrap();
+        let mut ring = lock(&self.ring);
         // Never underflows: this is the only thing that grows the queue,
         // and it is what holds it to the capacity reserved up front — so
         // the extend below is a copy and never an allocation.
@@ -154,7 +171,7 @@ impl AudioIn {
     /// Frames ever published — the coordinate a snapshot marks so a
     /// rollback knows what its speculation voiced.
     pub fn produced(&self) -> u64 {
-        self.ring.lock().unwrap().published()
+        lock(&self.ring).published()
     }
 
     /// Take back everything published since `mark`, and answer with what
@@ -167,7 +184,7 @@ impl AudioIn {
     /// the regeneration, and dropping them on the way in is what stops
     /// the listener hearing the span twice.
     pub fn revoke_to(&mut self, mark: u64) -> u64 {
-        let mut ring = self.ring.lock().unwrap();
+        let mut ring = lock(&self.ring);
         if ring.published() <= mark {
             return 0;
         }
@@ -187,13 +204,13 @@ impl AudioIn {
     /// the coordinates the discarded audio held: exactly what a rewind
     /// all the way back to the consumer would have done.
     pub fn clear(&mut self) {
-        self.ring.lock().unwrap().frames.clear();
+        lock(&self.ring).frames.clear();
     }
 
     /// Publish the rate the console is producing at.
     pub fn set_sample_rate(&mut self, hz: f64) {
         if hz > 0.0 {
-            self.ring.lock().unwrap().rate = hz;
+            lock(&self.ring).rate = hz;
         }
     }
 }
@@ -208,18 +225,18 @@ pub struct AudioOut {
 impl AudioOut {
     /// Frames ready to play.
     pub fn available(&self) -> usize {
-        self.ring.lock().unwrap().queued()
+        lock(&self.ring).queued()
     }
 
     /// The rate the console is producing at, in Hz.
     pub fn sample_rate(&self) -> f64 {
-        self.ring.lock().unwrap().rate
+        lock(&self.ring).rate
     }
 
     /// Take up to `out`'s worth, interleaved. Answers with the frames
     /// copied, which is short only when the ring is short.
     pub fn read(&mut self, out: &mut [i16]) -> usize {
-        let mut ring = self.ring.lock().unwrap();
+        let mut ring = lock(&self.ring);
         let n = ring.queued().min(out.len() / CHANNELS);
         out[..n * CHANNELS].copy_from_slice(&ring.frames[..n * CHANNELS]);
         ring.take(n);
@@ -230,7 +247,7 @@ impl AudioOut {
     /// much went. The backlog shed when a burst has put the queue far
     /// past the level a host steers for.
     pub fn skip(&mut self, frames: usize) -> usize {
-        let mut ring = self.ring.lock().unwrap();
+        let mut ring = lock(&self.ring);
         let n = ring.queued().min(frames);
         ring.take(n);
         n
