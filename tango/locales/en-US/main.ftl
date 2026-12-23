@@ -270,6 +270,7 @@ input-key-start = Start
 input-key-select = Select
 input-key-mic = Blow into mic
 input-key-speed-up = Fast-forward
+input-key-setups = Show setups
 input-gamepad-south = Button A
 input-gamepad-east = Button B
 input-gamepad-west = Button X

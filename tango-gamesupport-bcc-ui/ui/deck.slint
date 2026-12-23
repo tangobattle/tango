@@ -260,7 +260,7 @@ component DeckBoard inherits Rectangle {
 export component DeckBuild inherits Rectangle {
     in property <BuildData> data;
     in property <Control> nav;
-    // (Too narrow for the board, as a match's drawer can be: a list, in
+    // (Too narrow for the board, as on a phone: a list, in
     // the order the battle takes them.)
     property <bool> narrow: root.width < 560px;
     if !root.narrow: board := DeckBoard {
@@ -293,6 +293,16 @@ export component DeckBuild inherits Rectangle {
             mark: i == 0 ? Sign.target : Sign.none;
             line: card;
         }
+    }
+}
+
+// On a sheet over a match: the list of it.
+export component DeckLines inherits VerticalLayout {
+    in property <BuildData> data;
+    for card[i] in root.data.left: LineRow {
+        face: root.data.face;
+        mark: i == 0 ? Sign.target : Sign.none;
+        line: card;
     }
 }
 

@@ -193,7 +193,7 @@ impl App {
                     app.begin(running);
                     app.show_warnings();
                     if app.config.host.show_opponent_setup && app.fight.setups[1].is_some() {
-                        app.open_setup(1);
+                        app.keep_setups(true);
                     }
                 }
                 Err(e) => {

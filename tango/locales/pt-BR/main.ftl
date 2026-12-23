@@ -263,6 +263,7 @@ input-key-start = Start
 input-key-select = Select
 input-key-mic = Soprar no microfone
 input-key-speed-up = Avanço rápido
+input-key-setups = Mostrar configurações
 input-gamepad-south = Botão A
 input-gamepad-east = Botão B
 input-gamepad-west = Botão X

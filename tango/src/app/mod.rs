@@ -681,15 +681,14 @@ impl App {
     fn viewed(&self) -> Option<&tango_gamesupport_common_dataview::model::SaveModel> {
         match self.screen {
             Screen::Replays => self.replay_model(),
-            Screen::Game => self.fight.setups.get(self.setup_open()?)?.as_ref(),
+            Screen::Game => None,
             _ => self.library.model.as_ref(),
         }
     }
 
     fn show_build(&self) {
-        // (A match's builds are in its drawers.)
+        // (A match's builds are over it.)
         if self.screen == Screen::Game {
-            self.show_setup();
             return;
         }
         let lang = &self.config.language;
@@ -745,6 +744,7 @@ impl App {
         let hint = |keys: &[&str], text: String| Hint {
             keys: build_view::list(keys.iter().map(|k| (*k).into()).collect()),
             text: text.into(),
+            ..Default::default()
         };
         let arrows: &[&str] = if pad { &["✚"] } else { &["↑", "↓", "←", "→"] };
         let enter: &[&str] = if pad { &["A"] } else { &["Enter"] };
@@ -788,14 +788,16 @@ impl App {
                     hints.push(hint(escape, t!(lang, "play-cancel")));
                 }
             }
-            Over::Nothing if self.setup_open().is_some() => {
-                if self.viewed().is_some_and(|m| build_view::tabs(m).len() > 1) {
-                    let keys: &[&str] = if pad { &["L", "R"] } else { &["Q", "W"] };
-                    hints.push(hint(keys, t!(lang, "hint-tab")));
+            Over::Nothing if self.screen == Screen::Game => {
+                hints.push(hint(escape, t!(lang, "session-resume")));
+                if self.in_match() {
+                    let key = self.setups_key();
+                    hints.push(Hint {
+                        does: Control::MenuSetups,
+                        ..hint(key.as_deref().as_slice(), t!(lang, "input-key-setups"))
+                    });
                 }
-                hints.push(hint(escape, t!(lang, "hint-close")));
             }
-            Over::Nothing if self.screen == Screen::Game => hints.push(hint(escape, t!(lang, "session-resume"))),
             Over::Nothing if self.screen == Screen::Edit => {
                 hints = self
                     .edit_hints(pad)
@@ -1066,8 +1068,7 @@ impl App {
         }
         let free = matches!(self.over, Over::Nothing) && self.screen == Screen::Play;
         // (The build's view shows on the Replays screen too.)
-        let built = matches!(self.over, Over::Nothing)
-            && (matches!(self.screen, Screen::Play | Screen::Replays) || self.setup_open().is_some());
+        let built = matches!(self.over, Over::Nothing) && matches!(self.screen, Screen::Play | Screen::Replays);
         let free_bar = self.on_bar() && matches!(self.over, Over::Nothing);
         match action {
             Action::Go(dir @ (Direction::Left | Direction::Right))
@@ -1105,21 +1106,10 @@ impl App {
             // (The lobby takes the game's place, but on a phone, where the
             // setup is a tab of it.)
             Action::ChooseGame if free && (!self.in_lobby() || self.on_phone()) => self.choose_game(),
-            Action::BuildTab(by) if self.screen == Screen::Game => {
-                if let Some(side) = self.setup_open() {
-                    self.step_setup_tab(side, by);
-                }
-            }
             Action::BuildTab(by) if built => self.step_tab(by),
-            Action::Copy { image } if self.screen == Screen::Game => {
-                if let Some(side) = self.setup_open() {
-                    self.copy_setup(side, image);
-                }
-            }
             Action::Copy { image } if built => self.copy(image),
             Action::Menu if free && self.library.model.is_some() => self.save_menu(),
             Action::Menu if self.menu_open() && matches!(self.over, Over::Nothing) => self.close_menu(),
-            Action::Menu if self.setup_open().is_some() && matches!(self.over, Over::Nothing) => self.close_setup(),
             Action::ChooseGame | Action::BuildTab(_) | Action::Copy { .. } | Action::Menu | Action::Edit(_) => {}
         }
         self.settle();
@@ -1202,10 +1192,6 @@ impl App {
         // (The settings from a game go back to it, its menu as it was.)
         if self.screen == Screen::Settings && self.playing.is_some() && matches!(self.over, Over::Nothing) {
             self.back_to_game();
-            return;
-        }
-        if self.setup_open().is_some() && matches!(self.over, Over::Nothing) {
-            self.close_setup();
             return;
         }
         if self.menu_open() && matches!(self.over, Over::Nothing) {
@@ -1367,9 +1353,8 @@ impl App {
                 Some(Part::Patches) => self.activate_patches(id, at),
                 Some(Part::Replays) => self.activate_replays(id, at),
                 Some(Part::Render) => self.activate_render(id, at),
-                Some(Part::Menu) => self.activate_menu(id, at),
+                Some(Part::Menu) => self.activate_menu(id),
                 Some(Part::Bar) => self.activate_bar(id),
-                Some(Part::Setup) => self.activate_drawer(id, at),
                 Some(Part::Settings) => self.activate_setting(key),
                 Some(Part::Welcome) => self.activate_welcome(id),
                 // (Fields, and what only scrolls.)
@@ -1911,20 +1896,7 @@ impl App {
         let at = self.tab_at();
         let Some(model) = self.viewed() else { return };
         if self.put_on_clipboard(model, at, image) {
-            self.show_copied(None, if image { Copied::Image } else { Copied::Text });
-        }
-    }
-
-    /// A match's drawer's build, copied.
-    pub(super) fn copy_setup(&mut self, side: usize, image: bool) {
-        let Some(model) = &self.fight.setups[side] else { return };
-        let tab = self.playing.as_ref().and_then(|p| p.setup_tabs[side]);
-        let at = build_view::tabs(model)
-            .iter()
-            .position(|t| Some(*t) == tab)
-            .unwrap_or(0);
-        if self.put_on_clipboard(model, at, image) {
-            self.show_copied(Some(side), if image { Copied::Image } else { Copied::Text });
+            self.show_copied(if image { Copied::Image } else { Copied::Text });
         }
     }
 
@@ -1954,29 +1926,13 @@ impl App {
         true
     }
 
-    /// "Copied" on the button pressed, for a moment: the build's, or a
-    /// match's drawer's (`side`).
-    fn show_copied(&mut self, side: Option<usize>, copied: Copied) {
-        let mark = move |ui: &AppWindow, copied: Copied| {
-            let game = ui.global::<tango_window::Game>();
-            match side {
-                None => {
-                    let build = ui.global::<Build>();
-                    let mut data = build.get_data();
-                    data.copied = copied;
-                    build.set_data(data);
-                }
-                Some(0) => {
-                    let mut data = game.get_mine();
-                    data.copied = copied;
-                    game.set_mine(data);
-                }
-                Some(_) => {
-                    let mut data = game.get_theirs();
-                    data.copied = copied;
-                    game.set_theirs(data);
-                }
-            }
+    /// "Copied" on the button pressed, for a moment.
+    fn show_copied(&mut self, copied: Copied) {
+        let mark = |ui: &AppWindow, copied: Copied| {
+            let build = ui.global::<Build>();
+            let mut data = build.get_data();
+            data.copied = copied;
+            build.set_data(data);
         };
         mark(&self.ui, copied);
         let ui = self.ui.as_weak();
@@ -2197,10 +2153,7 @@ fn wire(app: &Rc<RefCell<App>>) {
     ui.global::<tango_window::Game>()
         .on_bar_hover(move |on| with(&me, move |app| app.bar_hovered(on)));
     let me = Rc::downgrade(app);
-    ui.global::<tango_window::Game>().on_resized(move |side, width, done| {
-        with(&me, move |app| {
-            app.resize_drawer(side.clamp(0, 1) as usize, width, done)
-        })
-    });
+    ui.global::<tango_window::Setups>()
+        .on_close(move || with(&me, move |app| app.keep_setups(false)));
     nav.set_ready(true);
 }

@@ -263,6 +263,7 @@ input-key-start = Start
 input-key-select = Select
 input-key-mic = In de microfoon blazen
 input-key-speed-up = Versnellen
+input-key-setups = Opzetten tonen
 input-gamepad-south = A-knop
 input-gamepad-east = B-knop
 input-gamepad-west = X-knop

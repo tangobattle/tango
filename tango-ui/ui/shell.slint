@@ -25,6 +25,8 @@ export enum Screen {
 export struct Hint {
     keys: [string],
     text: string,
+    // What a click on it does; none, and it only says.
+    does: Control,
 }
 
 export struct PickRow {
@@ -424,6 +426,13 @@ export component Footer inherits Rectangle {
         // (What doesn't fit whole isn't shown.)
         for hint in Shell.hints: Rectangle {
             visible: self.x + self.width <= root.width;
+            if hint.does != Control.none: hit := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    Nav.activate(hint.does, 0);
+                }
+            }
+
             HorizontalLayout {
                 spacing: 6px;
                 for key in hint.keys: VerticalLayout {

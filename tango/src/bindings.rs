@@ -153,10 +153,12 @@ pub enum Button {
     Mic,
     /// The host's own: the session runs faster while it is held.
     SpeedUp,
+    /// The host's own: a match's builds show over it while it is held.
+    Setups,
 }
 
 impl Button {
-    pub const ALL: [Button; 14] = [
+    pub const ALL: [Button; 15] = [
         Button::Up,
         Button::Down,
         Button::Left,
@@ -171,6 +173,7 @@ impl Button {
         Button::Y,
         Button::Mic,
         Button::SpeedUp,
+        Button::Setups,
     ];
 }
 
@@ -193,13 +196,14 @@ pub struct Mapping {
     pub select: Vec<Physical>,
     pub mic: Vec<Physical>,
     pub speed_up: Vec<Physical>,
+    pub setups: Vec<Physical>,
 }
 
 impl Default for Mapping {
     /// The arrows, Z and X for A and B, A and S for the
     /// shoulders, Enter and Space for Start and Select, Q and W for the
-    /// DS's X and Y, E for the microphone and left Shift to speed up; and
-    /// a pad's buttons where they are on it.
+    /// DS's X and Y, E for the microphone, left Shift to speed up and Tab
+    /// for a match's builds; and a pad's buttons where they are on it.
     fn default() -> Mapping {
         let key = |name: &str| Physical::Key(name.into());
         let button = Physical::Button;
@@ -235,6 +239,7 @@ impl Default for Mapping {
             select: vec![key("Space"), button(PadButton::Select)],
             mic: vec![key("KeyE")],
             speed_up: vec![key("ShiftLeft")],
+            setups: vec![key("Tab"), button(PadButton::RightThumb)],
         }
     }
 }
@@ -256,6 +261,7 @@ impl Mapping {
             Button::Select => &self.select,
             Button::Mic => &self.mic,
             Button::SpeedUp => &self.speed_up,
+            Button::Setups => &self.setups,
         }
     }
 
@@ -275,6 +281,7 @@ impl Mapping {
             Button::Select => &mut self.select,
             Button::Mic => &mut self.mic,
             Button::SpeedUp => &mut self.speed_up,
+            Button::Setups => &mut self.setups,
         }
     }
 
@@ -301,10 +308,25 @@ impl Mapping {
         .fold(0, |flags, (_, bit)| flags | bit)
     }
 
-    /// Whether the key `name` presses any button.
+    /// Whether the key `name` presses any button. (Not what shows a match's
+    /// builds, which nothing but a match has.)
     pub fn uses_key(&self, name: &str) -> bool {
         let is = |p: &Physical| matches!(p, Physical::Key(key) if key == name);
-        Button::ALL.iter().any(|button| self.slot(*button).iter().any(is))
+        let mut buttons = Button::ALL.iter().filter(|b| **b != Button::Setups);
+        buttons.any(|button| self.slot(*button).iter().any(is))
+    }
+
+    /// What shows a match's builds: what is bound to that, less what plays
+    /// the game too (a player may have had Tab for a button before it was
+    /// the builds').
+    pub fn setups(&self) -> impl Iterator<Item = &Physical> {
+        let plays = |p: &Physical| {
+            let mut buttons = Button::ALL
+                .iter()
+                .filter(|b| !matches!(b, Button::Setups | Button::SpeedUp));
+            buttons.any(|button| self.slot(*button).contains(p))
+        };
+        self.setups.iter().filter(move |p| !plays(p))
     }
 
     pub fn held(&self, button: Button, held: &Held) -> bool {
@@ -405,6 +427,25 @@ mod tests {
             written["up"][2],
             serde_json::json!({"kind": "axis", "value": {"axis": "left_stick_y", "dir": "negative"}})
         );
+        let back: Mapping = serde_json::from_value(written).unwrap();
+        assert_eq!(back, Mapping::default());
+    }
+
+    /// A key that plays the game goes on playing it.
+    #[test]
+    fn a_button_of_the_games_shows_no_builds() {
+        let mut mapping = Mapping::default();
+        assert_eq!(mapping.setups().count(), 2);
+        mapping.select.push(Physical::Key("Tab".into()));
+        let left: Vec<_> = mapping.setups().cloned().collect();
+        assert_eq!(left, [Physical::Button(PadButton::RightThumb)]);
+    }
+
+    /// Settings from before there was a key for the builds get it.
+    #[test]
+    fn older_settings_get_the_builds_key() {
+        let mut written = serde_json::to_value(Mapping::default()).unwrap();
+        written.as_object_mut().unwrap().remove("setups");
         let back: Mapping = serde_json::from_value(written).unwrap();
         assert_eq!(back, Mapping::default());
     }

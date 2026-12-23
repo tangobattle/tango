@@ -688,6 +688,7 @@ fn button_name(lang: &LanguageIdentifier, button: Button) -> String {
         Button::Select => t!(lang, "input-key-select"),
         Button::Mic => t!(lang, "input-key-mic"),
         Button::SpeedUp => t!(lang, "input-key-speed-up"),
+        Button::Setups => t!(lang, "input-key-setups"),
     }
 }
 

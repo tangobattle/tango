@@ -265,6 +265,7 @@ input-key-start = Start
 input-key-select = Select
 input-key-mic = Дуть в микрофон
 input-key-speed-up = Ускорение
+input-key-setups = Показать сборки
 input-gamepad-south = Кнопка A
 input-gamepad-east = Кнопка B
 input-gamepad-west = Кнопка X

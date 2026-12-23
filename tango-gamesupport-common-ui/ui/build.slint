@@ -144,8 +144,8 @@ export struct BuildData {
     cover: image,
 }
 
-// The build on Play, Replays and the save editor's side; a match's
-// drawers show theirs themselves.
+// The build on Play, Replays and the save editor's side; the builds over a
+// match are its own (`Setups`).
 export global Build {
     in property <BuildData> data;
 }
@@ -516,6 +516,68 @@ component EffectText inherits Text {
     overflow: elide;
 }
 
+// A card where there is little width: what it does under its name.
+component NarrowCard inherits Rectangle {
+    in property <string> face;
+    in property <CardRow> card;
+    height: 34px + (root.card.parameters.length + root.card.abilities.length) * 18px;
+    Rectangle {
+        y: root.height - 1px;
+        height: 1px;
+        background: #ffffff12;
+    }
+
+    HorizontalLayout {
+        x: 0;
+        y: 6px;
+        height: 20px;
+        padding-right: 8px;
+        spacing: 4px;
+        Text {
+            width: 24px;
+            text: root.card.place;
+            color: Theme.dim;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.card.name;
+            color: root.card.over ? Theme.bad : root.card.off ? Theme.dim : Theme.text;
+            font-family: root.face;
+            font-size: 13px;
+            font-weight: 700;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.card.mb;
+            color: root.card.over ? Theme.bad : Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+
+    for effect[j] in root.card.parameters: EffectText {
+        x: 28px;
+        y: 27px + j * 18px;
+        width: root.width - 28px;
+        face: root.face;
+        effect: effect;
+        off: root.card.off;
+    }
+    for effect[j] in root.card.abilities: EffectText {
+        x: 28px;
+        y: 27px + (root.card.parameters.length + j) * 18px;
+        width: root.width - 28px;
+        face: root.face;
+        effect: effect;
+        off: root.card.off;
+    }
+}
+
 // Its cards, what each does beside its name; or, as narrow as a phone,
 // under it.
 component CardsBody inherits Rectangle {
@@ -529,63 +591,9 @@ component CardsBody inherits Rectangle {
             y: 0;
             width: narrow.view-width;
             height: self.preferred-height;
-            for card in root.data.cards: Rectangle {
-                height: 34px + (card.parameters.length + card.abilities.length) * 18px;
-                Rectangle {
-                    y: parent.height - 1px;
-                    height: 1px;
-                    background: #ffffff12;
-                }
-
-                HorizontalLayout {
-                    x: 0;
-                    y: 6px;
-                    height: 20px;
-                    padding-right: 8px;
-                    spacing: 4px;
-                    Text {
-                        width: 24px;
-                        text: card.place;
-                        color: Theme.dim;
-                        font-size: 11px;
-                        vertical-alignment: center;
-                    }
-
-                    Text {
-                        horizontal-stretch: 1;
-                        text: card.name;
-                        color: card.over ? Theme.bad : card.off ? Theme.dim : Theme.text;
-                        font-family: root.data.face;
-                        font-size: 13px;
-                        font-weight: 700;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-
-                    Text {
-                        text: card.mb;
-                        color: card.over ? Theme.bad : Theme.muted;
-                        font-size: 12px;
-                        vertical-alignment: center;
-                    }
-                }
-
-                for effect[j] in card.parameters: EffectText {
-                    x: 28px;
-                    y: 27px + j * 18px;
-                    width: parent.width - 28px;
-                    face: root.data.face;
-                    effect: effect;
-                    off: card.off;
-                }
-                for effect[j] in card.abilities: EffectText {
-                    x: 28px;
-                    y: 27px + (card.parameters.length + j) * 18px;
-                    width: parent.width - 28px;
-                    face: root.data.face;
-                    effect: effect;
-                    off: card.off;
-                }
+            for card in root.data.cards: NarrowCard {
+                face: root.data.face;
+                card: card;
             }
         }
     }
@@ -677,7 +685,7 @@ export component BuildHead inherits Rectangle {
     // Its controls.
     in property <BuildControls> nav;
     // (Four tabs and both copy buttons need a tighter row to fit; and
-    // narrow, as a match's drawer can be, the copy buttons get a row of
+    // narrow, as a window can be, the copy buttons get a row of
     // their own.)
     property <bool> tight: root.data.tabs.length > 3;
     property <bool> narrow: Theme.phone || root.width < 560px;
@@ -915,5 +923,110 @@ export component BuildCover inherits Rectangle {
             text: Tr.up("save-review");
             nav: root.nav;
         }
+    }
+}
+
+// A sheet's counts.
+component Counts inherits HorizontalLayout {
+    in property <[BuildCount]> counts;
+    spacing: 12px;
+    alignment: start;
+    for count in root.counts: Text {
+        text: count.text;
+        color: count.over ? Theme.bad : Theme.soft;
+        font-size: 12px;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+}
+
+// A part of a build whole, with nothing to press and nothing that scrolls:
+// what it is with its counts, what in it breaks the rules, and then what
+// the game puts in (its children). A build's parts stand one under another
+// on a sheet over the match.
+export component SheetSurface inherits VerticalLayout {
+    in property <BuildData> data;
+    // (More counts than there is room for beside its name go under it.)
+    property <bool> many: root.data.counts.length > 2;
+    spacing: 6px;
+    HorizontalLayout {
+        height: 24px;
+        spacing: 12px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.data.tabs[root.data.tab].text.to-uppercase();
+            color: root.data.tabs[root.data.tab].bad ? Theme.bad : Theme.gold;
+            font-family: Theme.display;
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: Theme.tracked ? 1.2px : 0px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if !root.many: Counts {
+            counts: root.data.counts;
+        }
+    }
+
+    if root.many: Counts {
+        height: 18px;
+        counts: root.data.counts;
+    }
+
+    for problem in root.data.problems: Text {
+        text: problem;
+        color: Theme.bad;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
+    @children
+}
+
+// The parts of a build that games share, as they are on a sheet.
+export component SheetBody inherits VerticalLayout {
+    in property <BuildData> data;
+    if root.data.page == BuildPage.lines: VerticalLayout {
+        for line in root.data.left: LineRow {
+            face: root.data.face;
+            line: line;
+        }
+        for line in root.data.right: LineRow {
+            face: root.data.face;
+            line: line;
+        }
+    }
+    if root.data.page == BuildPage.navicust: VerticalLayout {
+        spacing: 10px;
+        GridBar {
+            data: root.data;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            NaviGrid {
+                cells: root.data.cells;
+                columns: root.data.columns;
+                rows: root.data.rows;
+                command-line: root.data.command-line;
+                pitch: min(40px, 280px / max(1, root.data.columns));
+            }
+        }
+
+        GridParts {
+            data: root.data;
+        }
+    }
+    if root.data.page == BuildPage.cards: VerticalLayout {
+        for card in root.data.cards: NarrowCard {
+            face: root.data.face;
+            card: card;
+        }
+    }
+    if root.data.page == BuildPage.none: Text {
+        text: root.data.empty;
+        color: Theme.muted;
+        font-size: 13px;
+        wrap: word-wrap;
     }
 }

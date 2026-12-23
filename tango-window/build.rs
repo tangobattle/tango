@@ -38,16 +38,16 @@ fn main() {
         .collect();
     games.sort_by(|a, b| a.name.cmp(&b.name));
 
-    // Each game's view and editor, shown on its own saves.
+    // Each game's view, sheet and editor, shown on its own saves.
     let mut pages = String::from(
         "// Made by `tango-window/build.rs`: the games the app is built with, each\n\
-         // showing its own saves with its library's `SaveView` and `SaveEdit`.\n\n\
+         // showing its own saves with its library's `SaveView`, `SaveSheet` and `SaveEdit`.\n\n\
          import { BuildControls } from \"@tango_ui\";\n\
          import { BuildData, EditView, NoBuild } from \"@tango_gamesupport_common_ui\";\n",
     );
     for game in &games {
         let (name, alias) = (&game.name, game.alias());
-        pages += &format!("import {{ SaveView as {alias}View, SaveEdit as {alias}Edit }} from \"@{name}\";\n");
+        pages += &format!("import {{ SaveView as {alias}View, SaveSheet as {alias}Sheet, SaveEdit as {alias}Edit }} from \"@{name}\";\n");
     }
     pages += "\n// A save's build, read only.\nexport component GameView inherits Rectangle {\n    \
               in property <BuildData> data;\n    in property <BuildControls> nav;\n    \
@@ -55,6 +55,15 @@ fn main() {
     for game in &games {
         pages += &format!(
             "    if root.data.game == \"{}\": {}View {{ width: 100%; height: 100%; data: root.data; nav: root.nav; }}\n",
+            game.package,
+            game.alias()
+        );
+    }
+    pages += "}\n\n// A part of a save's build, on a sheet over a match.\nexport component GameSheet inherits VerticalLayout {\n    \
+              in property <BuildData> data;\n";
+    for game in &games {
+        pages += &format!(
+            "    if root.data.game == \"{}\": {}Sheet {{ data: root.data; }}\n",
             game.package,
             game.alias()
         );

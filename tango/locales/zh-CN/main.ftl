@@ -262,6 +262,7 @@ input-key-start = Start
 input-key-select = Select
 input-key-mic = 对着麦克风吹气
 input-key-speed-up = 快进
+input-key-setups = 显示配置
 input-gamepad-south = A 键
 input-gamepad-east = B 键
 input-gamepad-west = X 键

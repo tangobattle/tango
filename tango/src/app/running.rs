@@ -2,7 +2,7 @@
 //! pads that play it (or move through it), and Tango's menu over it.
 
 use super::{with, App, Ask, Over, Pick};
-use crate::bindings::{self, Button, Held, PadButton};
+use crate::bindings::{self, Button, Held, PadButton, Physical};
 use crate::build_view;
 use crate::config::{DsPrimaryScreen, DsScreenStacking, OpponentView};
 use crate::nav::Key;
@@ -13,11 +13,12 @@ use slint::{ComponentHandle, Image, Model};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
+use tango_gamesupport_common_ui::BuildData;
 use tango_match::screens::{Arrangement, Stacking};
 use tango_session::Priming;
 use tango_ui::Part;
-use tango_ui::{Control, PickRow, Screen, Shell, Theme};
-use tango_window::Game;
+use tango_ui::{Control, PickRow, Screen, Shell};
+use tango_window::{Game, SetupSheet, Setups, Stat};
 use web_time::Instant;
 
 /// How long the word on reaching the menu stays as a game starts.
@@ -94,12 +95,12 @@ pub(super) struct Playing {
     /// A replay was playing, as last seen: one that stops at its end has
     /// run out.
     was_playing: bool,
-    /// A match's builds beside it, 0 mine and 1 the opponent's: which
-    /// show, and the tab each is on; and the drawer the keys went to, if
-    /// they went to the drawers rather than the game.
-    shown: [bool; 2],
-    pub(super) setup_tabs: [Option<crate::build_view::Tab>; 2],
-    setup: Option<usize>,
+    /// A match's builds over it: their key is held, or they were asked for
+    /// in the menu and stay until put away; and what is held of the key is
+    /// spent, having put them away.
+    peek: bool,
+    kept: bool,
+    spent: bool,
     /// A replay: its bar by the pointer and its clip; and its file.
     pub(super) scrub: super::scrub::Scrub,
     pub(super) path: Option<std::path::PathBuf>,
@@ -239,6 +240,8 @@ impl App {
         ui.set_tip_keys(crate::build_view::list(
             self.menu_keys().into_iter().map(Into::into).collect(),
         ));
+        let setups = self.setups_key().filter(|_| running.kind == Kind::Fight);
+        ui.set_setups_key(setups.unwrap_or_default().into());
         // (The bar of a replay or of training says how to reach the menu.)
         // (Nor is there a key to say where the pad on the screen has a
         // button for it; and that pad has the room training's bar takes.)
@@ -262,9 +265,9 @@ impl App {
             speed: 1,
             bar: slint::Timer::default(),
             was_playing: false,
-            shown: [false; 2],
-            setup_tabs: [None; 2],
-            setup: None,
+            peek: false,
+            kept: false,
+            spent: false,
             scrub: Default::default(),
             path: None,
             link: Default::default(),
@@ -316,6 +319,32 @@ impl App {
         }
     }
 
+    /// What shows a match's builds on what is being used, the keyboard or a
+    /// pad, by its name: none where nothing there does.
+    pub(super) fn setups_key(&self) -> Option<String> {
+        let mut bound = self.config.host.input_mapping.setups();
+        let physical = bound.find(|p| matches!(p, Physical::Key(_)) != self.nav.pad())?;
+        Some(super::settings::physical_name(&self.config.language, physical))
+    }
+
+    /// What is running is a match.
+    pub(super) fn in_match(&self) -> bool {
+        self.playing.as_ref().is_some_and(|p| p.running.kind == Kind::Fight)
+    }
+
+    /// What shows a match's builds was pressed on its menu: they show for as
+    /// long as it is held, in the menu's place. Whether it was that.
+    fn peek_from_menu(&mut self, pressed: &Physical) -> bool {
+        let peeks = self.in_match()
+            && self.menu_open()
+            && !self.game_covered()
+            && self.config.host.input_mapping.setups().any(|p| p == pressed);
+        if peeks {
+            self.close_menu();
+        }
+        peeks
+    }
+
     /// The app is closing: the game ends, or the lobby is left. What ends
     /// once the opponent, if there is one, has been told.
     pub fn quit(&mut self) -> Option<impl std::future::Future<Output = ()>> {
@@ -340,10 +369,9 @@ impl App {
     /// The game ends: its session closes, and Play is back.
     pub(super) fn end_game(&mut self) {
         if let Some(playing) = &mut self.playing {
-            playing.shown = [false; 2];
-            playing.setup = None;
-            self.nav.close(Part::Setup);
-            self.show_setup();
+            playing.peek = false;
+            playing.kept = false;
+            self.show_setups();
         }
         let Some(playing) = self.playing.take() else { return };
         crate::pad::show(&self.ui, None);
@@ -501,20 +529,7 @@ impl App {
         let window = self.ui.window();
         let factor = window.scale_factor();
         let size = window.size();
-        let (mut w, h) = (size.width as f32, size.height as f32);
-        // (The build drawers take the sides of the window: the game goes
-        // between them, as the window draws them. Two leave the game more
-        // room than one does; and on a phone held upright they are over it.)
-        let theme = self.ui.global::<Theme>();
-        let over = theme.get_phone() && !theme.get_split();
-        let most = if playing.shown == [true; 2] { 0.35 } else { 0.45 };
-        let drawer = |width: f32| width.max(280.0).min(w / factor * most) * factor;
-        let [mine, theirs] = self.config.host.pvp_setup_pane_widths;
-        let left = if playing.shown[0] && !over { drawer(mine) } else { 0.0 };
-        if playing.shown[1] && !over {
-            w -= drawer(theirs);
-        }
-        w -= left;
+        let (w, h) = (size.width as f32, size.height as f32);
         let session = playing.running.session();
         let presentation = Presentation {
             arrangement: arrangement(&self.config),
@@ -547,7 +562,7 @@ impl App {
         let steps = |h: f32| (w / columns / native.0 as f32).min(h / rows / native.1 as f32).floor();
         let fractional = fractional || (steps(h) < 2.0 && steps(h) < steps(whole));
         let (main, other) = match view {
-            OpponentView::Off => (fit((left, top, w, h), native, fractional, (0.5, 0.5)), None),
+            OpponentView::Off => (fit((0.0, top, w, h), native, fractional, (0.5, 0.5)), None),
             OpponentView::StackHorizontally => (
                 fit((0.0, top, w / 2.0, h), native, fractional, (1.0, 0.5)),
                 Some(fit((w / 2.0, top, w / 2.0, h), native, fractional, (0.0, 0.5))),
@@ -598,13 +613,16 @@ impl App {
     /// A key, while the game runs. Whether it was the game's.
     pub(super) fn game_key(&mut self, event: &winit::event::KeyEvent) -> bool {
         use winit::keyboard::{KeyCode, PhysicalKey};
+        let pressed = event.state.is_pressed();
+        let modified = self.modifiers.alt_key() || self.modifiers.control_key() || self.modifiers.super_key();
+        if pressed && !event.repeat && !modified {
+            self.peek_from_menu(&Physical::Key(bindings::key_name(&event.physical_key)));
+        }
         let covered = self.game_covered();
         let Some(playing) = &mut self.playing else { return false };
         if playing.menu || covered {
             return false;
         }
-        let pressed = event.state.is_pressed();
-        let modified = self.modifiers.alt_key() || self.modifiers.control_key() || self.modifiers.super_key();
         if playing.on_bar && !modified {
             // (On its bar the arrows, Enter and Esc are the focus's; the
             // rest do what they always do.)
@@ -632,6 +650,10 @@ impl App {
             return true;
         }
         let escape = event.logical_key == winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape);
+        if escape && pressed && playing.kept {
+            self.keep_setups(false);
+            return true;
+        }
         if escape && pressed && !event.repeat {
             self.nav.used_keys(false);
             self.open_menu();
@@ -642,6 +664,10 @@ impl App {
             return true;
         }
         let Some(playing) = &mut self.playing else { return false };
+        // (Alt and Tab go to another window.)
+        if pressed && modified && name == "Tab" {
+            return true;
+        }
         playing.held.key(name, pressed);
         self.push_input();
         true
@@ -649,6 +675,11 @@ impl App {
 
     /// What the pads did, while the game runs. Whether it was the game's.
     pub(super) fn game_pads(&mut self, events: &[anypad::Event]) -> bool {
+        for event in events {
+            if let anypad::EventKind::Pressed(button) = event.kind {
+                self.peek_from_menu(&Physical::Button(PadButton::of(button)));
+            }
+        }
         let covered = self.game_covered();
         let Some(playing) = &mut self.playing else { return false };
         if playing.menu || playing.on_bar || covered {
@@ -670,6 +701,11 @@ impl App {
                 PadButton::Mode => true,
                 _ => false,
             };
+            // (B, as it closes whatever else is open.)
+            if playing.kept && button == anypad::Button::East {
+                self.keep_setups(false);
+                return true;
+            }
             if chord {
                 // (Training's menu is on its bar, with the rest that a pad
                 // has no buttons left for.)
@@ -731,10 +767,26 @@ impl App {
             return;
         }
         let mapping = &self.config.host.input_mapping;
-        let playing_now = !playing.menu && !playing.on_bar && self.in_front;
+        let mut playing_now = !playing.menu && !playing.on_bar && self.in_front;
+        // (While a match's builds show, what is held scrolls them, and none
+        // of it is the game's.)
+        let key =
+            playing_now && playing.running.kind == Kind::Fight && mapping.setups().any(|p| playing.held.is_active(p));
+        let was = playing.peek || playing.kept;
+        if !key {
+            playing.spent = false;
+        } else if playing.kept {
+            playing.kept = false;
+            playing.spent = true;
+        }
+        playing.peek = key && !playing.spent;
+        let over = playing.peek || playing.kept;
+        let by = |button| (over && playing_now && mapping.held(button, &playing.held)) as i32;
+        self.ui.global::<Setups>().set_by(by(Button::Down) - by(Button::Up));
+        playing_now &= !over;
         crate::pad::show(
             &self.ui,
-            (!playing.menu).then(|| playing.running.session().local_game().pvp.keys_mask()),
+            (!playing.menu && !playing.kept).then(|| playing.running.session().local_game().pvp.keys_mask()),
         );
         let keys = if playing_now {
             mapping.joyflags(&playing.held) | crate::pad::held()
@@ -754,6 +806,11 @@ impl App {
             playing.push_speed();
             self.ui.global::<Game>().set_fast(fast);
         }
+        if over != was {
+            self.show_setups();
+        } else if over {
+            self.ui.global::<Setups>().set_kept(playing.kept);
+        }
     }
 
     /// The window went to the back or came to the front: what was held is
@@ -767,197 +824,76 @@ impl App {
     }
 
     /// Whether the game's menu has the keys (not the settings opened
-    /// from it, nor a build drawer beside it).
+    /// from it).
     pub(super) fn menu_open(&self) -> bool {
-        self.screen == Screen::Game && self.playing.as_ref().is_some_and(|p| p.menu && p.setup.is_none())
+        self.screen == Screen::Game && self.playing.as_ref().is_some_and(|p| p.menu)
     }
 
-    /// The build drawer the keys are in, if they are in one: the one the
-    /// focus is in.
-    pub(super) fn setup_open(&self) -> Option<usize> {
-        let playing = self.playing.as_ref()?;
-        let held = playing.setup?;
-        Some(self.nav.focused().and_then(|k| k.id.side()).unwrap_or(held))
-    }
-
-    /// Show `side`'s build beside the match, the keys in its drawer until
-    /// it closes or the game is resumed.
-    pub(super) fn open_setup(&mut self, side: usize) {
-        let side = side.min(1);
-        let was_menu = self.ui.global::<Game>().get_menu();
+    /// Show a match's builds over it until they are put away, or put them
+    /// away.
+    pub(super) fn keep_setups(&mut self, keep: bool) {
         let Some(playing) = &mut self.playing else { return };
-        let had = playing.setup.is_some();
-        playing.menu = true;
-        // (On a phone there is room for one at a time.)
-        if self.ui.global::<Theme>().get_phone() {
-            playing.shown = [false; 2];
-        }
-        playing.shown[side] = true;
-        playing.setup = Some(side);
+        playing.kept = keep;
+        // (What put them away isn't the game's.)
         playing.held.clear();
-        if was_menu {
-            self.nav.close(Part::Menu);
-            self.ui.global::<Game>().set_menu(false);
-        }
+        playing.touching = false;
+        self.show_setups();
         self.push_input();
-        let main = match (&self.fight.setups[side], side) {
-            (Some(_), 0) => Control::SetupMineTab,
-            (Some(_), _) => Control::SetupTheirsTab,
-            (None, 0) => Control::SetupMineResume,
-            (None, _) => Control::SetupTheirsResume,
-        };
-        let at = match (
-            &self.fight.setups[side],
-            self.playing.as_ref().and_then(|p| p.setup_tabs[side]),
-        ) {
-            (Some(model), Some(tab)) => build_view::tabs(model).iter().position(|t| *t == tab).unwrap_or(0),
-            _ => 0,
-        };
-        if had {
-            self.nav.focus(main, at as i32);
-        } else {
-            self.nav.open(Part::Setup, Key::new(main, at as i32));
-        }
-        self.place_pictures();
-        self.show_setup();
     }
 
-    /// Back to the game, the drawers left showing beside it.
-    pub(super) fn resume_beside_setups(&mut self) {
-        let Some(playing) = &mut self.playing else { return };
-        if playing.setup.take().is_none() {
-            return;
-        }
-        playing.menu = false;
-        playing.held.clear();
-        self.nav.close(Part::Setup);
-        self.push_input();
-        self.show_setup();
-    }
-
-    /// `side`'s drawer goes; if the keys were in the drawers, they go back
-    /// to the game.
-    pub(super) fn close_drawer(&mut self, side: usize) {
-        let Some(playing) = &mut self.playing else { return };
-        playing.shown[side.min(1)] = false;
-        if playing.setup.take().is_some() {
-            playing.menu = false;
-            playing.held.clear();
-            self.nav.close(Part::Setup);
-            self.push_input();
-        }
-        self.place_pictures();
-        self.show_setup();
-    }
-
-    /// Esc in a drawer: it closes.
-    pub(super) fn close_setup(&mut self) {
-        if let Some(side) = self.setup_open() {
-            self.close_drawer(side);
-        }
-    }
-
-    /// A control of a drawer, by click or by key.
-    pub(super) fn activate_drawer(&mut self, id: Control, at: usize) {
-        use Control as C;
-        let Some(side) = id.side() else { return };
-        match id {
-            // (On a phone held upright it is over the game.)
-            C::SetupMineResume | C::SetupTheirsResume if !self.on_phone() || self.ui.global::<Theme>().get_split() => {
-                self.resume_beside_setups()
-            }
-            C::SetupMineResume | C::SetupTheirsResume | C::SetupMineClose | C::SetupTheirsClose => {
-                self.close_drawer(side)
-            }
-            C::SetupMineTab | C::SetupTheirsTab => {
-                let Some(model) = &self.fight.setups[side] else { return };
-                let tab = build_view::tabs(model).get(at).copied();
-                if let Some(playing) = &mut self.playing {
-                    playing.setup_tabs[side] = tab;
-                }
-                self.show_setup();
-            }
-            C::SetupMineGroup | C::SetupTheirsGroup => {
-                self.grouped = !self.grouped;
-                self.show_setup();
-            }
-            C::SetupMineCopy | C::SetupTheirsCopy => self.copy_setup(side, false),
-            C::SetupMineCopyImage | C::SetupTheirsCopyImage => self.copy_setup(side, true),
-            _ => {}
-        }
-    }
-
-    /// The drawer the keys are in: its next tab or the one before.
-    pub(super) fn step_setup_tab(&mut self, side: usize, by: i32) {
-        let Some(model) = &self.fight.setups[side] else { return };
-        let tabs = build_view::tabs(model);
-        let Some(playing) = &mut self.playing else { return };
-        let at = tabs
-            .iter()
-            .position(|t| Some(*t) == playing.setup_tabs[side])
-            .unwrap_or(0);
-        if tabs.len() > 1 {
-            let at = (at as i32 + by).rem_euclid(tabs.len() as i32) as usize;
-            playing.setup_tabs[side] = Some(tabs[at]);
-            let name = if side == 0 {
-                Control::SetupMineTab
-            } else {
-                Control::SetupTheirsTab
-            };
-            if self.nav.focused().is_some_and(|k| k.id == name) {
-                self.nav.focus(name, at as i32);
-            }
-        }
-        self.show_setup();
-    }
-
-    /// The drawers: which show, which has the keys, and the builds in them.
-    pub(super) fn show_setup(&self) {
+    /// The builds over a match: whether they show, from their tops, and
+    /// what is in them.
+    fn show_setups(&self) {
         let Some(playing) = &self.playing else { return };
-        let lang = &self.config.language;
-        let ui = self.ui.global::<Game>();
-        ui.set_mine_shown(playing.shown[0]);
-        ui.set_theirs_shown(playing.shown[1]);
-        ui.set_setup_focus(self.setup_open().map_or(-1, |side| side as i32));
-        let [mine, theirs] = self.config.host.pvp_setup_pane_widths;
-        ui.set_mine_width(mine);
-        ui.set_theirs_width(theirs);
-        let fight = playing.running_fight();
-        ui.set_setup_them(fight.map(|f| f.remote_nickname.clone()).unwrap_or_default().into());
-        ui.set_theirs_note(match self.fight.setups[1] {
-            None => t!(lang, "lobby-blind-peer-on").into(),
-            Some(_) => Default::default(),
-        });
-        for side in 0..2 {
-            let Some(model) = self.fight.setups[side].as_ref().filter(|_| playing.shown[side]) else {
-                continue;
-            };
-            let at = build_view::tabs(model)
-                .iter()
-                .position(|t| Some(*t) == playing.setup_tabs[side])
-                .unwrap_or(0);
-            let mut data = build_view::data(lang, model, at, self.grouped);
-            if side == 0 {
-                data.copied = ui.get_mine().copied;
-                ui.set_mine(data);
-            } else {
-                data.copied = ui.get_theirs().copied;
-                ui.set_theirs(data);
-            }
+        let ui = self.ui.global::<Setups>();
+        let shown = playing.peek || playing.kept;
+        if shown && !ui.get_shown() {
+            ui.set_at(0.0);
+            let lang = &self.config.language;
+            let them = playing.running_fight().map(|f| f.remote_nickname.as_str());
+            ui.set_mine(self.setup_sheet(0, t!(lang, "session-self")));
+            let title = t!(lang, "session-opponent");
+            ui.set_theirs(self.setup_sheet(
+                1,
+                match them.filter(|name| !name.is_empty()) {
+                    Some(name) => format!("{title}  ·  {name}"),
+                    None => title,
+                },
+            ));
         }
-        self.show_hints();
+        ui.set_kept(playing.kept);
+        ui.set_shown(shown);
     }
 
-    /// A drawer dragged to `width`: the game moves over as it goes, and
-    /// the width is kept once let go.
-    pub(super) fn resize_drawer(&mut self, side: usize, width: f32, done: bool) {
-        let width = width.clamp(280.0, 1600.0);
-        self.config.host.pvp_setup_pane_widths[side.min(1)] = width;
-        self.place_pictures();
-        if done {
-            self.config.changed("pvp_setup_pane_widths");
-            self.config.save(&crate::library::STORAGE);
-        }
+    /// A side's build, every part of it that has anything in it, its chips
+    /// grouped.
+    fn setup_sheet(&self, side: usize, title: String) -> SetupSheet {
+        let lang = &self.config.language;
+        let mut sheet = SetupSheet {
+            title: title.to_uppercase().into(),
+            ..Default::default()
+        };
+        let Some(model) = &self.fight.setups[side] else {
+            if side == 1 {
+                sheet.note = t!(lang, "lobby-blind-peer-on").into();
+            }
+            return sheet;
+        };
+        let who = build_view::identity(lang, model);
+        sheet.navi = who.name.into();
+        sheet.face = build_view::face(model).into();
+        sheet.emblem = who.emblem;
+        let stats = who.stats.into_iter().map(|(label, value)| Stat {
+            label: label.into(),
+            value: value.into(),
+        });
+        sheet.stats = build_view::list(stats.collect());
+        let parts = (0..build_view::tabs(model).len()).map(|tab| build_view::data(lang, model, tab, true));
+        let some = |data: &BuildData| {
+            data.left.row_count() + data.right.row_count() + data.parts.row_count() + data.cards.row_count() > 0
+        };
+        sheet.parts = build_view::list(parts.filter(some).collect());
+        sheet
     }
 
     /// The settings, from the game's menu: the game runs on under them
@@ -988,7 +924,6 @@ impl App {
         self.nav.enter(Screen::Game, Control::MenuResume);
         self.nav.open(Part::Menu, Key::new(Control::MenuSettings, 0));
         self.place_pictures();
-        self.show_setup();
         // (Its keys may be others now.)
         self.show_bar();
         self.show_hints();
@@ -998,10 +933,12 @@ impl App {
         self.leave_bar();
         let Some(playing) = &mut self.playing else { return };
         playing.menu = true;
+        playing.kept = false;
         playing.held.clear();
         playing.touching = false;
         playing.tip.stop();
         self.push_input();
+        self.show_setups();
         let ui = self.ui.global::<Game>();
         ui.set_tip(false);
         ui.set_menu(true);
@@ -1035,7 +972,7 @@ impl App {
     }
 
     /// A control of the menu.
-    pub(super) fn activate_menu(&mut self, id: Control, at: usize) {
+    pub(super) fn activate_menu(&mut self, id: Control) {
         match id {
             Control::MenuResume => self.close_menu(),
             Control::MenuSettings => self.settings_in_game(),
@@ -1048,14 +985,9 @@ impl App {
             Control::MenuDelay => self.step_menu_delay(1),
             Control::MenuSwap => self.swap_sides(),
             Control::MenuLink => self.toggle_link(),
-            Control::MenuSetup => {
-                // (Shown already: it goes.)
-                let side = at.min(1);
-                if self.playing.as_ref().is_some_and(|p| p.shown[side]) {
-                    self.close_drawer(side);
-                } else {
-                    self.open_setup(side);
-                }
+            Control::MenuSetups => {
+                self.close_menu();
+                self.keep_setups(true);
             }
             Control::MenuView => {
                 let lang = &self.config.language;

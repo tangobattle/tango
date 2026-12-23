@@ -123,8 +123,6 @@ pub struct Host {
     pub fullscreen: bool,
     pub relay_mode: RelayMode,
     pub show_opponent_setup: bool,
-    /// A match's build drawers' widths (logical pixels): mine, theirs.
-    pub pvp_setup_pane_widths: [f32; 2],
     pub volume: f32,
     pub input_mapping: Mapping,
     #[serde(alias = "show_opponent_pip", deserialize_with = "opponent_view")]
@@ -176,7 +174,6 @@ impl Default for Host {
             fullscreen: false,
             relay_mode: RelayMode::Auto,
             show_opponent_setup: false,
-            pvp_setup_pane_widths: [420.0; 2],
             volume: 1.0,
             input_mapping: Mapping::default(),
             opponent_view: OpponentView::Off,

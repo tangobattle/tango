@@ -54,8 +54,6 @@ pub enum Part {
     Menu,
     /// A replay's bar, or training's.
     Bar,
-    /// The builds beside a game.
-    Setup,
     Settings,
     Welcome,
 }
@@ -156,7 +154,7 @@ impl Control {
             | C::MenuQuit
             | C::MenuResume
             | C::MenuSettings
-            | C::MenuSetup
+            | C::MenuSetups
             | C::MenuSwap
             | C::MenuView
             | C::ReconnectQuit => Part::Menu,
@@ -174,20 +172,6 @@ impl Control {
             | C::BarStep
             | C::BarSwap
             | C::BarView => Part::Bar,
-            C::SetupMineClose
-            | C::SetupMineCopy
-            | C::SetupMineCopyImage
-            | C::SetupMineGroup
-            | C::SetupMinePage
-            | C::SetupMineResume
-            | C::SetupMineTab
-            | C::SetupTheirsClose
-            | C::SetupTheirsCopy
-            | C::SetupTheirsCopyImage
-            | C::SetupTheirsGroup
-            | C::SetupTheirsPage
-            | C::SetupTheirsResume
-            | C::SetupTheirsTab => Part::Setup,
             C::Sections
             | C::SettingsAbout
             | C::SettingsAccent
@@ -220,29 +204,6 @@ impl Control {
                 Part::Welcome
             }
         })
-    }
-
-    /// Whose build beside a game it is a control of: mine (0), or theirs
-    /// (1).
-    pub fn side(self) -> Option<usize> {
-        use Control as C;
-        match self {
-            C::SetupMineClose
-            | C::SetupMineCopy
-            | C::SetupMineCopyImage
-            | C::SetupMineGroup
-            | C::SetupMinePage
-            | C::SetupMineResume
-            | C::SetupMineTab => Some(0),
-            C::SetupTheirsClose
-            | C::SetupTheirsCopy
-            | C::SetupTheirsCopyImage
-            | C::SetupTheirsGroup
-            | C::SetupTheirsPage
-            | C::SetupTheirsResume
-            | C::SetupTheirsTab => Some(1),
-            _ => None,
-        }
     }
 
     /// The page it scrolls with, where it is on one (its name there is, if

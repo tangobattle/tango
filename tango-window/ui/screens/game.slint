@@ -4,11 +4,10 @@
 // held; and, as it starts, a word on how to reach the menu.
 
 import { Theme, Tr } from "@tango_ui";
-import { BuildControls, Control, Focusable, Nav } from "@tango_ui";
+import { Control, Focusable, Nav } from "@tango_ui";
 import { Cover, Icon, Sign } from "@tango_ui";
 import { Button, ButtonKind, Cut, IconButton, KeyCap, Label, StepArrow, Tab, Title } from "@tango_ui";
-import { BuildView } from "../build.slint";
-import { BuildData } from "@tango_gamesupport_common_ui";
+import { Setups, SetupsLayer } from "setups.slint";
 
 // A measure of a match as it goes: its name, its value said, how it is
 // doing (0 nothing to say, 1 well, 2 so-so, 3 badly), and its recent
@@ -113,22 +112,6 @@ export global Game {
     in property <bool> transport;
     in property <bool> swapped;
     in property <string> opponent-view;
-    // A match's builds, in a drawer over it: whose shows (0 mine, 1 the
-    // opponent's), the opponent's name, and why theirs can't be seen.
-    // A match's builds beside it: mine on the left, the opponent's on the
-    // right (or a note that they hid it), each shown or not and as wide as
-    // dragged; and which has the keys, if one does (-1 the game has them).
-    in property <bool> mine-shown;
-    in property <bool> theirs-shown;
-    in property <BuildData> mine;
-    in property <BuildData> theirs;
-    in property <string> setup-them;
-    in property <string> theirs-note;
-    in property <int> setup-focus: -1;
-    in-out property <length> mine-width: 420px;
-    in-out property <length> theirs-width: 420px;
-    // `side`'s drawer dragged to `width`; `done` once let go.
-    callback resized(int, length, bool);
     // A replay's bar: what is queued after it, and whether it follows.
     in property <string> up-next;
     in property <bool> autoplay;
@@ -136,6 +119,8 @@ export global Game {
     // How to reach the menu, said as the game starts.
     in property <bool> tip;
     in property <[string]> tip-keys;
+    // And, in a match, what shows both builds (none where nothing does).
+    in property <string> setups-key;
 
     // A replay: where the pointer rests on its bar (-1 off it), the
     // picture nearest there and its time; and the clip marked (-1 for an
@@ -971,109 +956,7 @@ component LinkPanel inherits Rectangle {
     }
 }
 
-// A build of the match beside it (`side` 0 on the left, 1 on the right),
-// dragged wider or narrower by its inner edge.
-component Drawer inherits Rectangle {
-    in property <int> side;
-    // The controls of the build in it.
-    in property <BuildControls> controls;
-    in property <string> title;
-    // Said instead of the build: that it is hidden.
-    in property <string> note;
-    in property <BuildData> data;
-    // Whether it has the keys.
-    in property <bool> focused;
-    callback resized(length, bool);
-    background: Theme.panel;
-    // (Clicks on it aren't the game's.)
-    TouchArea { }
-
-    Rectangle {
-        x: root.side == 0 ? parent.width - 1px : 0px;
-        width: 1px;
-        background: root.focused ? Theme.gold : Theme.line;
-    }
-
-    HorizontalLayout {
-        x: Theme.phone ? 16px : 24px;
-        y: 20px;
-        width: parent.width - 2 * self.x;
-        height: 36px;
-        spacing: 8px;
-        Text {
-            horizontal-stretch: 1;
-            text: root.title;
-            color: root.focused ? Theme.gold : Theme.soft;
-            font-family: Theme.display;
-            font-size: 13px;
-            font-weight: 700;
-            letter-spacing: Theme.tracked ? 1.5px : 0px;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-
-        // (Back to the game, the drawer left open.)
-        if root.focused: Button {
-            font-size: 12px;
-            pad: 12px;
-            text: Tr.up("session-resume");
-            nav: root.side == 0 ? Control.setup-mine-resume : Control.setup-theirs-resume;
-        }
-        IconButton {
-            width: 40px;
-            height: 40px;
-            icon-size: 16px;
-            icon: @image-url("../icons/close.svg");
-            label: Tr.t("playback-close");
-            boxed: true;
-            nav: root.side == 0 ? Control.setup-mine-close : Control.setup-theirs-close;
-        }
-    }
-
-    if root.note == "": BuildView {
-        x: Theme.phone ? 16px : 24px;
-        y: 72px;
-        width: parent.width - 2 * self.x;
-        height: parent.height - self.y - 20px;
-        data: root.data;
-        nav: root.controls;
-    }
-    if root.note != "": Text {
-        x: Theme.phone ? 16px : 24px;
-        y: 72px;
-        width: parent.width - 2 * self.x;
-        text: root.note;
-        color: Theme.muted;
-        font-size: 14px;
-        wrap: word-wrap;
-    }
-
-    // (Its inner edge, to drag.)
-    if !Theme.phone || Theme.split: TouchArea {
-        x: root.side == 0 ? parent.width - 6px : 0px;
-        width: 6px;
-        mouse-cursor: ew-resize;
-        moved => {
-            if self.pressed {
-                root.resized(root.width + (root.side == 0 ? 1 : -1) * (self.mouse-x - self.pressed-x), false);
-            }
-        }
-        pointer-event(e) => {
-            if e.kind == PointerEventKind.up {
-                root.resized(root.width, true);
-            }
-        }
-    }
-}
-
 export component GameScreen inherits Rectangle {
-    // (The drawers' widths: two leave the game more room than one does. On a
-    // phone held upright one is over the game, as wide as the window.)
-    property <bool> covered: Theme.phone && !Theme.split;
-    property <length> mine-w: root.covered ? self.width : min(max(Game.mine-width, 280px), self.width * (Game.theirs-shown ? 0.35 : 0.45));
-    property <length> theirs-w: root.covered ? self.width : min(max(Game.theirs-width, 280px), self.width * (Game.mine-shown ? 0.35 : 0.45));
-    // (Under them, the bar or the hints. In two columns there are no hints.)
-    property <length> below-game: root.covered || (Theme.split && !Game.training-bar) ? 0px : 48px;
     property <length> menu-width: min(480px, root.width - 24px);
     property <length> item: root.menu-width - (Theme.split ? 32px : Theme.phone ? 40px : 56px);
     property <length> bar-height: Theme.phone ? 124px : 84px;
@@ -1081,8 +964,8 @@ export component GameScreen inherits Rectangle {
     // Where a match's link is: in the corner of the room the game has (above
     // the key hints while they show); or, with a pad on the screen, at the
     // top, clear of its buttons.
-    property <length> link-right: Game.touch ? (Theme.phone ? 8px : 104px) : 16px + (Game.theirs-shown ? root.theirs-w : 0px);
-    property <length> link-y: Game.touch ? 5px : root.height - 30px - 16px - (Game.menu || Game.setup-focus >= 0 ? Theme.hints : 0px);
+    property <length> link-right: Game.touch ? (Theme.phone ? 8px : 104px) : 16px;
+    property <length> link-y: Game.touch ? 5px : root.height - 30px - 16px - (Game.menu ? Theme.hints : 0px);
     // What the control of a replay's bar pointed at is.
     property <string> bar-caption;
     property <bool> bar-up: Game.replay && (Game.transport || Game.paused || Game.hover >= 0) && !Game.menu;
@@ -1619,7 +1502,7 @@ export component GameScreen inherits Rectangle {
 
     // (For the pointer: the menu's button, in the corner the tip shows
     // in, while the pointer is near it.)
-    if !Game.menu && !Game.training-bar && Game.setup-focus < 0: corner-hover := TouchArea {
+    if !Game.menu && !Game.training-bar: corner-hover := TouchArea {
         x: 0;
         y: 0;
         width: 140px;
@@ -1675,6 +1558,22 @@ export component GameScreen inherits Rectangle {
             }
             Text {
                 text: Tr.t("hint-menu");
+                color: Theme.soft;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+
+            if Game.setups-key != "": Rectangle {
+                width: 10px;
+            }
+            if Game.setups-key != "": VerticalLayout {
+                alignment: center;
+                KeyCap {
+                    text: Game.setups-key;
+                }
+            }
+            if Game.setups-key != "": Text {
+                text: Tr.t("input-key-setups");
                 color: Theme.soft;
                 font-size: 13px;
                 vertical-alignment: center;
@@ -1735,27 +1634,10 @@ export component GameScreen inherits Rectangle {
                 text: Tr.t("training-opponent-view").to-uppercase() + ": " + Game.opponent-view.to-uppercase();
                 nav: Control.menu-view;
             }
-            if Game.fight: HorizontalLayout {
-                spacing: 8px;
-                MenuItem {
-                    least: (root.item - 8px) / 2;
-                    pad: 10px;
-                    font-size: Theme.phone ? 13px : 16px;
-                    text: Tr.up("session-self");
-                    sign: Game.mine-shown ? Sign.on : Sign.off;
-                    nav: Control.menu-setup;
-                    nav-index: 0;
-                }
-
-                MenuItem {
-                    least: (root.item - 8px) / 2;
-                    pad: 10px;
-                    font-size: Theme.phone ? 13px : 16px;
-                    text: Tr.up("session-opponent");
-                    sign: Game.theirs-shown ? Sign.on : Sign.off;
-                    nav: Control.menu-setup;
-                    nav-index: 1;
-                }
+            if Game.fight: MenuItem {
+                least: root.item;
+                text: Tr.up("input-key-setups");
+                nav: Control.menu-setups;
             }
             if Game.fight: MenuItem {
                 least: root.item;
@@ -1804,29 +1686,8 @@ export component GameScreen inherits Rectangle {
         }
     }
 
-    if Game.mine-shown: Drawer {
-        x: 0;
-        y: 0;
-        height: parent.height - root.below-game;
-        width: root.mine-w;
-        side: 0;
-        controls: { tab: Control.setup-mine-tab, copy: Control.setup-mine-copy, copy-image: Control.setup-mine-copy-image, group: Control.setup-mine-group, page: Control.setup-mine-page };
-        title: Tr.up("session-self");
-        data: Game.mine;
-        focused: Game.setup-focus == 0;
-        resized(width, done) => { Game.resized(0, width, done); }
-    }
-    if Game.theirs-shown: Drawer {
-        x: parent.width - self.width;
-        y: 0;
-        height: parent.height - root.below-game;
-        width: root.theirs-w;
-        side: 1;
-        controls: { tab: Control.setup-theirs-tab, copy: Control.setup-theirs-copy, copy-image: Control.setup-theirs-copy-image, group: Control.setup-theirs-group, page: Control.setup-theirs-page };
-        title: Tr.up("session-opponent") + (Game.setup-them != "" ? "  ·  " + Game.setup-them : "");
-        note: Game.theirs-note;
-        data: Game.theirs;
-        focused: Game.setup-focus == 1;
-        resized(width, done) => { Game.resized(1, width, done); }
+    if Setups.shown: SetupsLayer {
+        width: 100%;
+        height: 100%;
     }
 }

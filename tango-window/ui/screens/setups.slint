@@ -1,0 +1,229 @@
+// The two builds of a match, over it while their key is held (Tab, unless
+// the settings say another), or until they are put away where the game's
+// menu showed them. The match goes on under them.
+
+import { GameSheet } from "games.slint";
+import { Theme } from "@tango_ui";
+import { Icon, Label, Sign } from "@tango_ui";
+import { BuildData } from "@tango_gamesupport_common_ui";
+import { Stat } from "play.slint";
+
+// One side's: whose it is, the navi played, and the build whole, a part of
+// it after another; or, in its place, why it can't be seen.
+export struct SetupSheet {
+    title: string,
+    note: string,
+    navi: string,
+    // The face the game's own words are in.
+    face: string,
+    emblem: image,
+    stats: [Stat],
+    parts: [BuildData],
+}
+
+export global Setups {
+    in property <bool> shown;
+    // They stay with no key held: a click beside them puts them away.
+    in property <bool> kept;
+    in property <SetupSheet> mine;
+    in property <SetupSheet> theirs;
+    // Which way they scroll, for as long as that is held (-1 up, 1 down).
+    in property <int> by;
+    // How far both are scrolled: zero, or less.
+    in-out property <length> at;
+    callback close();
+}
+
+component Sheet inherits Rectangle {
+    in property <SetupSheet> sheet;
+    // 0 mine, 1 the opponent's.
+    in property <int> side;
+    // The most height there is for it.
+    in property <length> room;
+    // How far it can scroll.
+    out property <length> span: max(0px, all.preferred-height - self.height);
+    property <length> at: max(Setups.at, -root.span);
+    height: min(all.preferred-height, root.room);
+    clip: true;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: root.side == 0 ? Theme.you-line : Theme.them-line;
+    all := VerticalLayout {
+        x: 0;
+        y: root.at;
+        width: parent.width;
+        height: self.preferred-height;
+        padding: 16px;
+        spacing: 16px;
+        VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                height: 20px;
+                // (Clear of the mark that puts them away.)
+                padding-right: Setups.kept ? 32px : 0px;
+                Text {
+                    text: root.sheet.title;
+                    color: root.side == 0 ? Theme.you-label : Theme.them-label;
+                    font-family: Theme.display;
+                    font-size: 13px;
+                    font-weight: 700;
+                    letter-spacing: Theme.tracked ? 1.5px : 0px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            if root.sheet.navi != "" || root.sheet.stats.length > 0: HorizontalLayout {
+                height: 32px;
+                spacing: 10px;
+                if root.sheet.emblem.width > 0: Image {
+                    width: 32px;
+                    source: root.sheet.emblem;
+                    image-fit: contain;
+                    image-rendering: pixelated;
+                }
+                if root.sheet.navi != "": Text {
+                    horizontal-stretch: 1;
+                    text: root.sheet.navi;
+                    color: Theme.text;
+                    font-family: root.sheet.face;
+                    font-size: 16px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                for stat in root.sheet.stats: HorizontalLayout {
+                    spacing: 4px;
+                    Label {
+                        text: stat.label.to-uppercase();
+                        font-size: 10px;
+                    }
+
+                    Text {
+                        text: stat.value;
+                        color: Theme.text;
+                        font-size: 13px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+                if root.sheet.navi == "": Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+
+        if root.sheet.note != "": Text {
+            text: root.sheet.note;
+            color: Theme.muted;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        for part in root.sheet.parts: GameSheet {
+            data: part;
+        }
+    }
+
+    // Where it is, along its edge.
+    if root.span > 0.5px: Rectangle {
+        x: parent.width - 5px;
+        y: 1px + (root.height - 2px) * (-root.at / all.preferred-height);
+        width: 4px;
+        height: (root.height - 2px) * root.height / all.preferred-height;
+        background: Theme.control;
+    }
+    if Setups.kept: Rectangle {
+        x: parent.width - self.width - 6px;
+        y: 6px;
+        width: 40px;
+        height: 40px;
+        background: away.has-hover ? Theme.raised : Theme.panel;
+        Icon {
+            sign: Sign.remove;
+            ink: away.has-hover ? Theme.text : Theme.soft;
+        }
+
+        away := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                Setups.close();
+            }
+        }
+    }
+}
+
+// Mine on the left and the opponent's on the right; on a phone held upright,
+// one over the other. They scroll together.
+export component SetupsLayer inherits Rectangle {
+    property <bool> stacked: Theme.phone && !Theme.split;
+    property <length> gap: Theme.phone ? 12px : 24px;
+    property <length> wide: root.stacked ? root.width - 2 * root.gap : min(430px, (root.width - 3 * root.gap) / 2);
+    property <length> room: root.stacked ? (root.height - 3 * root.gap) / 2 : root.height - 2 * root.gap;
+    property <length> span: max(mine.span, theirs.span);
+
+    function scroll(by: length) {
+        Setups.at = clamp(Setups.at + by, -root.span, 0px);
+    }
+
+    changed span => {
+        root.scroll(0px);
+    }
+    Timer {
+        interval: 16ms;
+        running: Setups.by != 0;
+        triggered => {
+            root.scroll(Setups.by * -14px);
+        }
+    }
+
+    // (All of the window: nothing here is the game's to be pressed.)
+    TouchArea {
+        property <length> held-at;
+        property <bool> dragged;
+        scroll-event(e) => {
+            root.scroll(e.delta-y);
+            return accept;
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                self.held-at = Setups.at;
+                self.dragged = false;
+            }
+        }
+        moved => {
+            if abs(self.mouse-y - self.pressed-y) > 6px {
+                self.dragged = true;
+            }
+            if self.dragged {
+                Setups.at = clamp(self.held-at + self.mouse-y - self.pressed-y, -root.span, 0px);
+            }
+        }
+        clicked => {
+            // (Beside them.)
+            if Setups.kept && !self.dragged
+                && !(self.mouse-x >= mine.x && self.mouse-x < mine.x + mine.width && self.mouse-y >= mine.y && self.mouse-y < mine.y + mine.height)
+                && !(self.mouse-x >= theirs.x && self.mouse-x < theirs.x + theirs.width && self.mouse-y >= theirs.y && self.mouse-y < theirs.y + theirs.height) {
+                Setups.close();
+            }
+        }
+    }
+
+    mine := Sheet {
+        x: root.gap;
+        y: root.gap;
+        width: root.wide;
+        room: root.room;
+        sheet: Setups.mine;
+        side: 0;
+    }
+
+    theirs := Sheet {
+        x: root.width - root.gap - self.width;
+        y: root.stacked ? 2 * root.gap + root.room : root.gap;
+        width: root.wide;
+        room: root.room;
+        sheet: Setups.theirs;
+        side: 1;
+    }
+}

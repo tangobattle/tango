@@ -1,19 +1,26 @@
 // Battle Chip Challenge's saves, as the window shows and edits them: the
 // library it imports as `@tango_gamesupport_bcc_ui`. Every game's library has
-// a `SaveView` and a `SaveEdit`, by those names, and the window shows a save
-// with its game's.
+// a `SaveView`, a `SaveSheet` and a `SaveEdit`, by those names, and the
+// window shows a save with its game's.
 
 // (Each library this one draws on is imported here, in the file the library
 // is built from: see `tango-gamesupport-common-ui/ui/lib.slint`.)
 import { BuildControls, Theme } from "@tango_ui";
-import { BuildPage, BuildSurface, EditPage, EditSurface, EditView } from "@tango_gamesupport_common_ui";
-import { DeckBuild, DeckEdit } from "deck.slint";
+import { BuildPage, BuildSurface, EditPage, EditSurface, EditView, SheetSurface } from "@tango_gamesupport_common_ui";
+import { DeckBuild, DeckEdit, DeckLines } from "deck.slint";
 
 // Its build, read only: the program deck.
 export component SaveView inherits BuildSurface {
     if root.data.page == BuildPage.own: DeckBuild {
         data: root.data;
         nav: root.nav.page;
+    }
+}
+
+// A part of its build on a sheet over a match: the program deck, a list.
+export component SaveSheet inherits SheetSurface {
+    DeckLines {
+        data: root.data;
     }
 }
 

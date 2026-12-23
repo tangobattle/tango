@@ -263,6 +263,7 @@ input-key-start = スタート
 input-key-select = セレクト
 input-key-mic = マイクに息をふきかける
 input-key-speed-up = 早送り
+input-key-setups = 構築を表示
 input-gamepad-south = Aボタン
 input-gamepad-east = Bボタン
 input-gamepad-west = Xボタン

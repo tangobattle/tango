@@ -20,6 +20,7 @@ export { Host, Theme, Tr, Nav, Shell, Build, EditView, RowDrag }
 export { PlayView, PlayState, SaveRow, GameTile, Stat } from "screens/play.slint";
 export { LobbyView } from "screens/lobby.slint";
 export { Game, LinkFigures, PadSpot, TrainingKeys }
+export { Setups, SetupSheet } from "screens/setups.slint";
 export { SettingsView, BindingRow } from "screens/settings.slint";
 export { PatchesView, PatchRow }
 export { ReplaysView, ReplayRow }
@@ -110,7 +111,7 @@ export component AppWindow inherits Window {
         if Shell.picking: PickLayer { }
         if Shell.asking: AskLayer { }
         Footer {
-            visible: Theme.hints > 0px && (Shell.screen != Screen.game || Game.menu || Game.setup-focus >= 0 || ReplaysView.rendering);
+            visible: Theme.hints > 0px && (Shell.screen != Screen.game || Game.menu || ReplaysView.rendering);
             x: 0;
             y: parent.height - self.height;
             width: 100%;
@@ -121,9 +122,8 @@ export component AppWindow inherits Window {
             y: Nav.y - 5px;
             width: Nav.w + 10px;
             height: Nav.h + 10px;
-            // (Not while the game has the keys: a drawer beside it can keep
-            // controls the focus could be on.)
-            visible: Nav.shown && Nav.id != Control.none && !Nav.editing && !(Shell.screen == Screen.game && !Game.menu && !Game.on-bar && !ReplaysView.rendering && Game.setup-focus < 0 && !Shell.asking && !Shell.picking);
+            // (Not while the game has the keys.)
+            visible: Nav.shown && Nav.id != Control.none && !Nav.editing && !(Shell.screen == Screen.game && !Game.menu && !Game.on-bar && !ReplaysView.rendering && !Shell.asking && !Shell.picking);
         }
     }
 }
