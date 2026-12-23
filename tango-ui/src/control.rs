@@ -81,9 +81,7 @@ impl Control {
             | C::BuildTab
             | C::Link
             | C::LinkSuggest
-            | C::Fight
-            | C::Training
-            | C::Solo => Part::Play,
+            | C::Fight => Part::Play,
             C::Saves | C::SavesClose | C::SavesNew => Part::Saves,
             C::GamesClose | C::GamesTile => Part::Games,
             C::PickClose | C::PickNavi | C::PickRows => Part::Pick,

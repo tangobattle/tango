@@ -81,7 +81,7 @@ enum Over {
 enum Pick {
     Patch(Vec<Option<String>>),
     Version(Vec<semver::Version>),
-    SaveMenu,
+    SaveMenu(Vec<SaveAct>),
     Template(Vec<(GameRef, String)>),
     /// In training, how the opponent's screen shows.
     OpponentView,
@@ -132,8 +132,16 @@ enum Ask {
     Disconnect,
 }
 
-/// What can be done to a save, in the menu's order.
-const SAVE_MENU: usize = 4;
+/// What the save's menu offers.
+#[derive(Clone, Copy)]
+enum SaveAct {
+    Training,
+    Solo,
+    OpenFolder,
+    Duplicate,
+    Rename,
+    Delete,
+}
 
 pub struct App {
     me: Weak<RefCell<App>>,
@@ -639,7 +647,6 @@ impl App {
         let none = || t!(lang, "play-version-placeholder");
         view.set_patch_version(version.map_or_else(none, |v| v.to_string()).into());
         view.set_can_pick_version(!self.library.versions().is_empty());
-        view.set_can_play(self.can_play());
         view.set_can_edit(self.can_edit());
         let key = selection.patch().map(|(name, v)| (name.to_owned(), v.clone()));
         let (note, fetch) = match key.and_then(|key| self.downloads.get(&key)) {
@@ -1334,8 +1341,6 @@ impl App {
             Control::Fight => self.start_fight(),
             Control::SaveEdit => self.edit_save(),
             Control::LobbyPage => self.ui.global::<LobbyView>().set_page(at as i32),
-            Control::Solo => self.play(Kind::Solo),
-            Control::Training => self.play(Kind::Training),
             Control::LinkSuggest => self.suggest_delay(),
             Control::SettingsResume => self.back_to_game(),
             Control::Exit => {
@@ -1579,19 +1584,33 @@ impl App {
             return;
         }
         let lang = &self.config.language;
-        let rows: [String; SAVE_MENU] = [
-            t!(lang, "save-open-folder"),
-            t!(lang, "save-duplicate"),
-            t!(lang, "save-rename"),
-            t!(lang, "save-delete"),
+        // (Nothing is played alone from a lobby.)
+        let alone = [SaveAct::Training, SaveAct::Solo]
+            .into_iter()
+            .filter(|_| !self.in_lobby());
+        let files = [
+            SaveAct::OpenFolder,
+            SaveAct::Duplicate,
+            SaveAct::Rename,
+            SaveAct::Delete,
         ];
-        let rows = rows.into_iter().map(|text| PickRow {
-            text: text.into(),
-            enabled: true,
+        let acts: Vec<SaveAct> = alone.chain(files).collect();
+        let rows = acts.iter().map(|act| PickRow {
+            text: match act {
+                SaveAct::Training => t!(lang, "play-training"),
+                SaveAct::Solo => t!(lang, "play-solo"),
+                SaveAct::OpenFolder => t!(lang, "save-open-folder"),
+                SaveAct::Duplicate => t!(lang, "save-duplicate"),
+                SaveAct::Rename => t!(lang, "save-rename"),
+                SaveAct::Delete => t!(lang, "save-delete"),
+            }
+            .into(),
+            enabled: !matches!(act, SaveAct::Training | SaveAct::Solo) || self.can_play(),
             ..Default::default()
         });
+        let rows = rows.collect();
         self.nav.focus_now(&self.ui, Control::SaveMenu);
-        self.open_pick(Pick::SaveMenu, rows.collect(), 0);
+        self.open_pick(Pick::SaveMenu(acts), rows, 0);
     }
 
     fn new_save(&mut self) {
@@ -1643,7 +1662,7 @@ impl App {
         enum Then {
             Patch(Option<String>),
             Version(semver::Version),
-            Menu,
+            Menu(SaveAct),
             New(GameRef, String),
             OpponentView,
             PatchVersion(semver::Version),
@@ -1656,7 +1675,7 @@ impl App {
         let then = match pick {
             Pick::Patch(names) => names.get(at).cloned().map(Then::Patch),
             Pick::Version(versions) => versions.get(at).cloned().map(Then::Version),
-            Pick::SaveMenu => Some(Then::Menu),
+            Pick::SaveMenu(acts) => acts.get(at).copied().map(Then::Menu),
             Pick::Template(templates) => templates.get(at).cloned().map(|(g, t)| Then::New(g, t)),
             Pick::OpponentView => Some(Then::OpponentView),
             Pick::PatchVersion(versions) => versions.get(at).cloned().map(Then::PatchVersion),
@@ -1689,15 +1708,17 @@ impl App {
             Then::RenderScale => self.pick_render_scale(at),
             Then::Navi(id) => self.picked_navi(id),
             Then::Edit(edit) => self.picked_edit(edit),
-            Then::Menu => match at {
-                0 => {
+            Then::Menu(act) => match act {
+                SaveAct::Training => self.play(Kind::Training),
+                SaveAct::Solo => self.play(Kind::Solo),
+                SaveAct::OpenFolder => {
                     if let Some(path) = self.library.selection.save() {
                         report("show the save's folder", crate::host::reveal(path));
                     }
                 }
-                1 => self.ask(Ask::Duplicate),
-                2 => self.ask(Ask::Rename),
-                _ => self.ask(Ask::Delete),
+                SaveAct::Duplicate => self.ask(Ask::Duplicate),
+                SaveAct::Rename => self.ask(Ask::Rename),
+                SaveAct::Delete => self.ask(Ask::Delete),
             },
         }
     }

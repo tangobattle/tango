@@ -72,9 +72,8 @@ export global PlayView {
     in property <bool> can-patch;
     in property <bool> can-pick-version;
     in property <bool> can-create;
-    // The save chosen can be played: its game and patch are here.
-    in property <bool> can-play;
-    // And the link code typed is one (or there's none, for one made up).
+    // The save chosen can be played (its game and patch are here), and the
+    // link code typed is one (or there's none, for one made up).
     in property <bool> can-fight;
     in property <bool> can-edit;
     in property <string> link-code;
@@ -679,22 +678,6 @@ component WidePlay inherits Rectangle {
         width: root.second;
         height: 52px;
         spacing: 12px;
-        Button {
-            height: 52px;
-            pad: root.close ? 12px : 18px;
-            text: Tr.up("play-training");
-            enabled: PlayView.can-play;
-            nav: Control.training;
-        }
-
-        Button {
-            height: 52px;
-            pad: root.close ? 12px : 18px;
-            text: Tr.up("play-solo");
-            enabled: PlayView.can-play;
-            nav: Control.solo;
-        }
-
         Rectangle { horizontal-stretch: 1; }
 
         // (As wide as a code needs, or what the words beside it leave.)
@@ -874,29 +857,6 @@ component PhoneFight inherits HorizontalLayout {
     }
 }
 
-// What is played alone.
-component PhoneAlone inherits HorizontalLayout {
-    height: 44px;
-    spacing: 8px;
-    Button {
-        width: (parent.width - 8px) / 2;
-        height: 44px;
-        pad: 8px;
-        text: Tr.up("play-training");
-        enabled: PlayView.can-play;
-        nav: Control.training;
-    }
-
-    Button {
-        width: (parent.width - 8px) / 2;
-        height: 44px;
-        pad: 8px;
-        text: Tr.up("play-solo");
-        enabled: PlayView.can-play;
-        nav: Control.solo;
-    }
-}
-
 // The save chosen, its patch and its build.
 component PhoneSetup inherits VerticalLayout {
     spacing: 10px;
@@ -954,7 +914,6 @@ component PhonePlay inherits Rectangle {
         }
 
         if !root.lobby: PhoneFight { }
-        if !root.lobby: PhoneAlone { }
 
         // (Two lines of it have their room, so nothing moves as it changes.)
         if root.lobby: Text {
@@ -1019,8 +978,6 @@ component SplitPlay inherits Rectangle {
             vertical-stretch: 1;
         }
         PhoneFight { }
-
-        PhoneAlone { }
     }
 
     if root.lobby: LobbyPage {
