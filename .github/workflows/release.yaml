@@ -191,50 +191,6 @@ jobs:
             ./dist/releases.macos-*.json
             ./dist/tango-macos-*.dmg
 
-      # For release-mac-universal.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tango-macos-${{ matrix.arch }}
-          path: target/${{ matrix.target }}/release-dist/tango
-          retention-days: 1
-
-  # The update that moves the apps of 5.2.1 and before, all universal, to
-  # their processor's package (macos/build.sh). 5.2.3 alone needs it: an
-  # app that old goes by way of it, while it is among the 10 newest
-  # releases, which are all that an app looks through.
-  release-mac-universal:
-    runs-on: macos-15-intel
-    needs: release-mac
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 8.0.x
-
-      - name: Install vpk
-        shell: bash
-        run: |
-          dotnet tool install vpk --version "$VPK_VERSION" --tool-path "$RUNNER_TEMP/vpk"
-          echo "$RUNNER_TEMP/vpk" >> "$GITHUB_PATH"
-
-      - name: Build
-        run: |
-          python3 -m venv ./macos/venv
-          source ./macos/venv/bin/activate
-          python3 -m pip install semver==3.0.0-dev3 toml mako
-          ./macos/build.sh universal tango-macos-arm64/tango tango-macos-x64/tango
-
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          files: |
-            ./dist/*-full.nupkg
-            ./dist/releases.macos-universal.json
-
   release-linux:
     # Pin to Ubuntu 22.04 so the produced binary links against an older glibc
     # and stays runnable on the broadest spread of user distributions.
