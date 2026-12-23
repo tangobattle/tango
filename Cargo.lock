@@ -4284,7 +4284,7 @@ dependencies = [
 [[package]]
 name = "mgba"
 version = "4.0.32"
-source = "git+https://github.com/tangobattle/mgba-rs#3f81ebc33f0c0985b0cf3a837d341d499be49113"
+source = "git+https://github.com/tangobattle/mgba-rs#be7360905f70e60c6030087083fe6ea642ba6c66"
 dependencies = [
  "log",
  "mgba-sys",
@@ -4307,7 +4307,7 @@ dependencies = [
 [[package]]
 name = "mgba-sys"
 version = "0.1.0"
-source = "git+https://github.com/tangobattle/mgba-rs#3f81ebc33f0c0985b0cf3a837d341d499be49113"
+source = "git+https://github.com/tangobattle/mgba-rs#be7360905f70e60c6030087083fe6ea642ba6c66"
 dependencies = [
  "bindgen",
  "cc",
