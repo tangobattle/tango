@@ -9,11 +9,7 @@
 use crate::audio;
 
 pub fn open(volume: f32) -> std::io::Result<audial::Output> {
-    let output = audial::Output::open(audial::Options {
-        buffer_frames: Some(audio::SAMPLES as u32),
-        // (An iPhone's ringer switch mutes a page's games otherwise.)
-        over_ringer_switch: true,
-    })?;
+    let output = audial::Output::open(Some(audio::SAMPLES as u32))?;
     output.set_volume(volume);
     Ok(output)
 }
