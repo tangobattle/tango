@@ -4,7 +4,7 @@
 # with `ios/build.sh simulator`, dist/ios-simulator/Tango.app, for this
 # Mac's Simulator.
 #
-# Needs Xcode, CMake and ImageMagick. PROFILE is cargo's (release-dist).
+# Needs Xcode and CMake. PROFILE is cargo's (release-dist).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -36,16 +36,7 @@ plutil -convert binary1 "$app/Info.plist"
 printf 'APPL????' >"$app/PkgInfo"
 cp LICENSE "$app/LICENSE"
 
-# The icons at the sizes Info.plist names, on the app's own dark: iOS has no
-# see-through ones, and rounds the corners itself.
-icon() {
-    magick tango/src/icon.png -resize "$(($1 * 84 / 100))x" -background '#0e1011' -gravity center -extent "$1x$1" \
-        -alpha remove -alpha off "PNG24:$app/$2.png"
-}
-icon 120 'AppIcon60x60@2x'
-icon 180 'AppIcon60x60@3x'
-icon 152 'AppIcon76x76@2x~ipad'
-icon 167 'AppIcon83.5x83.5@2x~ipad'
+cp ios/icons/*.png "$app/"
 
 if [ "$platform" = iPhoneSimulator ]; then
     codesign --force --sign - --timestamp=none "$app"

@@ -333,8 +333,8 @@ jobs:
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install ImageMagick and Ninja
-        run: brew install imagemagick ninja
+      - name: Install Ninja
+        run: brew install ninja
 
       - uses: dtolnay/rust-toolchain@stable
         with:
