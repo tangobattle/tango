@@ -533,6 +533,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "audial"
+version = "0.1.0"
+source = "git+https://github.com/tangobattle/audial#d9b6c29a379c92d8649d5d61fc4cdda9c43d4908"
+dependencies = [
+ "cpal",
+ "log",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7682,12 +7691,12 @@ dependencies = [
  "anypad",
  "arboard",
  "arrayvec",
+ "audial",
  "bytemuck",
  "chrono",
  "clap 4.5.47",
  "console_error_panic_hook",
  "console_log",
- "cpal",
  "crash-handler",
  "directories-next",
  "discord-ipc",

@@ -2,17 +2,17 @@
 //! and the [`Stream`] a session hands over, both come from
 //! [`tango_session::audio`] (re-exported here); this module owns the
 //! late-binding mux that lets the host output stream outlive any one
-//! session, and the CPAL backend that drives it.
+//! session, and the output device that drives it.
 
 #[cfg(not(target_arch = "wasm32"))]
-pub mod cpal;
+pub mod output;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use tango_session::audio::SAMPLES;
 pub use tango_session::audio::{Source, Stream, NUM_CHANNELS};
 
 /// Stable session-facing mix rate. Device-native rate changes are
-/// handled in the CPAL boundary, so a hotplug never invalidates a
+/// handled at the output device, so a hotplug never invalidates a
 /// running session's resampler.
 pub const MIX_SAMPLE_RATE: u32 = 48_000;
 

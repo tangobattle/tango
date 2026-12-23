@@ -161,7 +161,7 @@ pub struct App {
     /// Where the games' sound goes, and what plays it.
     audio: crate::audio::LateBinder,
     #[cfg(not(target_arch = "wasm32"))]
-    _audio_out: Option<crate::audio::cpal::Backend>,
+    _audio_out: Option<audial::Output>,
     playing: Option<running::Playing>,
     games_begun: u64,
     /// The console button a key or a pad's button is being asked for.
@@ -194,8 +194,8 @@ impl App {
         let audio = crate::audio::LateBinder::new();
         audio.set_volume(config.host.volume);
         #[cfg(not(target_arch = "wasm32"))]
-        let audio_out = crate::audio::cpal::Backend::new(audio.clone())
-            .inspect_err(|e| log::error!("no sound: {e:#}"))
+        let audio_out = crate::audio::output::open(audio.clone())
+            .inspect_err(|e| log::error!("no sound: {e}"))
             .ok();
         // (In a page, the game's pump feeds the sound from the binder.)
         #[cfg(target_arch = "wasm32")]

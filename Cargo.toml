@@ -46,6 +46,8 @@ default-members = [
 [workspace.dependencies]
 anyhow = "1"
 arboard = { version = "3", default-features = false }
+# The sound's output device, shared with Nettai.
+audial = { git = "https://github.com/tangobattle/audial" }
 async-trait = "0.1"
 base64 = "0.22"
 bincode = "1"
@@ -55,7 +57,6 @@ bytemuck = "1"
 byteorder = "1"
 bitfield-struct = "0.13"
 chrono = { version = "0.4", default-features = false }
-cpal = "0.18"
 clap = { version = "4", features = ["derive"] }
 crc32fast = "1"
 deacy = { git = "https://github.com/tangobattle/deacy" }
