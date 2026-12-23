@@ -280,8 +280,8 @@ impl Update {
     }
 }
 
-/// On rustls, unlike the rest of the app's HTTP: under Wine, Windows' own TLS
-/// takes half a minute to get an answer out of github.com.
+/// On rustls, as all of the app's HTTP is: under Wine, Windows' own TLS takes
+/// half a minute to get an answer out of github.com.
 ///
 /// It trusts the system's certificates, which is where an antivirus or a
 /// company proxy puts its own, and a bundled set (both are reqwest features):

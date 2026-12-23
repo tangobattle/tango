@@ -80,7 +80,7 @@ prost-build = "0.14"
 rand = "0.8"
 rand_pcg = { version = "0.3", features = ["serde1"] }
 rennet = { git = "https://github.com/tangobattle/rennet" }
-reqwest = { version = "0.11", default-features = false }
+reqwest = { version = "0.12", default-features = false, features = ["http2", "system-proxy"] }
 rfd = "0.14"
 semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
@@ -107,8 +107,8 @@ walkdir = "2"
 wasm-bindgen-futures = "0.4"
 web-time = "1"
 windows-core = "0.61"
-zip = { version = "2", default-features = false }
-zstd = "0.13"
+zip = { version = "9", default-features = false }
+zstd = { version = "0.14", default-features = false }
 
 # `release` keeps Cargo's defaults (lto = false, codegen-units = 16) so
 # iterative release builds and `cargo run --release` stay cheap. Shipped

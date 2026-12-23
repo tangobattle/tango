@@ -55,12 +55,14 @@ walkdir = { workspace = true, optional = true }
 # Preserve the archive formats supported by the desktop library.
 zip = { workspace = true, features = ["aes-crypto", "bzip2", "deflate64", "deflate", "lzma", "time", "zstd", "xz"], optional = true }
 
-# (The system's own TLS; Android's has no C to it, so there it is rustls.)
-[target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
-reqwest = { workspace = true, features = ["native-tls"], optional = true }
-
-[target.'cfg(target_os = "android")'.dependencies]
+# One TLS everywhere, rustls: the systems' own differ, and Linux's is OpenSSL.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 reqwest = { workspace = true, features = ["rustls-tls-webpki-roots"], optional = true }
+
+# On a desktop it trusts the system's certificates too, which is where an
+# antivirus or a company proxy puts its own.
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))'.dependencies]
+reqwest = { workspace = true, features = ["rustls-tls-native-roots"], optional = true }
 
 [dev-dependencies]
 num-rational.workspace = true
