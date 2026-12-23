@@ -5,7 +5,7 @@
 
 use tango_net_protocol::control as protocol;
 
-use super::{compat, LobbyState, Phase, State};
+use super::{compat, Error, LobbyState, Phase, State};
 
 impl State {
     /// Bring the lobby in line with the host's current state. Idempotent,
@@ -22,6 +22,8 @@ impl State {
     ///   [`compat::Verdict::Compatible`] — the peer changed their game,
     ///   patch or match type, or a patch we held went away, and the
     ///   commit mustn't outlive the agreement it was based on.
+    /// * Ends the lobby with [`Error::GameMismatch`] if the games can't play
+    ///   each other, which nothing done in the lobby could change.
     /// * Returns the patch package to fetch when that is all that stands
     ///   in the way. The verdict resolves from the index, so we know the
     ///   matchup is playable before the package is on this device.
@@ -36,6 +38,14 @@ impl State {
         let settings = local_settings(&self.lobby);
         self.send_local_settings(settings);
         let verdict = self.verdict(facts)?;
+        if verdict.game_mismatch() {
+            let theirs = self.lobby.remote.as_ref()?.game_info.as_ref()?;
+            self.end_failed(Error::GameMismatch {
+                theirs: theirs.family_and_variant.clone(),
+                missing_rom: verdict == compat::Verdict::MissingRom,
+            });
+            return None;
+        }
         if verdict != compat::Verdict::Compatible && self.local_ready() {
             self.uncommit();
         }
@@ -189,6 +199,41 @@ mod tests {
         state.reconcile(local, facts);
         assert!(!state.local_ready());
         assert!(matches!(drain(&mut rx).as_slice(), [Command::Uncommit]));
+    }
+
+    #[test]
+    fn games_that_cannot_play_each_other_end_the_lobby() {
+        let ended = |state: &State, missing| match &state.phase {
+            Phase::Failed {
+                error: Error::GameMismatch { missing_rom, .. },
+            } => *missing_rom == missing,
+            _ => false,
+        };
+        let (mut state, mut rx) = lobby();
+        let mut other = settings((0, 0));
+        other.game_info.as_mut().unwrap().family_and_variant.0 = "other".into();
+        state.apply(Incoming(Inbound::RemoteSettings(Box::new(other))));
+        assert_eq!(state.reconcile(local, facts), None);
+        assert!(ended(&state, false));
+        // Ours went out first, so the peer finds the same.
+        assert!(matches!(drain(&mut rx).as_slice(), [Command::Settings(_)]));
+
+        let (mut state, _rx) = lobby();
+        state.apply(Incoming(Inbound::RemoteSettings(Box::new(settings((0, 0))))));
+        state.reconcile(local, |a, b| compat::Facts {
+            remote_rom_available: false,
+            ..facts(a, b)
+        });
+        assert!(ended(&state, true));
+
+        // A patch can still be changed in the lobby.
+        let (mut state, _rx) = lobby();
+        state.apply(Incoming(Inbound::RemoteSettings(Box::new(settings((0, 0))))));
+        state.reconcile(local, |a, b| compat::Facts {
+            matching_tags: false,
+            ..facts(a, b)
+        });
+        assert!(matches!(state.phase, Phase::Lobby { .. }));
     }
 
     #[test]

@@ -37,6 +37,8 @@ pub enum Verdict {
     Compatible,
     /// One or both sides are missing a game selection.
     MissingGame,
+    /// The two sides picked different games altogether.
+    DifferentGames,
     /// We don't have the peer's game rom, so we couldn't run their side
     /// of the match. Without this gate the failure only surfaces after
     /// both sides commit, as a "remote rom not scanned" error at match
@@ -67,6 +69,9 @@ pub fn check(local: &protocol::Settings, remote: &protocol::Settings, facts: Fac
         return Verdict::MissingGame;
     };
 
+    if local_gi.family_and_variant.0 != remote_gi.family_and_variant.0 {
+        return Verdict::DifferentGames;
+    }
     if !facts.remote_rom_available {
         return Verdict::MissingRom;
     }
@@ -103,6 +108,13 @@ impl Verdict {
             Verdict::MissingPatch { name, version } => Some((name.as_str(), version)),
             _ => None,
         }
+    }
+
+    /// Do the games themselves rule the match out? They are picked before
+    /// the lobby and can't change in it, unlike a patch or a match type,
+    /// so there is nothing to wait for.
+    pub fn game_mismatch(&self) -> bool {
+        matches!(self, Verdict::DifferentGames | Verdict::MissingRom)
     }
 }
 
@@ -175,6 +187,8 @@ mod tests {
         remote.game_info.as_mut().unwrap().sim_version = 3;
         remote.match_type = (1, 0);
         assert_eq!(check(&local, &remote, facts()), Verdict::DifferentMatchTypes);
+        remote.game_info.as_mut().unwrap().family_and_variant.0 = "other".into();
+        assert_eq!(check(&local, &remote, facts()), Verdict::DifferentGames);
         remote.game_info = None;
         assert_eq!(check(&local, &remote, facts()), Verdict::MissingGame);
     }

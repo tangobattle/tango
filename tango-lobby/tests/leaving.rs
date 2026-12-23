@@ -3,7 +3,9 @@
 
 use futures::StreamExt as _;
 use std::time::Duration;
+use tango_lobby::compat::Facts;
 use tango_lobby::{connect_direct, DirectRole, Error, Phase, State};
+use tango_net_protocol::control::{GameInfo, Settings};
 
 /// Longer than anyone waits here, but for a connection gone quiet: that one
 /// is given up on after 30 seconds, which isn't hearing that it closed.
@@ -88,4 +90,48 @@ fn quitting_ends_the_lobby() {
         let _ = done.send(());
     });
     ended.recv_timeout(SOON).expect("the lobby is still running");
+}
+
+/// Two sides with different games: each leaves at once, and each knows it
+/// was over the games and what the other's was.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn different_games_part_and_both_know_why() {
+    async fn bring(side: &mut Side, family: &str) -> (String, u8) {
+        let settings = Settings {
+            nickname: String::new(),
+            match_type: (0, 0),
+            blind_setup: false,
+            game_info: Some(GameInfo {
+                family_and_variant: (family.into(), 0),
+                patch: None,
+                sim_version: 1,
+            }),
+        };
+        tokio::time::timeout(SOON, async {
+            loop {
+                side.state.reconcile(
+                    |_| settings.clone(),
+                    |_, _| Facts {
+                        remote_rom_available: true,
+                        matching_tags: false,
+                        missing_patch: None,
+                    },
+                );
+                match &side.state.phase {
+                    Phase::Failed {
+                        error: Error::GameMismatch { theirs, .. },
+                    } => return theirs.clone(),
+                    Phase::Lobby { .. } => {}
+                    other => panic!("{other:?}"),
+                }
+                let incoming = side.news.next().await.expect("the connection says no more");
+                side.state.apply(incoming);
+            }
+        })
+        .await
+        .expect("still in the lobby")
+    }
+    let [mut host, mut guest] = meet(24734).await;
+    let (hosts, guests) = tokio::join!(bring(&mut host, "one"), bring(&mut guest, "two"));
+    assert_eq!((hosts.0.as_str(), guests.0.as_str()), ("two", "one"));
 }

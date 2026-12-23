@@ -54,6 +54,11 @@ pub enum Error {
     /// Peer closed the connection cleanly (left the lobby / quit).
     #[error("peer disconnected")]
     PeerDisconnected,
+    /// The two sides' games can't play each other: `theirs` is the peer's
+    /// family and variant. `missing_rom` if it is the right game, but this
+    /// version of it isn't here.
+    #[error("the games don't match: theirs is {} v{}", theirs.0, theirs.1)]
+    GameMismatch { theirs: (String, u8), missing_rom: bool },
     /// The matchmaking server won't matchmake for a protocol as old as
     /// ours — this Tango needs updating before it can play online.
     /// Distinct from [`Error::NegotiateVersionTooOld`], which is about

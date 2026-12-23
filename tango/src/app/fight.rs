@@ -292,9 +292,9 @@ impl App {
         }
     }
 
-    /// If the opponent left, or there was no reaching them, the lobby is
-    /// left too, and why is said.
-    fn leave_failed(&mut self) {
+    /// If the opponent left, there was no reaching them, or their game
+    /// can't play this one, the lobby is left too, and why is said.
+    pub(super) fn leave_failed(&mut self) {
         let Phase::Failed { error } = &self.fight.state.phase else {
             return;
         };
@@ -302,6 +302,15 @@ impl App {
         let lang = &self.config.language;
         let (title, body) = match error {
             tango_lobby::Error::PeerDisconnected => (t!(lang, "session-results-disconnected"), String::new()),
+            tango_lobby::Error::GameMismatch { theirs, missing_rom } => {
+                let game = game_name(lang, &theirs.0, theirs.1);
+                let mut body = t!(lang, "lobby-game-mismatch-theirs", game = game);
+                if *missing_rom {
+                    body.push_str("\n\n");
+                    body.push_str(&t!(lang, "lobby-compat-missing-rom"));
+                }
+                (t!(lang, "lobby-game-mismatch"), body)
+            }
             error => (t!(lang, "play-status-failed"), failure(lang, error)),
         };
         // (Whatever was being asked or chosen gives way to it.)
@@ -560,15 +569,20 @@ fn nickname(lang: &LanguageIdentifier, name: &str) -> String {
     }
 }
 
+/// A game a side brings, which may be one this build doesn't know.
+fn game_name(lang: &LanguageIdentifier, family: &str, variant: u8) -> String {
+    tango_library::game::find_by_family_and_variant(family, variant)
+        .map(|g| tango_library::game::short_name(lang, g))
+        .unwrap_or_else(|| family.to_owned())
+}
+
 /// A side's game, and its patch and match type under it.
 fn describe(lang: &LanguageIdentifier, settings: &Settings) -> (String, String) {
     let Some(info) = &settings.game_info else {
         return (t!(lang, "lobby-no-game"), String::new());
     };
     let (family, variant) = &info.family_and_variant;
-    let game = tango_library::game::find_by_family_and_variant(family, *variant)
-        .map(|g| tango_library::game::short_name(lang, g))
-        .unwrap_or_else(|| family.clone());
+    let game = game_name(lang, family, *variant);
     let patch = match &info.patch {
         Some(p) => format!("{} v{}", p.name, p.version),
         None => t!(lang, "play-no-patch"),
@@ -582,6 +596,7 @@ fn verdict_name(lang: &LanguageIdentifier, verdict: &compat::Verdict) -> String 
     match verdict {
         compat::Verdict::Compatible => t!(lang, "lobby-compat-ok"),
         compat::Verdict::MissingGame => t!(lang, "lobby-compat-missing-game"),
+        compat::Verdict::DifferentGames => t!(lang, "lobby-game-mismatch"),
         compat::Verdict::MissingRom => t!(lang, "lobby-compat-missing-rom"),
         compat::Verdict::MissingPatch { .. } => t!(lang, "lobby-compat-fetching-patch"),
         compat::Verdict::DifferentVersions => t!(lang, "lobby-compat-version-mismatch"),

@@ -511,6 +511,7 @@ impl App {
         self.library.load(&self.config);
         self.reconcile();
         self.show();
+        self.leave_failed();
     }
 
     /// The game, save and patch are being taken into a match: they don't
@@ -1103,9 +1104,8 @@ impl App {
             }
             Action::Back => self.back(),
             Action::Type(text) => self.nav.begin_edit(&self.ui, &text),
-            // (The lobby takes the game's place, but on a phone, where the
-            // setup is a tab of it.)
-            Action::ChooseGame if free && (!self.in_lobby() || self.on_phone()) => self.choose_game(),
+            // (The lobby takes the game's place.)
+            Action::ChooseGame if free && !self.in_lobby() => self.choose_game(),
             Action::BuildTab(by) if built => self.step_tab(by),
             Action::Copy { image } if built => self.copy(image),
             Action::Menu if free && self.library.model.is_some() => self.save_menu(),

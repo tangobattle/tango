@@ -474,7 +474,7 @@ impl State {
 
     /// Tear the connection down over `error`. [`Phase::Failed`] keeps why
     /// until the host has said it ([`State::disconnect`] clears it).
-    fn end_failed(&mut self, error: Error) {
+    pub(crate) fn end_failed(&mut self, error: Error) {
         self.cancel_and_renew();
         self.phase = Phase::Failed { error };
     }
