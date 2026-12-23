@@ -4228,7 +4228,7 @@ dependencies = [
 [[package]]
 name = "melonds"
 version = "0.1.0"
-source = "git+https://github.com/tangobattle/melonds-rs#6f75bd94949a3ab3dad19eee1e1dea07bb71a839"
+source = "git+https://github.com/tangobattle/melonds-rs#bf8dcba148fb1523d39be827146c4c822711a027"
 dependencies = [
  "log",
  "melonds-sys",
@@ -4250,7 +4250,7 @@ dependencies = [
 [[package]]
 name = "melonds-sys"
 version = "0.1.0"
-source = "git+https://github.com/tangobattle/melonds-rs#6f75bd94949a3ab3dad19eee1e1dea07bb71a839"
+source = "git+https://github.com/tangobattle/melonds-rs#bf8dcba148fb1523d39be827146c4c822711a027"
 dependencies = [
  "bindgen",
  "cc",
