@@ -1290,7 +1290,10 @@ impl App {
                     .iter()
                     .filter_map(|r| r.local_side()?.game_info.as_ref().map(|g| g.rom_family.clone()))
                     .collect();
-                families.sort();
+                families.sort_by(|a, b| {
+                    let key = |f: &String| game::picker_position(lang, f);
+                    key(a).cmp(&key(b)).then_with(|| a.cmp(b))
+                });
                 families.dedup();
                 let mut choices: Vec<Option<String>> = vec![None];
                 choices.extend(families.into_iter().map(Some));

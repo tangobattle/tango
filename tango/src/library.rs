@@ -58,8 +58,7 @@ impl Library {
         }
     }
 
-    /// The families there are: those with a ROM first, the language's own
-    /// before the others, and else in the series' order.
+    /// The families there are, in the pickers' order, with a ROM or not.
     pub fn families(&self, lang: &LanguageIdentifier) -> Vec<FamilyEntry> {
         let roms = self.catalog.roms.read();
         let mut out: Vec<FamilyEntry> = vec![];
@@ -73,7 +72,7 @@ impl Library {
                 saves: self.saves_of(family).len(),
             });
         }
-        out.sort_by_key(|f| (!f.owned, !game::family_matches_language(lang, f.family)));
+        out.sort_by_key(|f| game::picker_position(lang, f.family));
         out
     }
 

@@ -47,7 +47,8 @@ macro_rules! register_games {
     };
 }
 
-// The sole registration list. Order is the series order used by pickers.
+// The sole registration list. A save goes to the first game here that takes
+// it; the order pickers use is `picker_position`'s.
 register_games! {
     "gamesupport-bn1" => tango_gamesupport_bn1,
     "gamesupport-exeoss" => tango_gamesupport_exeoss,
@@ -284,15 +285,42 @@ pub fn family_static(family: &str) -> Option<&'static str> {
     GAMES.iter().map(|g| g.family_and_variant().0).find(|f| *f == family)
 }
 
-/// Does any game in `family` match the UI language's region? Used to
-/// sort the family picker so the user's own-region families lead.
-pub fn family_matches_language(lang: &unic_langid::LanguageIdentifier, family: &str) -> bool {
-    games_in_family(family).any(|g| region_to_language(g.region()).matches(lang, true, true))
+/// The families as pickers list them, a row of six at a time.
+const BN_ROW: [&str; 6] = ["bn1", "bn2", "bn3", "bn4", "bn5", "bn6"];
+const EXE_ROW: [&str; 6] = ["exe1", "exe2", "exe3", "exe4", "exe5", "exe6"];
+const OTHER_ROW: [&str; 6] = ["exe45", "bn5ds", "exe5ds", "exeoss", "bcc", "exebcgp"];
+
+/// Where `family` goes in a picker, to sort by: the numbered games, the
+/// Japanese ones first in Japanese, and then the rest. A family this build
+/// doesn't know goes last.
+pub fn picker_position(lang: &unic_langid::LanguageIdentifier, family: &str) -> usize {
+    let rows = match lang.language.as_str() {
+        "ja" => [EXE_ROW, BN_ROW, OTHER_ROW],
+        _ => [BN_ROW, EXE_ROW, OTHER_ROW],
+    };
+    rows.iter().flatten().position(|f| *f == family).unwrap_or(usize::MAX)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pickers_place_every_family_with_the_languages_own_row_first() {
+        let sorted = |lang| {
+            let mut families: Vec<_> = FAMILIES.iter().map(|f| f.id).collect();
+            families.sort_by_key(|f| picker_position(&lang, f));
+            families
+        };
+        let listed = |rows: [[&'static str; 6]; 3]| -> Vec<_> {
+            let known = |f: &&str| FAMILIES.iter().any(|family| family.id == *f);
+            rows.into_iter().flatten().filter(known).collect()
+        };
+        // (A family with no place would be over and above these.)
+        let (en, ja) = (unic_langid::langid!("en-US"), unic_langid::langid!("ja-JP"));
+        assert_eq!(sorted(en), listed([BN_ROW, EXE_ROW, OTHER_ROW]));
+        assert_eq!(sorted(ja), listed([EXE_ROW, BN_ROW, OTHER_ROW]));
+    }
 
     #[test]
     fn every_game_round_trips_through_its_family_and_rom_identity() {
