@@ -719,8 +719,8 @@ export component BuildHead inherits Rectangle {
         y: 0;
         width: parent.width;
         height: 32px;
-        viewport-width: max(self.width, all.preferred-width);
-        viewport-height: self.height;
+        content-width: max(self.width, all.preferred-width);
+        content-height: self.height;
         all := HorizontalLayout {
             x: 0;
             width: self.preferred-width;

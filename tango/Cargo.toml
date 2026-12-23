@@ -57,11 +57,11 @@ rand.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-slint = { workspace = true, features = ["unstable-fontique-010"] }
+slint = { workspace = true, features = ["unstable-fontique-012"] }
 # Slint's winit backend, for the window's own events, which the app hears
 # first: what `slint::winit_030` is, by its own name, as that doesn't build
 # for Android. The version `slint` itself takes.
-i-slint-backend-winit = { version = "=1.17.1", default-features = false }
+i-slint-backend-winit = { version = "=1.19.1", default-features = false }
 tango-patch.workspace = true
 thiserror.workspace = true
 # Channels only, everywhere; the runtime isn't a page's (below).
@@ -104,7 +104,7 @@ arrayvec = "0.7"
 # window's scene (src/phone/ios.rs).
 [target.'cfg(target_os = "ios")'.dependencies]
 # (Slint draws with Skia there, on Metal, and builds only told so.)
-i-slint-backend-winit = { version = "=1.17.1", default-features = false, features = ["renderer-skia"] }
+i-slint-backend-winit = { version = "=1.19.1", default-features = false, features = ["renderer-skia"] }
 objc2 = "0.6"
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSError", "NSObject", "NSSet", "NSString", "NSURL"] }
@@ -115,7 +115,7 @@ objc2-uniform-type-identifiers = { version = "0.3", default-features = false, fe
 # and Java's side of it, through JNI (src/phone/android.rs).
 [target.'cfg(target_os = "android")'.dependencies]
 # (Slint's selector offers no winit there: the app sets the backend itself.)
-i-slint-backend-winit = { version = "=1.17.1", default-features = false, features = ["renderer-femtovg"] }
+i-slint-backend-winit = { version = "=1.19.1", default-features = false, features = ["renderer-femtovg"] }
 jni = "0.22"
 ndk-context = "0.1"
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "android-game-activity"] }

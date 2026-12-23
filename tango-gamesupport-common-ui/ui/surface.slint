@@ -156,8 +156,8 @@ component PhoneSurface inherits Rectangle {
         y: 50px;
         width: parent.width;
         height: 36px;
-        viewport-width: max(self.width, tabs.preferred-width + 2 * Theme.margin);
-        viewport-height: self.height;
+        content-width: max(self.width, tabs.preferred-width + 2 * Theme.margin);
+        content-height: self.height;
         tabs := Tabs {
             x: Theme.margin;
             width: self.preferred-width;

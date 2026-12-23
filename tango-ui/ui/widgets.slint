@@ -704,7 +704,7 @@ export component ListView inherits Rectangle {
 
     // Scrolls it, as far as it goes.
     public function scroll-by(by: length) {
-        flick.viewport-y = clamp(flick.viewport-y - by, min(0px, root.height - scroller.content-height), 0px);
+        flick.content-y = clamp(flick.content-y - by, min(0px, root.height - scroller.content-height), 0px);
     }
 
     scroller := Scroller {
@@ -716,7 +716,7 @@ export component ListView inherits Rectangle {
         pitch: root.pitch;
         row-height: root.row-height;
         content: root.count * root.pitch - root.gap;
-        content-y <=> flick.viewport-y;
+        content-y <=> flick.content-y;
     }
 
     flick := Flickable {
@@ -725,8 +725,8 @@ export component ListView inherits Rectangle {
         y: 0;
         width: scroller.view-width;
         height: parent.height;
-        viewport-width: self.width;
-        viewport-height: scroller.content-height;
+        content-width: self.width;
+        content-height: scroller.content-height;
         @children
     }
 }
@@ -741,7 +741,7 @@ export component ScrollPage inherits Rectangle {
         height: parent.height;
         nav: root.nav;
         content: root.content-height;
-        content-y <=> flick.viewport-y;
+        content-y <=> flick.content-y;
     }
 
     flick := Flickable {
@@ -749,8 +749,8 @@ export component ScrollPage inherits Rectangle {
         y: 0;
         width: scroller.view-width;
         height: parent.height;
-        viewport-width: self.width;
-        viewport-height: scroller.content-height;
+        content-width: self.width;
+        content-height: scroller.content-height;
         @children
     }
 }

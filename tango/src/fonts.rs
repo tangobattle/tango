@@ -5,7 +5,7 @@
 //! of them differently, so the language's own face has to come first.
 
 use crate::i18n::Script;
-use slint::fontique_010::fontique;
+use slint::fontique_012::fontique;
 use std::sync::Arc;
 
 /// Noto Sans's faces for the three scripts, registered.
@@ -48,7 +48,7 @@ pub fn data(script: Script) -> &'static [u8] {
 
 impl Faces {
     pub fn register() -> Faces {
-        let mut collection = slint::fontique_010::shared_collection();
+        let mut collection = slint::fontique_012::shared_collection();
         let mut families = vec![];
         for (script, data) in [
             (Script::Japanese, JAPANESE),
@@ -75,7 +75,7 @@ impl Faces {
     /// The faces letters are looked for in when the text's own lacks them,
     /// the UI language's first.
     pub fn prefer(&self, script: Script) {
-        let mut collection = slint::fontique_010::shared_collection();
+        let mut collection = slint::fontique_012::shared_collection();
         let first = self.families.iter().filter(|(s, _)| *s == script);
         let rest = self.families.iter().filter(|(s, _)| *s != script);
         // (With a Japanese UI only its headings look here: the rest of it
