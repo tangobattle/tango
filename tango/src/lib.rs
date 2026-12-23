@@ -373,12 +373,22 @@ fn lift(ui: &AppWindow) {
 /// list of saves on it: less has a button for them, as a phone's does.
 const LISTED: f32 = 436.0;
 
+/// The least room the screens are laid out in as they are at the reference
+/// size (a UI scale of 125% has it): with less, they are as on a phone.
+const ROOMY: (f32, f32) = (1000.0, 620.0);
+
+/// How wide a window is, at the least, for a list and what is chosen in it
+/// side by side; and how tall, for the key hints.
+const PANES: f32 = 800.0;
+const HINTED: f32 = 500.0;
+
 /// Set the window's scale so the reference size fits it whole: a larger
 /// window is the same screen larger. At a UI scale of `zoom` the screens are
 /// drawn that much smaller, with the room that leaves, or larger. Larger,
-/// there is less room than the reference size, and they are laid out as on a
-/// phone. (A phone held upright has none to spare either way; and the first
-/// run's questions, which don't scroll, are never drawn larger.)
+/// there is less room than the reference size: they tighten, and past what
+/// they can (`ROOMY`) what is on them is laid out as on a phone, between the
+/// same bars. (A phone held upright has none to spare either way; and the
+/// first run's questions, which don't scroll, are never drawn larger.)
 pub(crate) fn fit(ui: &AppWindow, zoom: f32) {
     let window = ui.window();
     let size = window.size();
@@ -399,13 +409,17 @@ pub(crate) fn fit(ui: &AppWindow, zoom: f32) {
         (REFERENCE.0 / zoom, REFERENCE.1 / zoom)
     };
     let scale = (width / least.0).min(height / least.1);
-    let phone = upright || zoom > 1.0;
-    let split = phone && !upright && (width > height || height / scale < UPRIGHT.1);
+    let room = (width / scale, height / scale);
+    let phone = upright || room.0 < ROOMY.0 || room.1 < ROOMY.1;
+    let split = phone && !upright && (width > height || room.1 < UPRIGHT.1);
     let theme = ui.global::<tango_ui::Theme>();
     theme.set_phone(phone);
     theme.set_split(split);
+    theme.set_tabs_below(upright);
+    theme.set_panes(!upright && room.0 >= PANES);
+    theme.set_hinted(!upright && room.1 >= HINTED);
     ui.global::<tango_window::PlayView>()
-        .set_saves_listed(!phone || (split && height / scale >= LISTED));
+        .set_saves_listed(!phone || (split && room.1 >= LISTED));
     let nav = ui.global::<tango_ui::Nav>();
     nav.set_safe_left(left / scale);
     nav.set_safe_top(top / scale);

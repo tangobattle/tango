@@ -67,14 +67,16 @@ component ReadyMark inherits Rectangle {
 // it holds goes in a row, between its padding.
 component SideBox inherits Rectangle {
     in property <bool> mine;
+    // Where there is little room.
+    in property <bool> snug: Theme.phone;
     background: root.mine ? @linear-gradient(100deg, Theme.you-deep 0%, Theme.you-fade 75%) : @linear-gradient(260deg, Theme.them-deep 0%, Theme.them-fade 75%);
     border-width: 1px;
     border-color: root.mine ? Theme.you-line : Theme.them-line;
-    min-height: max(row.min-height, Theme.phone ? 104px : 140px);
+    min-height: max(row.min-height, root.snug ? 104px : 140px);
     row := HorizontalLayout {
-        padding-left: Theme.phone ? 14px : 18px;
+        padding-left: root.snug ? 14px : 18px;
         padding-right: self.padding-left;
-        padding-top: Theme.phone ? 6px : 14px;
+        padding-top: root.snug ? 6px : 14px;
         padding-bottom: self.padding-top;
         spacing: 12px;
         @children
@@ -88,7 +90,8 @@ component SideLabel inherits Label {
 }
 
 // One side: its label, name, game, and what it plays by; its readiness at
-// the right.
+// the right, or, in a narrow column, beside the name alone, so that the
+// rest has the whole width.
 component Side inherits SideBox {
     in property <string> label;
     in property <string> name;
@@ -96,21 +99,35 @@ component Side inherits SideBox {
     in property <string> detail;
     in property <bool> ready;
     in property <string> note;
+    property <bool> narrow: root.snug && !Theme.phone;
     VerticalLayout {
         horizontal-stretch: 1;
         alignment: center;
-        SideLabel {
-            mine: root.mine;
-            text: root.label;
-        }
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                SideLabel {
+                    mine: root.mine;
+                    text: root.label;
+                }
 
-        Text {
-            text: root.name;
-            color: Theme.text;
-            font-family: Theme.display;
-            font-size: Theme.phone ? 24px : 30px;
-            font-weight: 700;
-            overflow: elide;
+                Text {
+                    text: root.name;
+                    color: Theme.text;
+                    font-family: Theme.display;
+                    font-size: root.snug ? 24px : 30px;
+                    font-weight: 700;
+                    overflow: elide;
+                }
+            }
+
+            if root.narrow: VerticalLayout {
+                alignment: center;
+                ReadyMark {
+                    ready: root.ready;
+                }
+            }
         }
 
         Text {
@@ -136,7 +153,7 @@ component Side inherits SideBox {
         }
     }
 
-    VerticalLayout {
+    if !root.narrow: VerticalLayout {
         alignment: center;
         ReadyMark {
             ready: root.ready;
@@ -150,7 +167,8 @@ component Stepper inherits Rectangle {
     in property <string> value;
     in property <Control> nav;
     in property <bool> enabled: true;
-    height: 36px;
+    in property <bool> snug;
+    height: root.snug ? 30px : 36px;
     hit := Focusable {
         nav: root.nav;
         enabled: root.enabled;
@@ -198,13 +216,17 @@ component Stepper inherits Rectangle {
 // tall as it is, the room under them left: in a tall window there is a lot
 // of it.)
 export component LobbyColumn inherits Rectangle {
+    // Where there is little height for it.
+    in property <bool> snug: Theme.phone;
+    property <bool> low: root.snug && !Theme.phone;
     // (How tall it is with all of that.)
     out property <length> tall: all.preferred-height;
     all := VerticalLayout {
         alignment: start;
-        spacing: Theme.phone ? 8px : 12px;
+        spacing: root.snug ? 8px : 12px;
         if !LobbyView.here: SideBox {
             mine: false;
+            snug: root.snug;
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
@@ -260,6 +282,7 @@ export component LobbyColumn inherits Rectangle {
 
         if LobbyView.here: Side {
             mine: false;
+            snug: root.snug;
             label: Tr.up("play-opponent");
             name: LobbyView.op-name;
             game: LobbyView.op-game;
@@ -270,6 +293,7 @@ export component LobbyColumn inherits Rectangle {
 
         Side {
             mine: true;
+            snug: root.snug;
             label: Tr.up("play-you");
             name: LobbyView.my-name;
             game: LobbyView.my-game;
@@ -281,7 +305,7 @@ export component LobbyColumn inherits Rectangle {
         // The match's terms. (On a computer's reference size, down to the
         // setup's foot.)
         Rectangle {
-            min-height: max(terms.min-height, Theme.phone ? 0px : 256px);
+            min-height: max(terms.min-height, root.snug ? 0px : 256px);
             Cut {
                 width: parent.width;
                 height: parent.height;
@@ -290,15 +314,15 @@ export component LobbyColumn inherits Rectangle {
 
             terms := VerticalLayout {
                 alignment: start;
-                padding: Theme.phone ? 14px : 20px;
-                padding-top: Theme.phone ? 10px : 16px;
+                padding: root.snug ? 14px : 20px;
+                padding-top: root.snug ? 10px : 16px;
                 spacing: 2px;
                 Label {
                     text: Tr.up("lobby-match");
                 }
 
                 HorizontalLayout {
-                    height: 36px;
+                    height: root.low ? 30px : 36px;
                     Text {
                         text: Tr.t("lobby-link");
                         color: Theme.muted;
@@ -317,6 +341,7 @@ export component LobbyColumn inherits Rectangle {
                 }
 
                 Stepper {
+                    snug: root.low;
                     text: Tr.t("lobby-match-type");
                     value: LobbyView.match-type;
                     enabled: LobbyView.can-match-type;
@@ -324,6 +349,7 @@ export component LobbyColumn inherits Rectangle {
                 }
 
                 Stepper {
+                    snug: root.low;
                     text: Tr.t("settings-netplay-frame-delay");
                     value: LobbyView.frame-delay;
                     nav: Control.lobby-delay;
@@ -344,6 +370,7 @@ export component LobbyColumn inherits Rectangle {
                 }
 
                 Stepper {
+                    snug: root.low;
                     text: Tr.t("lobby-blind-mine");
                     value: LobbyView.blind ? Tr.t("lobby-on") : Tr.t("lobby-off");
                     enabled: LobbyView.can-blind;

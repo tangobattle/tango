@@ -43,13 +43,13 @@ export global PatchesView {
     callback link(string);
 }
 
-// (On a phone the list has the whole width, and what is chosen in it takes its
-// place.)
+// (With no room for both, as on a phone, the list has the whole width, and what
+// is chosen in it takes its place.)
 export component PatchesScreen inherits Rectangle {
-    property <bool> phone: Theme.phone;
+    property <bool> phone: !Theme.panes;
     property <bool> listed: !root.phone || !(Shell.detail && PatchesView.shown);
     property <bool> detailed: !root.phone || !root.listed;
-    property <length> left: root.phone ? self.width - 2 * Theme.margin : 420px;
+    property <length> left: root.phone ? self.width - 2 * Theme.margin : min(420px, (self.width - 112px) * 0.4);
     property <length> foot: root.phone ? 16px : 32px;
 
     if root.listed: Rectangle {
@@ -134,7 +134,7 @@ export component PatchesScreen inherits Rectangle {
     }
 
     if !root.phone: Rectangle {
-        x: 32px + root.left + 24px;
+        x: Theme.margin + root.left + 24px;
         y: 20px;
         width: 1px;
         height: parent.height - 52px;
@@ -142,7 +142,7 @@ export component PatchesScreen inherits Rectangle {
     }
 
     if !root.phone && !PatchesView.shown: Text {
-        x: 32px + root.left + 48px;
+        x: Theme.margin + root.left + 48px;
         y: 20px;
         text: Tr.t("patches-select-prompt");
         color: Theme.muted;
@@ -150,7 +150,7 @@ export component PatchesScreen inherits Rectangle {
     }
 
     if root.detailed && PatchesView.shown: Rectangle {
-        x: root.phone ? Theme.margin : 32px + root.left + 48px;
+        x: root.phone ? Theme.margin : Theme.margin + root.left + 48px;
         y: root.phone ? 8px : 20px;
         width: parent.width - self.x - Theme.margin;
         height: parent.height - self.y - root.foot;

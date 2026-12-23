@@ -6,7 +6,7 @@ import { Theme, Tr } from "@tango_ui";
 import { BuildControls, Control } from "@tango_ui";
 import { KeyCap, Picker, Tab, Title } from "@tango_ui";
 import { BuildBody, BuildData, BuildHead } from "build.slint";
-import { ChoicePane, DetailStrip, EditPage, EditView, ListsPage, NaviButton, NavicustPage, PhoneHeld } from "edit.slint";
+import { ChoicePane, DetailStrip, EditPage, EditPanes, EditView, ListsPage, NaviButton, NavicustPage, PhoneHeld } from "edit.slint";
 
 // A save's build, read only: its head, and under it the page the game puts
 // in.
@@ -200,8 +200,8 @@ export component EditSurface inherits Rectangle {
         @children
         // What can go in it.
         if !Theme.phone: ChoicePane {
-            x: 808px;
-            width: parent.width - 840px;
+            x: parent.width - self.width - 32px;
+            width: EditPanes.side(parent.width);
         }
     }
 }

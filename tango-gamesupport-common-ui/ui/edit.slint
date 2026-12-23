@@ -899,14 +899,37 @@ export component WrongText inherits HorizontalLayout {
 // The row the focus is on, or the one the pointer is on: what it is. What a
 // page adds goes under it.
 export component DetailPane inherits Pane {
+    // (Where it has little height its parts are closer and the picture is
+    // smaller, so that a warning still leaves room for the figures.)
+    property <bool> low: root.height < 380px;
+    property <length> pad: root.low ? 14px : 18px;
     VerticalLayout {
-        x: 18px;
-        y: 18px;
-        width: parent.width - 36px;
-        height: parent.height - 36px;
-        spacing: 10px;
+        x: root.pad;
+        y: root.pad;
+        width: parent.width - 2 * root.pad;
+        height: parent.height - 2 * root.pad;
+        spacing: root.low ? 6px : 10px;
         alignment: start;
-        Text {
+        if root.low: HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Text {
+                text: EditView.detail-name;
+                color: Theme.text;
+                font-family: EditView.face;
+                font-size: 17px;
+                font-weight: 700;
+                overflow: elide;
+            }
+
+            Text {
+                text: EditView.detail-code;
+                color: Theme.code;
+                font-size: 17px;
+                font-weight: 700;
+            }
+        }
+        if !root.low: Text {
             text: EditView.detail-name;
             color: Theme.text;
             font-family: EditView.face;
@@ -915,14 +938,14 @@ export component DetailPane inherits Pane {
             wrap: word-wrap;
         }
 
-        if EditView.detail-code != "": Text {
+        if !root.low && EditView.detail-code != "": Text {
             text: EditView.detail-code;
             color: Theme.code;
             font-size: 18px;
             font-weight: 700;
         }
         if EditView.detail-image.width > 0: Image {
-            height: 96px;
+            height: root.low ? 72px : 96px;
             source: EditView.detail-image;
             image-rendering: pixelated;
             image-fit: contain;
@@ -1236,12 +1259,20 @@ export component DetailStrip inherits Pane {
     }
 }
 
+// How wide a page's lists are, at either side of what is between them: 440 of
+// the reference size's 1280 units, and less at a larger UI scale.
+export global EditPanes {
+    public pure function side(page: length) -> length {
+        return min(440px, (page - 96px) * 0.372);
+    }
+}
+
 // A page of two lists: what is in it, and what the row the focus is on is.
 // (The other list, of what can go in it, is there on every page.)
 export component ListsPage inherits Rectangle {
     HeldPane {
         x: 32px;
-        width: 440px;
+        width: EditPanes.side(root.width);
         HeldList {
             x: 6px;
             y: parent.top;
@@ -1251,8 +1282,8 @@ export component ListsPage inherits Rectangle {
     }
 
     DetailPane {
-        x: 488px;
-        width: 304px;
+        x: EditPanes.side(root.width) + 48px;
+        width: root.width - 2 * EditPanes.side(root.width) - 96px;
         @children
 
         if EditView.page == EditPage.counts && EditView.counting: HorizontalLayout {
@@ -1314,7 +1345,7 @@ export component PhoneHeld inherits HeldPane {
 export component NavicustPage inherits Rectangle {
     HeldPane {
         x: 32px;
-        width: 440px;
+        width: EditPanes.side(root.width);
         EditGrid {
             x: (parent.width - self.width) / 2;
             y: 72px;
@@ -1324,7 +1355,7 @@ export component NavicustPage inherits Rectangle {
 
         if !EditView.holding: Text {
             x: 16px;
-            y: parent.height - 38px;
+            y: parent.height - 12px - max(26px, self.preferred-height);
             width: parent.width - 32px;
             text: Tr.t("edit-command-line");
             color: Theme.dim;
@@ -1371,8 +1402,8 @@ export component NavicustPage inherits Rectangle {
     }
 
     Pane {
-        x: 488px;
-        width: 304px;
+        x: EditPanes.side(root.width) + 48px;
+        width: root.width - 2 * EditPanes.side(root.width) - 96px;
         Label {
             x: 16px;
             y: 18px;

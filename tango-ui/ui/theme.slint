@@ -82,15 +82,21 @@ export global Theme {
     in property <bool> tracked: true;
 
     // The window has a phone's room: it is one, held upright, or its UI
-    // scale is past 100%.
+    // scale leaves it no more.
     in property <bool> phone;
     // And it is wider than tall, or not as tall as a phone: what goes in one
     // column on a phone goes in two.
     in property <bool> split;
+    // The tabs are along the foot, for a thumb: on a phone held upright.
+    in property <bool> tabs-below;
+    // There is room for a list and, beside it, what is chosen in it.
+    in property <bool> panes: true;
+    // There is height for the key hints.
+    in property <bool> hinted: true;
     // The room between the window's edge and what is on it; and what the key
     // hints take of its height.
     out property <length> margin: root.phone ? 16px : 32px;
-    out property <length> hints: root.phone || Host.mobile ? 0px : 44px;
+    out property <length> hints: !root.hinted || Host.mobile ? 0px : 44px;
 
     out property <duration> quick: 90ms;
     out property <duration> brisk: 160ms;

@@ -195,9 +195,9 @@ component Setting inherits Rectangle {
     // Its name takes two lines.
     in property <bool> long;
     // Where the controls begin, and how wide they are.
-    out property <length> column: !Theme.phone ? 300px : root.narrow ? root.width - control.preferred-width : 0px;
-    property <bool> under: Theme.phone && !root.narrow;
-    height: root.under ? 78px : root.long && !Theme.phone ? 56px : 48px;
+    out property <length> column: Theme.panes ? min(300px, root.width * 0.42) : root.narrow ? root.width - control.preferred-width : 0px;
+    property <bool> under: !Theme.panes && !root.narrow;
+    height: root.under ? 78px : root.long && Theme.panes ? 56px : 48px;
     Name {
         x: 0;
         y: 0;
@@ -211,7 +211,7 @@ component Setting inherits Rectangle {
     control := HorizontalLayout {
         x: root.column;
         y: root.under ? 30px : (parent.height - 40px) / 2;
-        width: root.narrow ? self.preferred-width : Theme.phone ? parent.width : 420px;
+        width: root.narrow ? self.preferred-width : !Theme.panes ? parent.width : min(420px, parent.width - root.column);
         height: 40px;
         @children
     }
@@ -229,8 +229,8 @@ component Switch inherits VerticalLayout {
 }
 
 export component SettingsScreen inherits Rectangle {
-    if !Theme.phone: sections := ListView {
-        x: 32px;
+    if Theme.panes: sections := ListView {
+        x: Theme.margin;
         y: 24px;
         width: 220px;
         height: parent.height - 48px;
@@ -251,8 +251,8 @@ export component SettingsScreen inherits Rectangle {
         }
     }
 
-    if !Theme.phone: Rectangle {
-        x: 268px;
+    if Theme.panes: Rectangle {
+        x: Theme.margin + 236px;
         y: 24px;
         width: 1px;
         height: parent.height - 48px;
@@ -260,9 +260,9 @@ export component SettingsScreen inherits Rectangle {
     }
 
     page := ScrollPage {
-        x: Theme.phone ? Theme.margin : 292px;
+        x: Theme.panes ? Theme.margin + 260px : Theme.margin;
         y: 0;
-        width: parent.width - self.x - (Theme.phone ? 4px : 32px);
+        width: parent.width - self.x - (Theme.panes ? Theme.margin : 4px);
         height: parent.height;
         nav: Control.settings-page;
         content-height: rows.preferred-height;
@@ -270,7 +270,7 @@ export component SettingsScreen inherits Rectangle {
         rows := VerticalLayout {
             // (The scroll bar's room is always kept: the credits' height
             // depends on this width.)
-            width: page.width - (Theme.phone ? 12px : 28px);
+            width: page.width - (Theme.panes ? 28px : 12px);
             padding-bottom: 32px;
             spacing: 4px;
 
@@ -432,13 +432,13 @@ export component SettingsScreen inherits Rectangle {
             for line[i] in SettingsView.bindings: BindingLine {
                 binding: line;
                 index: i;
-                column: Theme.phone ? 130px : 300px;
+                column: Theme.panes ? min(300px, rows.width * 0.42) : 130px;
                 asking: SettingsView.capturing == i;
             }
             Rectangle {
                 height: 56px;
                 Button {
-                    x: Theme.phone ? 0px : 300px;
+                    x: Theme.panes ? min(300px, rows.width * 0.42) : 0px;
                     y: 8px;
                     text: Tr.up("settings-input-reset");
                     nav: Control.settings-bindings-reset;

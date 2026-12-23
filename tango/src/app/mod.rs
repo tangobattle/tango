@@ -932,9 +932,9 @@ impl App {
 
     /// The window's size changed (and the scale with it), or the UI scale.
     pub fn resized(&mut self) {
-        let was = self.on_phone();
+        let was = (self.on_phone(), self.in_panes());
         crate::fit(&self.ui, self.config.host.ui_scale);
-        if self.on_phone() != was {
+        if (self.on_phone(), self.in_panes()) != was {
             self.nav.laid_out_anew();
         }
         // (Turned on its side, a phone has the saves on the screen itself.)
@@ -1426,22 +1426,27 @@ impl App {
         self.ui.global::<Theme>().get_phone()
     }
 
+    /// Whether there is room for a list and, beside it, what is chosen in it.
+    fn in_panes(&self) -> bool {
+        self.ui.global::<Theme>().get_panes()
+    }
+
     /// Whether Play has the list of saves on it, and not a button for them.
     fn saves_listed(&self) -> bool {
         self.ui.global::<PlayView>().get_saves_listed()
     }
 
-    /// Something was chosen in the screen's list: on a phone it takes the
-    /// list's place.
+    /// Something was chosen in the screen's list: with no room beside the
+    /// list, it takes the list's place.
     fn show_chosen(&mut self) {
-        if self.on_phone() {
+        if !self.in_panes() {
             self.ui.global::<Shell>().set_detail(true);
         }
     }
 
     /// The list again, if what is chosen in it has its place.
     fn close_detail(&mut self) -> bool {
-        if !self.on_phone() || !self.ui.global::<Shell>().get_detail() {
+        if self.in_panes() || !self.ui.global::<Shell>().get_detail() {
             return false;
         }
         match self.screen {

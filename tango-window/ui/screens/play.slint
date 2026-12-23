@@ -408,7 +408,9 @@ component SetupPanel inherits Rectangle {
             width: parent.width - edit.width - 72px;
             height: 20px;
             clip: true;
-            Who { }
+            Who {
+                room: parent.width;
+            }
         }
 
         edit := Button {
@@ -442,7 +444,9 @@ component SetupPanel inherits Rectangle {
             }
 
             Picker {
-                width: 280px;
+                horizontal-stretch: 1000;
+                min-width: 140px;
+                max-width: 280px;
                 label: Tr.t("play-patch");
                 text: PlayView.patch;
                 note: PlayView.patch-note;
@@ -576,27 +580,58 @@ component GameButton inherits Rectangle {
     }
 }
 
-// (In a window taller than the reference the list and the panel grow.)
+// The lobby where there may not be the height for all of it: it scrolls.
+component LobbyPage inherits ScrollPage {
+    nav: Control.lobby-column;
+    content-height: column.tall;
+    column := LobbyColumn {
+        snug: true;
+        x: 0;
+        y: 0;
+        // (The scroll bar's room is always kept: how tall it is depends on
+        // this width.)
+        width: root.width - 12px;
+        height: self.tall;
+    }
+}
+
+// (In a window taller than the reference the list and the panel grow, and at
+// a larger UI scale both columns are narrower.)
 component WidePlay inherits Rectangle {
+    property <length> first: min(392px, (root.width - 96px) / 3);
+    property <length> second-x: root.first + 64px;
+    property <length> second: root.width - root.second-x - 32px;
+    // (The reference size has room for all of the lobby.)
+    property <bool> lobby-scrolls: root.height < 690px;
+    // (Some languages' words need all of the room under the setup.)
+    property <bool> close: root.second < 700px;
     // The game and its saves; or, while fighting, the lobby in their place.
     if !LobbyView.on: GameButton {
         x: 32px;
         y: 24px;
-        width: 392px;
+        width: root.first;
         height: 56px;
     }
 
-    if LobbyView.on: LobbyColumn {
+    if LobbyView.on && !root.lobby-scrolls: LobbyColumn {
         x: 32px;
         y: 24px;
-        width: 392px;
+        width: root.first;
         height: parent.height - 132px;
+    }
+
+    if LobbyView.on && root.lobby-scrolls: LobbyPage {
+        x: 32px;
+        y: 24px;
+        width: root.first;
+        // (Down to the foot of the buttons beside it.)
+        height: parent.height - 60px;
     }
 
     if !LobbyView.on: saves := ListView {
         x: 32px;
         y: 96px;
-        width: 392px;
+        width: root.first;
         height: parent.height - 204px;
         nav: Control.saves;
         count: PlayView.saves.length;
@@ -614,16 +649,16 @@ component WidePlay inherits Rectangle {
     }
 
     SetupPanel {
-        x: 456px;
+        x: root.second-x;
         y: 24px;
-        width: 792px;
+        width: root.second;
         height: parent.height - 132px;
     }
 
     if !LobbyView.on: Button {
         x: 32px;
         y: parent.height - 88px;
-        width: 392px;
+        width: root.first;
         height: 52px;
         lead: Sign.add;
         text: Tr.up("save-new");
@@ -632,21 +667,22 @@ component WidePlay inherits Rectangle {
     }
 
     if LobbyView.on: LobbyActions {
-        x: 456px;
+        x: root.second-x;
         y: parent.height - 88px;
-        width: 792px;
+        width: root.second;
         height: 52px;
     }
 
     if !LobbyView.on: HorizontalLayout {
-        x: 456px;
+        x: root.second-x;
         y: parent.height - 88px;
-        width: 792px;
+        width: root.second;
         height: 52px;
         spacing: 12px;
         Button {
             height: 52px;
-            least: 180px;
+            pad: root.close ? 12px : 18px;
+            least: root.close ? 150px : 180px;
             kind: ButtonKind.main;
             font-size: 20px;
             text: Tr.up("play-fight");
@@ -661,7 +697,7 @@ component WidePlay inherits Rectangle {
             horizontal-stretch: 1000;
             height: 52px;
             text: PlayView.link-code;
-            placeholder: Tr.t("play-link-code");
+            placeholder: self.width < 260px ? Tr.t("lobby-code-label") : Tr.t("play-link-code");
             secret: PlayView.code-hidden;
             nav: Control.link;
         }
@@ -670,6 +706,7 @@ component WidePlay inherits Rectangle {
 
         Button {
             height: 52px;
+            pad: root.close ? 12px : 18px;
             text: Tr.up("play-training");
             enabled: PlayView.can-play;
             nav: Control.training;
@@ -677,6 +714,7 @@ component WidePlay inherits Rectangle {
 
         Button {
             height: 52px;
+            pad: root.close ? 12px : 18px;
             text: Tr.up("play-solo");
             enabled: PlayView.can-play;
             nav: Control.solo;
@@ -983,21 +1021,11 @@ component SplitPlay inherits Rectangle {
         PhoneAlone { }
     }
 
-    if root.lobby: page := ScrollPage {
+    if root.lobby: LobbyPage {
         x: Theme.margin;
         y: 12px;
         width: root.first;
         height: root.tall;
-        nav: Control.lobby-column;
-        content-height: column.tall;
-        column := LobbyColumn {
-            x: 0;
-            y: 0;
-            // (The scroll bar's room is always kept: how tall it is depends
-            // on this width.)
-            width: page.width - 12px;
-            height: self.tall;
-        }
     }
 
     VerticalLayout {

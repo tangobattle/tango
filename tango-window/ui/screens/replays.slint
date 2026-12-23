@@ -422,13 +422,13 @@ component ReplayItem inherits Rectangle {
     }
 }
 
-// (On a phone the list has the whole width, and what is chosen in it takes its
-// place.)
+// (With no room for both, as on a phone, the list has the whole width, and what
+// is chosen in it takes its place.)
 export component ReplaysScreen inherits Rectangle {
-    property <bool> phone: Theme.phone;
+    property <bool> phone: !Theme.panes;
     property <bool> listed: !root.phone || !(Shell.detail && ReplaysView.shown);
     property <bool> detailed: !root.phone || !root.listed;
-    property <length> left: root.phone ? self.width - 2 * Theme.margin : 420px;
+    property <length> left: root.phone ? self.width - 2 * Theme.margin : min(420px, (self.width - 112px) * 0.4);
     property <length> foot: root.phone ? 16px : 32px;
     property <length> queue-height: ReplaysView.queue.length > 0 ? 196px : 0px;
 
@@ -440,7 +440,7 @@ export component ReplaysScreen inherits Rectangle {
             height: 40px;
             spacing: 8px;
             Picker {
-                width: root.phone ? root.left * 0.58 : 250px;
+                width: min(250px, root.left * 0.6);
                 text: ReplaysView.game;
                 label: Tr.t("replays-filter-all-games");
                 nav: Control.replays-game;
@@ -563,7 +563,7 @@ export component ReplaysScreen inherits Rectangle {
     }
 
     if !root.phone: Rectangle {
-        x: 32px + root.left + 24px;
+        x: Theme.margin + root.left + 24px;
         y: 20px;
         width: 1px;
         height: parent.height - 52px;
@@ -571,7 +571,7 @@ export component ReplaysScreen inherits Rectangle {
     }
 
     if !root.phone && !ReplaysView.shown: Text {
-        x: 32px + root.left + 48px;
+        x: Theme.margin + root.left + 48px;
         y: 20px;
         text: Tr.t("replays-select-prompt");
         color: Theme.muted;
@@ -579,7 +579,7 @@ export component ReplaysScreen inherits Rectangle {
     }
 
     if root.detailed && ReplaysView.shown: Rectangle {
-        x: root.phone ? Theme.margin : 32px + root.left + 48px;
+        x: root.phone ? Theme.margin : Theme.margin + root.left + 48px;
         y: root.phone ? 8px : 20px;
         width: parent.width - self.x - Theme.margin;
         height: parent.height - self.y - root.foot;

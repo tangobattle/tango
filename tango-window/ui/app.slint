@@ -42,13 +42,15 @@ export component AppWindow inherits Window {
         background: #000000;
     }
 
-    // The layout is 1280 by 800 units; the app scales the window to fit,
-    // and what is left over at the sides stays ground. (On a phone it is the
-    // window's width, over the tabs; what is over a game or a save has no
-    // tabs.)
+    // The layout is 1280 by 800 units, or as many fewer as the UI scale
+    // makes them larger; the app scales the window to fit, and what is left
+    // over at the sides stays ground. (On a phone it is the window's width,
+    // over the tabs; what is over a game or a save has no tabs.)
     property <bool> tabbed: Shell.screen != Screen.game && Shell.screen != Screen.welcome && !Shell.in-game;
-    property <length> above: Theme.phone && !Shell.in-game ? 0px : 64px;
-    property <length> below: !Theme.phone ? Theme.hints : root.tabbed && Shell.screen != Screen.edit ? 56px : 0px;
+    // (Where there is little height a save being edited has all of it.)
+    property <bool> topped: root.tabbed && !Theme.tabs-below && (Theme.hinted || Shell.screen != Screen.edit);
+    property <length> above: root.topped || Shell.in-game ? 64px : 0px;
+    property <length> below: !Theme.tabs-below ? Theme.hints : root.tabbed && Shell.screen != Screen.edit ? 56px : 0px;
     // (All of it clear of a phone's notch and bars.)
     Rectangle {
         x: Nav.safe-left;
@@ -58,7 +60,7 @@ export component AppWindow inherits Window {
         Rectangle {
             y: root.above;
             x: (parent.width - self.width) / 2;
-            width: Theme.phone ? parent.width : 1280px;
+            width: Theme.phone ? parent.width : min(parent.width, 1280px);
             height: parent.height - root.above - root.below;
             if Nav.ready && Shell.screen == Screen.play: PlayScreen { }
             if Nav.ready && Shell.screen == Screen.settings: SettingsScreen { }
@@ -77,12 +79,12 @@ export component AppWindow inherits Window {
             height: parent.height - Theme.hints;
         }
 
-        if Nav.ready && root.tabbed && !Theme.phone: TopBar {
+        if Nav.ready && root.topped: TopBar {
             x: 0;
             y: 0;
             width: 100%;
         }
-        if Nav.ready && root.tabbed && Theme.phone && Shell.screen != Screen.edit: TabBar {
+        if Nav.ready && root.tabbed && Theme.tabs-below && Shell.screen != Screen.edit: TabBar {
             x: 0;
             y: parent.height - self.height;
             width: 100%;

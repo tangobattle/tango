@@ -6,7 +6,7 @@ import { Control, Focusable, Nav } from "@tango_ui";
 import { Sign } from "@tango_ui";
 import { Facts, ScrollPage } from "@tango_ui";
 import { BuildData, LineKind, LineRow } from "@tango_gamesupport_common_ui";
-import { EditRow, EditView, HeldPane, Pane, RemoveButton, RowAct, RowDrag, WrongText } from "@tango_gamesupport_common_ui";
+import { EditPanes, EditRow, EditView, HeldPane, Pane, RemoveButton, RowAct, RowDrag, WrongText } from "@tango_gamesupport_common_ui";
 
 // Where a card of the deck sits: its column (the navi's first, with R
 // over it and L under it) and how far down the board.
@@ -136,13 +136,17 @@ component DeckSlot inherits Rectangle {
 // three and four, the battle taking them column by column. The navi feeds
 // the first two, and each program the two beside it in the next column.
 // R and L sit over and under the navi, wired to nothing: their buttons
-// set them off. The cards get narrower to fit, the gaps first.
+// set them off. The cards get narrower to fit, the gaps first, and lower
+// where the board has less than the height it would like.
 //
 // It draws the wires; the cards go in it, the navi's first, then the
 // run's, R's and L's, each where `card-x` and `card-y` say.
 component DeckBoard inherits Rectangle {
-    out property <length> card-h: 44px;
-    property <length> pad: 16px;
+    // The height there is for it.
+    in property <length> room: 1000px;
+    property <length> pad: max(4px, min(16px, (root.room - 206px) / 2));
+    property <float> squeeze: max(0.75, min(1, (root.room - 2 * root.pad) / 206px));
+    out property <length> card-h: 44px * root.squeeze;
     // (The board as wide as it would like: its cards, its gaps and the
     // room the R and L beside their cards take.)
     property <length> cards-width: 4 * 184px;
@@ -186,7 +190,7 @@ component DeckBoard inherits Rectangle {
         { from: 2, from-y: 157px, to-y: 136px },
         { from: 2, from-y: 157px, to-y: 184px },
     ];
-    height: 206px + 2 * root.pad;
+    height: 206px * root.squeeze + 2 * root.pad;
 
     pure function column-x(column: int) -> length {
         return root.left + root.side + column * (root.card-w + root.column-gap);
@@ -197,20 +201,22 @@ component DeckBoard inherits Rectangle {
     }
 
     public pure function card-y(index: int) -> length {
-        return root.pad + root.spots[index].y;
+        return root.pad + root.spots[index].y * root.squeeze;
     }
 
     for wire in root.wires: Rectangle {
         property <length> from-x: root.column-x(wire.from) + root.card-w;
         property <length> to-x: root.column-x(wire.from + 1);
         property <length> mid: (self.from-x + self.to-x) / 2;
+        property <length> from-y: root.pad + wire.from-y * root.squeeze;
+        property <length> to-y: root.pad + wire.to-y * root.squeeze;
         x: 0;
         y: 0;
         width: root.width;
         height: root.height;
         Rectangle {
             x: parent.from-x;
-            y: root.pad + wire.from-y - 1px;
+            y: parent.from-y - 1px;
             width: parent.mid - parent.from-x + 1px;
             height: 2px;
             background: Theme.control;
@@ -218,15 +224,15 @@ component DeckBoard inherits Rectangle {
 
         Rectangle {
             x: parent.mid - 1px;
-            y: root.pad + min(wire.from-y, wire.to-y) - 1px;
+            y: min(parent.from-y, parent.to-y) - 1px;
             width: 2px;
-            height: max(wire.from-y, wire.to-y) - min(wire.from-y, wire.to-y) + 2px;
+            height: max(parent.from-y, parent.to-y) - min(parent.from-y, parent.to-y) + 2px;
             background: Theme.control;
         }
 
         Rectangle {
             x: parent.mid - 1px;
-            y: root.pad + wire.to-y - 1px;
+            y: parent.to-y - 1px;
             width: parent.to-x - parent.mid + 1px;
             height: 2px;
             background: Theme.control;
@@ -236,7 +242,7 @@ component DeckBoard inherits Rectangle {
     // The buttons that set R and L off, beside their cards.
     for letter[i] in ["R", "L"]: Text {
         x: root.column-x(0) - 22px;
-        y: root.pad + (i == 0 ? 0px : 162px);
+        y: root.pad + (i == 0 ? 0px : 162px * root.squeeze);
         width: 16px;
         height: root.card-h;
         text: letter;
@@ -261,6 +267,7 @@ export component DeckBuild inherits Rectangle {
         x: 0;
         y: 0;
         width: parent.width;
+        room: root.height;
         for card[i] in root.data.left: DeckSlot {
             x: board.card-x(i);
             y: board.card-y(i);
@@ -290,18 +297,21 @@ export component DeckBuild inherits Rectangle {
 }
 
 // In the editor: its cards are the list's rows. The board takes the room of
-// two panes, the row the focus is on shown under it.
+// two panes, the row the focus is on shown under it: on a strip, where
+// there isn't the height for more.
 export component DeckEdit inherits Rectangle {
-    property <length> board-height: 66px + 206px + 2 * 16px + 8px;
+    property <bool> low: root.height < 460px;
+    property <length> board-height: 66px + board.height + 8px;
     HeldPane {
         x: 32px;
         y: 0;
-        width: 760px;
+        width: root.width - EditPanes.side(root.width) - 80px;
         height: root.board-height;
         board := DeckBoard {
             x: 0;
             y: 66px;
             width: parent.width;
+            room: root.low ? root.height - 66px - 8px - 52px : 1000px;
             for card[i] in EditView.left: DeckSlot {
                 x: board.card-x(i);
                 y: board.card-y(i);
@@ -329,11 +339,60 @@ export component DeckEdit inherits Rectangle {
         }
     }
 
+    if root.low: Pane {
+        x: 32px;
+        y: parent.height - 44px;
+        width: root.width - EditPanes.side(root.width) - 80px;
+        height: 44px;
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 16px;
+            Text {
+                text: EditView.detail-name;
+                color: Theme.text;
+                font-family: EditView.face;
+                font-size: 15px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+
+            Text {
+                horizontal-stretch: 1;
+                text: EditView.detail-wrong != "" ? EditView.detail-wrong : EditView.detail-text;
+                color: EditView.detail-wrong != "" ? Theme.bad : Theme.soft;
+                font-family: EditView.face;
+                font-size: 12px;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+
+            for fact in EditView.detail-facts: HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: fact.label;
+                    color: Theme.muted;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: fact.value;
+                    color: Theme.soft;
+                    font-size: 13px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
     // (The picture, what it is, and its figures side by side.)
-    Pane {
+    if !root.low: Pane {
         x: 32px;
         y: root.board-height + 16px;
-        width: 760px;
+        width: root.width - EditPanes.side(root.width) - 80px;
         height: parent.height - self.y;
         HorizontalLayout {
             x: 18px;

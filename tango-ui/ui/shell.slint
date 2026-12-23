@@ -180,8 +180,8 @@ export component TopBar inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 32px;
-        padding-right: 20px;
+        padding-left: Theme.margin;
+        padding-right: Theme.phone ? 12px : 20px;
         spacing: 14px;
         VerticalLayout {
             alignment: center;
@@ -418,22 +418,26 @@ export component Footer inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 32px;
-        padding-right: 32px;
-        spacing: 24px;
-        for hint in Shell.hints: HorizontalLayout {
-            spacing: 6px;
-            for key in hint.keys: VerticalLayout {
-                alignment: center;
-                KeyCap {
-                    text: key;
+        padding-left: Theme.margin;
+        padding-right: Theme.margin;
+        spacing: Theme.phone ? 14px : 24px;
+        // (What doesn't fit whole isn't shown.)
+        for hint in Shell.hints: Rectangle {
+            visible: self.x + self.width <= root.width;
+            HorizontalLayout {
+                spacing: 6px;
+                for key in hint.keys: VerticalLayout {
+                    alignment: center;
+                    KeyCap {
+                        text: key;
+                    }
                 }
-            }
-            Text {
-                text: hint.text;
-                color: Theme.soft;
-                font-size: 13px;
-                vertical-alignment: center;
+                Text {
+                    text: hint.text;
+                    color: Theme.soft;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
             }
         }
         Rectangle { horizontal-stretch: 1; }

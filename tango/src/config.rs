@@ -208,8 +208,7 @@ fn ui_scale<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f32, D::Error> {
         .unwrap_or(1.0))
 }
 
-/// The UI scales offered. (Past 1 the screens are laid out as on a phone:
-/// see `fit`.)
+/// The UI scales offered. (Past 1 the screens have less room: see `fit`.)
 pub const UI_SCALES: [f32; 10] = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.25, 1.5, 1.75, 2.0];
 
 fn frame_delay<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
