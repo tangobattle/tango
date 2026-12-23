@@ -631,6 +631,7 @@ component Scroller inherits Rectangle {
         x: parent.width - self.width;
         width: 12px;
         enabled: !Host.mobile;
+        mouse-cursor: pointer;
         pointer-event(e) => {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
                 self.held = self.mouse-y >= self.at && self.mouse-y <= self.at + self.grip ? self.mouse-y - self.at : self.grip / 2;
