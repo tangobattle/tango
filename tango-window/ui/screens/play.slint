@@ -678,13 +678,9 @@ component WidePlay inherits Rectangle {
         width: root.second;
         height: 52px;
         spacing: 12px;
-        Rectangle { horizontal-stretch: 1; }
-
-        // (As wide as a code needs, or what the words beside it leave.)
         Field {
             min-width: 120px;
-            max-width: 312px;
-            horizontal-stretch: 1000;
+            horizontal-stretch: 1;
             height: 52px;
             text: PlayView.link-code;
             placeholder: self.width < 260px ? Tr.t("lobby-code-label") : Tr.t("play-link-code");
