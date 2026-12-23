@@ -56,6 +56,7 @@ pub use solo::{Console, Solo, SoloConfig};
 /// The clock-sync governor: feed it `skew()` + `speculation_balance()`
 /// each frame and shave the returned fps off the tick rate. Shared by
 /// every engine, so it lives here rather than in a backend.
+pub use tango_version::SimVersion;
 pub use throttler::Throttler;
 
 /// Why a match failed to start or advance.

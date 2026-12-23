@@ -93,7 +93,6 @@ pub async fn open_channels(route: Route<'_>, mut on_status: impl FnMut(Status)) 
                 endpoint,
                 session_id,
                 use_relay,
-                tango_net_protocol::PROTOCOL_VERSION,
                 // Every channel the session needs, created together up
                 // front (the same specs the direct path uses).
                 vec![super::channel::control_channel(), super::channel::in_match_channel()],

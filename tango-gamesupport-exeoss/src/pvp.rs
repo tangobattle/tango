@@ -54,26 +54,26 @@ pub struct Pvp;
 pub static JP: Pvp = Pvp;
 
 impl tango_backend_melonds::GameSupport for Pvp {
-    /// 0: the first shipped walk.
+    /// 0.1: the first shipped walk.
     ///
-    /// 1: a match ends when the comm screen comes back, not when the battle
+    /// 0.2: a match ends when the comm screen comes back, not when the battle
     /// scene goes. The DELETED banner, its jingle and the fade out all play
     /// in between — about 157 frames of match that used to be cut off the
     /// session and out of the recording. Peers have to agree about where a
     /// match stops, and a recording made against the old anchor is 157
     /// frames short of one made against this.
     ///
-    /// 2: the cartridge backup server's pre-poll delay is capped at one
+    /// 0.3: the cartridge backup server's pre-poll delay is capped at one
     /// tick rather than zeroed. Zeroing it left a cart with no play on it
     /// crawling through the comm screens — 1531 frames of link half against
     /// a played cart's 197 — and the one tick that fixes that costs the
     /// save 11 frames, so priming hands over that much later.
     ///
-    /// 3: a tick became a span of emulated time rather than a video frame,
+    /// 0.4: a tick became a span of emulated time rather than a video frame,
     /// so a console stretching its display can no longer outrun its peer's
     /// wifi clock. Every tick of the emulated timeline lands differently.
     ///
-    /// 4: that span is now filled in whole frames. A call used to be able
+    /// 0.5: that span is now filled in whole frames. A call used to be able
     /// to stop partway through one and resume next tick — and the resumed
     /// call, finishing a few scanlines and returning, handed back nearly a
     /// whole span that nothing could ever make up, leaving the console a
@@ -81,10 +81,11 @@ impl tango_backend_melonds::GameSupport for Pvp {
     /// the span instead and pays the debt out of the next one, which moves
     /// the timeline wherever a frame did not end exactly on a span.
     ///
-    /// 2, 3 and 4 were the emulator moving, not this cart — they belong to
-    /// `BACKEND_SIM_VERSION` now, which is where the next one goes.
-    fn sim_version(&self) -> u16 {
-        4
+    /// 0.3, 0.4 and 0.5 were the emulator moving, not this cart — they
+    /// belong to tango-backend-melonds's version now, which is where the
+    /// next one goes.
+    fn version(&self) -> &'static str {
+        env!("CARGO_PKG_VERSION")
     }
 
     fn prime(

@@ -84,10 +84,11 @@ GAME_REGISTRATION = re.compile(r"tango-gamesupport-(?!common$)[a-z0-9]+")
 def check_boundaries(root: Path) -> list[str]:
     errors = []
     allowed = {
-        "tango-match": set(),
-        "tango-net-protocol": set(),
+        "tango-version": set(),
+        "tango-match": {"tango-version"},
+        "tango-net-protocol": {"tango-version"},
         "tango-platform": set(),
-        "tango-replay": set(),
+        "tango-replay": {"tango-version"},
         "tango-ui": set(),
         "tango-i18n": set(),
         "tango-net": {"tango-platform", "tango-net-protocol"},

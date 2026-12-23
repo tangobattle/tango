@@ -1,10 +1,13 @@
 [package]
 name = "tango-replay"
+# The replay file format (see tango-version). Bump the minor version when the file's layout
+# changes: every older recording is dropped, unless the reader keeps reading it.
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 
 [dependencies]
+tango-version = { path = "../tango-version" }
 byteorder.workspace = true
 prost.workspace = true
 serde.workspace = true

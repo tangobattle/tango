@@ -98,11 +98,11 @@ impl Pvp {
 }
 
 impl tango_backend_mgba::GameSupport for Pvp {
-    /// 1: the comm menu's intermediate levels are skipped (one confirm
+    /// 0.2: the comm menu's intermediate levels are skipped (one confirm
     /// at the rules level, bn6-style), so primed boots reach battle
     /// earlier and older replays re-prime differently.
-    fn sim_version(&self) -> u16 {
-        1
+    fn version(&self) -> &'static str {
+        env!("CARGO_PKG_VERSION")
     }
 
     fn primer_traps(

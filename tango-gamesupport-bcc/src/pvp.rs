@@ -68,8 +68,8 @@ impl Pvp {
 }
 
 impl tango_backend_mgba::GameSupport for Pvp {
-    fn sim_version(&self) -> u16 {
-        0
+    fn version(&self) -> &'static str {
+        env!("CARGO_PKG_VERSION")
     }
 
     fn core_poller(&self, player: usize) -> Box<dyn tango_match::telemetry::CorePoller<mgba::core::Core>> {

@@ -4,8 +4,8 @@ use crate::test_support::Memory;
 use tango_gamesupport::{Family, Game, Region};
 struct NoEmulator;
 impl tango_match::Backend for NoEmulator {
-    fn sim_version(&self) -> u32 {
-        7
+    fn sim_version(&self) -> tango_match::SimVersion {
+        tango_match::SimVersion::new("0.1.0", "0.8.0")
     }
     fn screen_layout(&self, _: tango_match::SessionMode) -> tango_match::ScreenLayout {
         panic!("preparation must not create a session")

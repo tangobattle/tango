@@ -28,7 +28,8 @@ impl Fixture {
                 game_info: Some(tango_replay::metadata::GameInfo {
                     rom_family: game.family.id.into(),
                     rom_variant: game.variant as u32,
-                    sim_version: game.pvp.sim_version(),
+                    sim_version: Some(game.pvp.sim_version().into()),
+                    legacy_sim_version: 0,
                     patch: None,
                 }),
                 ..Default::default()
@@ -161,7 +162,7 @@ fn rejects_incompatible_simulation_and_malformed_patch_version() {
         .game_info
         .as_mut()
         .unwrap()
-        .sim_version += 1;
+        .sim_version = Some(tango_match::SimVersion::new("0.1.0", "0.0.0").into());
     assert!(matches!(
         fixture.resolve(),
         Err(ResolveError::Game {
@@ -177,7 +178,7 @@ fn rejects_incompatible_simulation_and_malformed_patch_version() {
         .game_info
         .as_mut()
         .unwrap()
-        .sim_version = fixture.games[0].pvp.sim_version();
+        .sim_version = Some(fixture.games[0].pvp.sim_version().into());
     fixture.patch(1, "not-a-version");
     assert!(matches!(
         fixture.resolve(),

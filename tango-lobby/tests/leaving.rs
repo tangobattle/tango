@@ -100,7 +100,7 @@ fn playing(family: &str) -> Settings {
         game_info: Some(GameInfo {
             family_and_variant: (family.into(), 0),
             patch: None,
-            sim_version: 1,
+            sim_version: tango_net_protocol::SimVersion::new("0.1.0", "0.1.0"),
         }),
     }
 }

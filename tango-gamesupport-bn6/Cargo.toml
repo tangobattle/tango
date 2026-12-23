@@ -1,5 +1,8 @@
 [package]
 name = "tango-gamesupport-bn6"
+# How this game simulates (see tango-version). Bump the minor version when its support
+# simulates a match any differently: older builds are refused, and older recordings dropped,
+# for this game alone.
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"

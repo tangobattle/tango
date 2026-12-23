@@ -16,14 +16,15 @@ use crate::link::Link;
 /// own crate: walking a freshly booted pair into its link battle.
 pub trait GameSupport: Sync {
     /// The game half of a registration's
-    /// [`sim_version`](tango_match::Backend::sim_version): bump it when
+    /// [`sim_version`](tango_match::Backend::sim_version): its crate's
+    /// version, `env!("CARGO_PKG_VERSION")`. Bump the minor version when
     /// this game's own support starts producing a different match out of
     /// the same inputs — where the walk hands off, what it writes on the
     /// way, where a round or a match is read to begin and end. The
     /// implementations carry a line per bump, because "which recordings
     /// did this cost, and what for" is only answerable if it was written
     /// down at the time.
-    fn sim_version(&self) -> u16;
+    fn version(&self) -> &'static str;
 
     /// Walk a booted pair into the game's link battle. The walk must be
     /// a pure function of ROM/save/rtc/`match_type`/`rng_seed` — both
@@ -127,9 +128,9 @@ impl DsBackend {
 }
 
 /// The engine half of every DS registration's
-/// [`sim_version`](tango_match::Backend::sim_version) — this crate and
-/// melonDS under it, which every cart here shares. Bump it when a match
-/// on this engine stops running the way it used to for reasons that
+/// [`sim_version`](tango_match::Backend::sim_version) — this crate's own
+/// version, for it and the melonDS under it, which every cart here
+/// shares. Bump the minor version when a match on this engine stops running the way it used to for reasons that
 /// have nothing to do with which cart it is: what a tick of emulated
 /// time is and how it gets filled, whether execution is compiled or
 /// interpreted, what a savestate carries, what the cartridge and
@@ -137,25 +138,25 @@ impl DsBackend {
 ///
 /// Every one of those has already happened, and each is written into
 /// *both* games' halves below because there was nowhere else to put it
-/// — the same emulator change spelled twice, once as EXE OSS 2 and once
-/// as BN5DS 5. The next one is spelled here instead, once, and costs
+/// — the same emulator change spelled twice, once as EXE OSS 0.3 and once
+/// as BN5DS 0.6. The next one is spelled here instead, once, and costs
 /// exactly what it always did: every DS recording, and every DS peer on
 /// an older build.
 ///
-/// 2: the last of those. FreeBIOS's sqrt SWI takes an unsigned integer
+/// 0.3: the last of those. FreeBIOS's sqrt SWI takes an unsigned integer
 /// and compared it signed, so every argument with bit 31 set failed the
 /// very first comparison and the call came back 0. The blob the console
 /// actually boots is rebuilt from the fixed source, so a cart that ever
 /// takes the root of a large number gets a different answer here than
 /// it did on any build before this one.
 ///
-/// 3: the console can be blown into. A tick's input carries a mic bit
+/// 0.4: the console can be blown into. A tick's input carries a mic bit
 /// now ([`MIC`](tango_match::keys::MIC)), the noise it feeds is
 /// generated inside the core so a rewound console hears the same static
 /// twice, and the savestate carries that generator. An older build
 /// reading a recording of this drops the bit and hears silence.
 ///
-/// 4: a host takes a reply only if it was stamped at or after the
+/// 0.5: a host takes a reply only if it was stamped at or after the
 /// command that asked for it (melonds-rollback). The lower edge of that
 /// window used to be a fixed video frame, which is wide enough to hold a
 /// whole MP round: a round the tick boundary made the peer miss came
@@ -166,7 +167,7 @@ impl DsBackend {
 /// of, so every DS recording predating this replays into a different
 /// one.
 ///
-/// 5: a savestate carries both 2D engines' pending sprite line. Sprites
+/// 0.6: a savestate carries both 2D engines' pending sprite line. Sprites
 /// are pre-rendered a line ahead of the line that reads them, so a tick
 /// that ends inside the visible area — which is most of them — took a
 /// state holding one the console had not composited yet, and nothing
@@ -176,11 +177,11 @@ impl DsBackend {
 /// pixels reach the display capture unit, and what it captures is
 /// written into VRAM, so this is a match's state and not just its
 /// picture.
-const BACKEND_SIM_VERSION: u16 = 5;
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 impl tango_match::Backend for DsBackend {
-    fn sim_version(&self) -> u32 {
-        ((BACKEND_SIM_VERSION as u32) << 16) | self.support.sim_version() as u32
+    fn sim_version(&self) -> tango_match::SimVersion {
+        tango_match::SimVersion::new(VERSION, self.support.version())
     }
 
     fn screen_layout(&self, mode: tango_match::SessionMode) -> tango_match::ScreenLayout {

@@ -81,13 +81,14 @@ pub fn check(local: &protocol::Settings, remote: &protocol::Settings, facts: Fac
 
     // Same game, different simulations of it: one build's engine
     // support for this game has moved since the other's. The peer's
-    // number is theirs to report — we can't derive it, because what it
-    // describes is their build, not their game. Which side is behind is
+    // versions are theirs to report — we can't derive it, because what they
+    // describe is their build, not their game. Which side is behind is
     // worth saying: only one of the two can act on it.
-    match remote_gi.sim_version.cmp(&local_gi.sim_version) {
-        std::cmp::Ordering::Less => return Verdict::SimVersionTooOld,
-        std::cmp::Ordering::Greater => return Verdict::SimVersionTooNew,
-        std::cmp::Ordering::Equal => {}
+    if !remote_gi.sim_version.compatible(&local_gi.sim_version) {
+        return match remote_gi.sim_version.cmp_line(&local_gi.sim_version) {
+            std::cmp::Ordering::Greater => Verdict::SimVersionTooNew,
+            _ => Verdict::SimVersionTooOld,
+        };
     }
 
     if let Some((name, version)) = facts.missing_patch {
@@ -129,7 +130,7 @@ mod tests {
             game_info: Some(protocol::GameInfo {
                 family_and_variant: ("example".into(), 0),
                 patch: None,
-                sim_version: 3,
+                sim_version: tango_net_protocol::SimVersion::new("0.1.0", "0.3.0"),
             }),
         }
     }
@@ -180,11 +181,11 @@ mod tests {
             ),
             Verdict::MissingPatch { .. }
         ));
-        remote.game_info.as_mut().unwrap().sim_version = 2;
+        remote.game_info.as_mut().unwrap().sim_version.game = "0.2.9".into();
         assert_eq!(check(&local, &remote, facts()), Verdict::SimVersionTooOld);
-        remote.game_info.as_mut().unwrap().sim_version = 4;
+        remote.game_info.as_mut().unwrap().sim_version.game = "0.4.0".into();
         assert_eq!(check(&local, &remote, facts()), Verdict::SimVersionTooNew);
-        remote.game_info.as_mut().unwrap().sim_version = 3;
+        remote.game_info.as_mut().unwrap().sim_version.game = "0.3.1".into();
         remote.match_type = (1, 0);
         assert_eq!(check(&local, &remote, facts()), Verdict::DifferentMatchTypes);
         remote.game_info.as_mut().unwrap().family_and_variant.0 = "other".into();

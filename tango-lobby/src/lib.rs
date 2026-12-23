@@ -143,7 +143,7 @@ pub enum Phase {
         waiting_for_opponent: bool,
     },
     /// Data channel up; exchanging Hello packets / verifying both
-    /// peers speak the same `PROTOCOL_VERSION`.
+    /// peers speak the same line of `tango_net_protocol::VERSION`.
     Negotiating { ident: LinkIdent },
     /// Both peers agreed on the protocol. The lobby pump is running in
     /// the background; settings exchange + match start come next.

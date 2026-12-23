@@ -1,5 +1,7 @@
 [package]
 name = "tango-net-protocol"
+# The netplay protocol (see tango-version). Bump the minor version when what peers send
+# each other, or what they must derive alike from it, changes: older builds are refused.
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
@@ -10,6 +12,7 @@ publish = false
 # framing by construction. Pure codecs + derivations: no transport, no
 # async, no emulator — builds for native AND wasm32.
 [dependencies]
+tango-version = { path = "../tango-version" }
 bincode.workspace = true
 serde.workspace = true
 semver.workspace = true

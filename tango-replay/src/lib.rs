@@ -22,9 +22,22 @@ use byteorder::ReadBytesExt;
 use byteorder::WriteBytesExt;
 use prost::Message;
 use std::io::{Read, Write};
+use tango_version::SimVersion;
 
 pub use protos::replay11::metadata;
 pub type Metadata = protos::replay11::Metadata;
+
+impl From<SimVersion> for metadata::game_info::SimVersion {
+    fn from(SimVersion { backend, game }: SimVersion) -> Self {
+        Self { backend, game }
+    }
+}
+
+impl From<metadata::game_info::SimVersion> for SimVersion {
+    fn from(metadata::game_info::SimVersion { backend, game }: metadata::game_info::SimVersion) -> Self {
+        Self { backend, game }
+    }
+}
 
 pub const HEADER: &[u8] = b"TOOT";
 
@@ -38,8 +51,8 @@ pub const EXTENSION: &str = "tangoreplay";
 /// recordings (schema 0x1B and older) and the perspective-ordered 0x1C
 /// are not supported.
 ///
-/// Layout: magic, version, local_player_index, metadata (u32 length +
-/// proto), rng seed, two zstd SRAM frames, then a [`stream`]-encoded
+/// Layout: magic, schema byte ([`SCHEMA`]), local_player_index, version
+/// (u8 length + string), metadata (u32 length + proto), rng seed, two zstd SRAM frames, then a [`stream`]-encoded
 /// input stream. Everything but `local_player_index` is in absolute
 /// player order — sides, SRAM frames, input columns — so the recorder's
 /// seat is the file's ONE perspective-dependent byte: overwriting byte 5
@@ -54,7 +67,19 @@ pub const EXTENSION: &str = "tangoreplay";
 /// recording made since reads on an older build as a match with one
 /// round. A bump would instead have [`read_metadata`] reject every
 /// replay already on disk.
-pub const VERSION: u8 = 0x1E;
+///
+/// The version is this crate's; files of its line are read
+/// ([`tango_version::compatible`]), and so are those of [`LEGACY_SCHEMA`].
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Stands where the version was while it was a byte, and says that it is
+/// a string now, after the perspective byte. It never changes again.
+const SCHEMA: u8 = 0x1F;
+
+/// The last schema whose version was the byte itself. It has no version
+/// string, and its sides' simulation versions are numbers; the rest is laid
+/// out as version 0.1 is.
+const LEGACY_SCHEMA: u8 = 0x1E;
 
 pub struct Writer {
     /// Everything after the header framing is the shared stream
@@ -109,8 +134,8 @@ pub enum DecodeError {
     #[error("invalid header")]
     InvalidHeader,
     /// A recording in a schema this build doesn't read (see [`VERSION`]).
-    #[error("unsupported replay version: {0:02x}")]
-    UnsupportedVersion(u8),
+    #[error("unsupported replay version: {0}")]
+    UnsupportedVersion(String),
     /// The header declares more metadata than any real match carries.
     #[error("metadata length {0} exceeds the {MAX_METADATA_LEN}-byte limit")]
     MetadataTooLong(u32),
@@ -118,23 +143,16 @@ pub enum DecodeError {
     Metadata(#[from] prost::DecodeError),
 }
 
-pub fn decode_metadata(version: u8, raw: &[u8]) -> Result<Metadata, DecodeError> {
-    Ok(match version {
-        VERSION => protos::replay11::Metadata::decode(raw)?,
-        _ => return Err(DecodeError::UnsupportedVersion(version)),
-    })
-}
-
 /// The cheap header read for listings: everything before the SRAM
-/// frames. Returns (version, local_player_index, metadata).
-pub fn read_metadata(r: &mut impl std::io::Read) -> Result<(u8, u8, Metadata), DecodeError> {
+/// frames. Returns (local_player_index, metadata).
+pub fn read_metadata(r: &mut impl std::io::Read) -> Result<(u8, Metadata), DecodeError> {
     let mut header = [0u8; 4];
     r.read_exact(&mut header)?;
     if header != HEADER {
         return Err(DecodeError::InvalidHeader);
     }
 
-    let version = r.read_u8()?;
+    let schema = r.read_u8()?;
     // Everything past this byte is laid out per the schema, so it has
     // to be settled before any of it is read — not after, on the
     // decoded metadata. Pre-0x1D files carry no perspective byte, which
@@ -142,17 +160,33 @@ pub fn read_metadata(r: &mut impl std::io::Read) -> Result<(u8, u8, Metadata), D
     // proto's leading field tag as its high byte and asks for ~128 MiB
     // per file, which is what made scanning a library carried across
     // the 0x1D bump take minutes.
-    if version != VERSION {
-        return Err(DecodeError::UnsupportedVersion(version));
+    if !matches!(schema, SCHEMA | LEGACY_SCHEMA) {
+        return Err(DecodeError::UnsupportedVersion(format!("{schema:02x}")));
     }
     let local_player_index = r.read_u8()?;
+    if schema == SCHEMA {
+        let mut version = vec![0u8; r.read_u8()? as usize];
+        r.read_exact(&mut version)?;
+        let version = String::from_utf8_lossy(&version).into_owned();
+        if !tango_version::compatible(&version, VERSION) {
+            return Err(DecodeError::UnsupportedVersion(version));
+        }
+    }
     let metadata_len = r.read_u32::<byteorder::LittleEndian>()?;
     if metadata_len > MAX_METADATA_LEN {
         return Err(DecodeError::MetadataTooLong(metadata_len));
     }
     let mut raw = vec![0u8; metadata_len as usize];
     r.read_exact(&mut raw[..])?;
-    Ok((version, local_player_index, decode_metadata(version, &raw)?))
+    let mut metadata = Metadata::decode(&raw[..])?;
+    if schema == LEGACY_SCHEMA {
+        let sides = [&mut metadata.p1_side, &mut metadata.p2_side];
+        for info in sides.into_iter().flatten().filter_map(|side| side.game_info.as_mut()) {
+            let packed = std::mem::take(&mut info.legacy_sim_version);
+            info.sim_version = Some(SimVersion::from_legacy(packed).into());
+        }
+    }
+    Ok((local_player_index, metadata))
 }
 
 // The two SRAM dumps are stored as two zstd frames concatenated
@@ -198,8 +232,8 @@ impl Replay {
 
     pub fn decode(r: impl std::io::Read) -> Result<Self, DecodeError> {
         let mut r = std::io::BufReader::new(r);
-        // Rejects anything but the current schema.
-        let (_, local_player_index, metadata) = read_metadata(&mut r)?;
+        // Rejects any schema this build doesn't read.
+        let (local_player_index, metadata) = read_metadata(&mut r)?;
 
         let mut rng_seed = [0u8; 16];
         r.read_exact(&mut rng_seed)?;
@@ -222,20 +256,20 @@ impl Replay {
 }
 
 impl Writer {
-    /// `version` is the container schema to stamp — [`VERSION`] is
-    /// the only one readers accept. Arguments follow the file layout;
+    /// Arguments follow the file layout;
     /// `metadata` sides and `srams` are in absolute player order.
     pub fn new(
         mut writer: impl Write + Send + 'static,
-        version: u8,
         local_player_index: u8,
         metadata: Metadata,
         rng_seed: [u8; 16],
         srams: [&[u8]; 2],
     ) -> std::io::Result<Self> {
         writer.write_all(HEADER)?;
-        writer.write_u8(version)?;
+        writer.write_u8(SCHEMA)?;
         writer.write_u8(local_player_index)?;
+        writer.write_u8(VERSION.len() as u8)?;
+        writer.write_all(VERSION.as_bytes())?;
         let raw_metadata = metadata.encode_to_vec();
         writer.write_u32::<byteorder::LittleEndian>(raw_metadata.len() as u32)?;
         writer.write_all(&raw_metadata[..])?;
@@ -285,7 +319,7 @@ mod tests {
             nickname: nickname.to_owned(),
             game_info: Some(metadata::GameInfo {
                 rom_family: "bn6".to_owned(),
-                sim_version: 7,
+                sim_version: Some(SimVersion::new("0.1.0", "0.8.0").into()),
                 ..Default::default()
             }),
             ..Default::default()
@@ -313,7 +347,6 @@ mod tests {
         let buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let mut w = Writer::new(
             SharedVec(buf.clone()),
-            VERSION,
             local_player_index,
             Metadata {
                 ts: 1_752_000_000_000,
@@ -360,7 +393,54 @@ mod tests {
         );
         assert_eq!(replay.local_side().unwrap().nickname, "bob");
         assert_eq!(replay.remote_side().unwrap().nickname, "alice");
-        assert_eq!(replay.local_side().unwrap().game_info.as_ref().unwrap().sim_version, 7);
+        assert_eq!(
+            replay.local_side().unwrap().game_info.as_ref().unwrap().sim_version,
+            Some(SimVersion::new("0.1.0", "0.8.0").into())
+        );
+    }
+
+    /// Recordings from before versions were strings still read, their
+    /// simulation numbers as the versions they became.
+    #[test]
+    fn legacy_schema_is_read() {
+        let current = write_replay(1);
+        let mut metadata = Replay::decode(&current[..]).unwrap().metadata;
+        for side in [&mut metadata.p1_side, &mut metadata.p2_side] {
+            let info = side.as_mut().unwrap().game_info.as_mut().unwrap();
+            info.sim_version = None;
+            info.legacy_sim_version = 5 << 16 | 9;
+        }
+        let raw = metadata.encode_to_vec();
+
+        let version_end = 7 + VERSION.len();
+        let current_len = u32::from_le_bytes(current[version_end..version_end + 4].try_into().unwrap()) as usize;
+        let mut old = HEADER.to_vec();
+        old.extend_from_slice(&[0x1E, 1]);
+        old.extend_from_slice(&(raw.len() as u32).to_le_bytes());
+        old.extend_from_slice(&raw);
+        old.extend_from_slice(&current[version_end + 4 + current_len..]);
+
+        let replay = Replay::decode(&old[..]).unwrap();
+        assert!(replay.is_complete);
+        assert_eq!(replay.local_player_index, 1);
+        assert_eq!(replay.srams, [vec![1, 2, 3], vec![4, 5]]);
+        assert_eq!(replay.inputs.len(), 5);
+        assert_eq!(
+            replay.local_side().unwrap().game_info.as_ref().unwrap().sim_version,
+            Some(SimVersion::new("0.6.0", "0.10.0").into())
+        );
+    }
+
+    #[test]
+    fn another_line_is_rejected() {
+        let mut bytes = write_replay(0);
+        // The major version's digit.
+        bytes[7] = b'9';
+        let err = Replay::decode(&bytes[..]).err().unwrap();
+        assert!(
+            matches!(&err, DecodeError::UnsupportedVersion(v) if v.starts_with('9')),
+            "{err}"
+        );
     }
 
     #[test]
@@ -369,7 +449,7 @@ mod tests {
         bytes[4] = 0x1D;
 
         let err = Replay::decode(&bytes[..]).err().unwrap();
-        assert!(matches!(err, DecodeError::UnsupportedVersion(0x1D)), "{err}");
+        assert!(matches!(&err, DecodeError::UnsupportedVersion(v) if v == "1d"), "{err}");
         assert!(err.to_string().contains("unsupported replay version: 1d"), "{err}");
     }
 
@@ -419,7 +499,7 @@ mod tests {
         assert!(would_have_read > 100 * 1024 * 1024, "{would_have_read}");
 
         let err = read_metadata(&mut &old[..]).unwrap_err();
-        assert!(matches!(err, DecodeError::UnsupportedVersion(0x1C)), "{err}");
+        assert!(matches!(&err, DecodeError::UnsupportedVersion(v) if v == "1c"), "{err}");
         assert!(err.to_string().contains("unsupported replay version: 1c"), "{err}");
     }
 }

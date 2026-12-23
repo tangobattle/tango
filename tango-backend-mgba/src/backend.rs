@@ -55,17 +55,18 @@ use tango_match::telemetry::{EventSink, Telemetry};
 /// hook), which is where the games begin accepting input.
 pub trait GameSupport: Sync {
     /// The game half of a registration's
-    /// [`sim_version`](tango_match::Backend::sim_version): bump it when
+    /// [`sim_version`](tango_match::Backend::sim_version): its crate's
+    /// version, `env!("CARGO_PKG_VERSION")`. Bump the minor version when
     /// this game's own support starts producing a different match out of
     /// the same inputs — priming, where the traps sit and what they poke,
     /// where a round or a match is decided to begin and end.
     ///
-    /// Every seat a family can pair across must return the same number.
+    /// Every seat a family can pair across must return the same version.
     /// Crossplay announces each peer's *own* cart's value and refuses a
     /// pairing that disagrees, so a JP variant left behind a bumped US
     /// one stops linking with it — the change is to the support the two
     /// share, so it costs both seats or neither.
-    fn sim_version(&self) -> u16;
+    fn version(&self) -> &'static str;
 
     /// PC-sited traps for one core running this game: the priming walk
     /// (boot → the comm menu → the link battle; `player` is which pair
@@ -150,8 +151,9 @@ impl GbaBackend {
 }
 
 /// The engine half of every GBA registration's
-/// [`sim_version`](tango_match::Backend::sim_version) — this crate and
-/// the emulator under it, which every game here shares. Bump it when a
+/// [`sim_version`](tango_match::Backend::sim_version) — this crate's own
+/// version, for it and the emulator under it, which every game here
+/// shares. Bump the minor version when a
 /// match on this engine stops running the way it used to for reasons
 /// that have nothing to do with which game it is: the rollback engine's
 /// stepping, what a tick of emulated time is, mgba's own timeline. That
@@ -159,16 +161,16 @@ impl GbaBackend {
 /// an older build at once, which is the honest cost of an emulator
 /// change — the alternative is spelling it into every game's half and
 /// hoping none is missed.
-const BACKEND_SIM_VERSION: u16 = 0;
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 impl tango_match::Backend for GbaBackend {
     /// The pair's two carts can be different variants, but only the
-    /// local one's number is ours to announce: the peer reports theirs,
+    /// local one's version is ours to announce: the peer reports theirs,
     /// and the lobby compares the two (see
-    /// [`GameSupport::sim_version`], which is why crossplay siblings
+    /// [`GameSupport::version`], which is why crossplay siblings
     /// must agree).
-    fn sim_version(&self) -> u32 {
-        ((BACKEND_SIM_VERSION as u32) << 16) | self.local.sim_version() as u32
+    fn sim_version(&self) -> tango_match::SimVersion {
+        tango_match::SimVersion::new(VERSION, self.local.version())
     }
 
     fn screen_layout(&self, _mode: tango_match::SessionMode) -> tango_match::ScreenLayout {

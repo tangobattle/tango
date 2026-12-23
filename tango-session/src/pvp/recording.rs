@@ -77,7 +77,8 @@ pub(super) fn build_replay_writer(
         game_info: Some(tango_replay::metadata::GameInfo {
             rom_family: local_gi.family_and_variant.0.clone(),
             rom_variant: local_gi.family_and_variant.1 as u32,
-            sim_version: local_game.pvp.sim_version(),
+            sim_version: Some(local_game.pvp.sim_version().into()),
+            legacy_sim_version: 0,
             patch: local_gi
                 .patch
                 .as_ref()
@@ -96,7 +97,8 @@ pub(super) fn build_replay_writer(
         game_info: Some(tango_replay::metadata::GameInfo {
             rom_family: remote_gi.family_and_variant.0.clone(),
             rom_variant: remote_gi.family_and_variant.1 as u32,
-            sim_version: remote_game.pvp.sim_version(),
+            sim_version: Some(remote_game.pvp.sim_version().into()),
+            legacy_sim_version: 0,
             patch: remote_gi
                 .patch
                 .as_ref()
@@ -117,8 +119,6 @@ pub(super) fn build_replay_writer(
     };
     let writer = tango_replay::Writer::new(
         sink,
-        // SIO-engine stream: one continuous run of pair ticks.
-        tango_replay::VERSION,
         local_player_index,
         tango_replay::Metadata {
             // The negotiated match clock, not the local wall clock: both

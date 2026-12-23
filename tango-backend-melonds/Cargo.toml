@@ -1,6 +1,9 @@
 [package]
 name = "tango-backend-melonds"
-version = "0.1.0"
+# How every DS game simulates (see tango-version). Bump the minor version when the
+# emulator or this crate runs a match any differently: older builds are refused, and older
+# recordings dropped, for every DS game.
+version = "0.6.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 

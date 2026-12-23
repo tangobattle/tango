@@ -271,37 +271,31 @@ pub enum SessionMode {
 /// [`Match`](crate::Match) — the engine underneath it is erased at the
 /// [`Link`].
 pub trait Backend: Sync {
-    /// How this build simulates this game, as one number: bumping it
-    /// says "a match here no longer runs the way it used to". Both
-    /// consumers of that fact use this same value.
+    /// How this build simulates this game: the versions of the two crates
+    /// that decide it, the backend's and the game's own. A breaking (minor
+    /// or major) bump to either says "a match here no longer runs the way
+    /// it used to". Both consumers of that fact use this same value.
     ///
     /// - Replays. Recorders stamp it into each side's metadata, and
-    ///   playback requires the recorded value to equal the current one
-    ///   — so a bump invalidates this game's existing recordings and
+    ///   playback requires the recorded versions to be
+    ///   [compatible](crate::SimVersion::compatible) with the current ones — so a
+    ///   breaking bump invalidates this game's existing recordings and
     ///   nobody else's.
     /// - Netplay. Peers announce it beside the game they've picked, and
-    ///   a pairing whose two values differ is refused before either
-    ///   side commits — the two builds would simulate the same inputs
-    ///   into different matches.
+    ///   a pairing whose two values aren't compatible is refused before
+    ///   either side commits — the two builds would simulate the same
+    ///   inputs into different matches.
     ///
-    /// Bump it when anything under this backend changes in a way that
+    /// Bump one when anything under this backend changes in a way that
     /// makes the same inputs produce a different match (input mapping,
-    /// priming, trap layout, the emulated timeline underneath it).
-    /// Because the number comes off the backend a registration holds,
-    /// that costs the games that changed and no others — the wire's own
-    /// `PROTOCOL_VERSION` is for changes to the netplay protocol
-    /// itself, and container-wide replay layout changes still belong to
-    /// `tango_replay::VERSION`.
-    ///
-    /// Two independent things can move a match, though, and one backend
-    /// serves every game on its emulator: so both engines pack their
-    /// own version into the high 16 bits and the game's into the low
-    /// 16. An emulator change bumps the engine half once and re-cuts
-    /// every game it runs; a game's own priming or traps bump only that
-    /// game's half. Nobody outside reads the halves apart — to its two
-    /// consumers this is one opaque number, compared for equality (and,
-    /// in the lobby, for which of the two peers is behind).
-    fn sim_version(&self) -> u32;
+    /// priming, trap layout, the emulated timeline underneath it). Two
+    /// independent things can move a match, and one backend serves every
+    /// game on its emulator: an emulator change bumps the backend crate
+    /// once and re-cuts every game it runs; a game's own priming or traps
+    /// bump only that game's crate. Changes to the netplay protocol itself
+    /// belong to `tango-net-protocol`'s version, and container-wide replay
+    /// layout changes to `tango-replay`'s.
+    fn sim_version(&self) -> crate::SimVersion;
 
     /// How this game's console presents its display in `mode`, known
     /// before a session exists so a host can lay out its pane.

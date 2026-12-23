@@ -110,7 +110,7 @@ impl Selection {
         let (family, variant) = &info.family_and_variant;
         let game = game::find_by_family_and_variant(family, *variant)
             .ok_or_else(|| Error::UnknownGame(family.clone(), *variant))?;
-        if game.pvp.sim_version() != info.sim_version {
+        if !game.pvp.sim_version().compatible(&info.sim_version) {
             return Err(Error::SimulationVersion(family.clone()));
         }
         Ok(Self {

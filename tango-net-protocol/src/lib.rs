@@ -11,12 +11,17 @@
 //! Pure codecs only — no transport, no async, no emulator. Builds for
 //! native and wasm32 alike.
 
+pub use tango_version::{cmp as cmp_versions, compatible, SimVersion};
+
 pub mod channel_spec;
 pub mod compat;
 pub mod control;
 pub mod data;
 pub mod derive;
 
+// The protocol's history while it was a number in this file, up to 0x57. It
+// is this crate's version now: note what each bump was for here.
+//
 // 0x47: in-match Input/EndOfRound/EndOfMatch moved off the reliable lobby
 // channel onto a separate unreliable channel with the `data::wire` redundancy
 // protocol. Incompatible with 0x46 peers, so the version gate rejects them.
@@ -114,4 +119,9 @@ pub mod derive;
 // The wire format is untouched, the channels keep their pre-agreed stream
 // ids, and the two stacks do connect to each other; the number keeps a match
 // on one of them.
-pub const PROTOCOL_VERSION: u32 = 0x57;
+//
+// 0.1: versions travel as strings — `Hello` says this crate's, and
+// `GameInfo::sim_version` the two crates' that simulate the game.
+/// The netplay protocol's version: this crate's. Peers play together when
+/// theirs are of one line ([`tango_version::compatible`]).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -95,10 +95,12 @@ and persistence live in `tango-library::stats`.
 - Speculative telemetry is truncated on rollback. Confirmed inputs, stats,
   and match events refer to the settled timeline.
 - Audio output and presentation choices must not alter simulation state.
-- `Backend::sim_version` changes when the same inputs would produce a
-  different match. Lobby compatibility and replay loading compare the same
-  opaque value. Wire-format changes use the protocol version; recording-layout
-  changes use `tango_replay::VERSION`.
+- `Backend::sim_version` is the backend crate's and the game crate's
+  `Cargo.toml` versions. Bump the minor version of whichever changed when the
+  same inputs would produce a different match; patch bumps are always
+  compatible. Lobby compatibility and replay loading compare the same value.
+  Wire-format changes bump `tango-net-protocol`; recording-layout changes bump
+  `tango-replay`; stats-sidecar changes bump this crate.
 
 Construction and advancement return `Result`. Priming is bounded and
 cancellable. The session layer turns failures into status and shutdown; a

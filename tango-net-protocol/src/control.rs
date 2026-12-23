@@ -2,22 +2,9 @@
 //! enum + bincode framing (moved verbatim from the tango bin crate's
 //! `net/control/protocol.rs`), the commit/reveal `NegotiatedState` and
 //! its commitment construction, and the reveal's chunking constant.
-//!
-//! `VERSION` is derived from [`crate::PROTOCOL_VERSION`] (the
-//! signaling-server reject path sends the full u32; the per-peer Hello
-//! sends this u8), so the two can't disagree — but the Hello field is a
-//! byte, so the version must stay ≤ 0xff. The assert below turns the
-//! eventual overflow into a build failure instead of a silent wrap that
-//! would let peers 256 versions apart negotiate as "equal".
 
 use bincode::Options;
 use std::sync::LazyLock;
-
-pub const VERSION: u8 = crate::PROTOCOL_VERSION as u8;
-const _: () = assert!(
-    crate::PROTOCOL_VERSION <= u8::MAX as u32,
-    "PROTOCOL_VERSION no longer fits the Hello packet's u8; widen the wire field before bumping past 0xff"
-);
 
 /// The reveal stream's chunking: the zstd'd [`NegotiatedState`] travels
 /// as [`Chunk`] packets of at most this many payload bytes (the last
@@ -89,7 +76,8 @@ impl Packet {
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Hello {
-    pub protocol_version: u8,
+    /// The sender's [`crate::VERSION`].
+    pub protocol_version: String,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
@@ -135,16 +123,16 @@ pub struct GameInfo {
     pub family_and_variant: (String, u8),
     pub patch: Option<PatchInfo>,
     /// How the sender's build simulates this game
-    /// (`tango_match::Backend::sim_version`, the same number its
-    /// replays are stamped with). Two builds that disagree here would
+    /// (`tango_match::Backend::sim_version`, the same versions its
+    /// replays are stamped with). Two builds that don't fit here would
     /// simulate the same inputs into different matches, so the lobby
     /// refuses the pairing before either side commits.
     ///
     /// This is what keeps a change to one game's netplay from costing
-    /// every game a [`crate::PROTOCOL_VERSION`] bump: the protocol
+    /// every game a [`crate::VERSION`] bump: the protocol
     /// version gates the wire, this gates the simulation, and only the
     /// games that actually changed are turned away.
-    pub sim_version: u32,
+    pub sim_version: tango_version::SimVersion,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default, PartialEq, Eq)]

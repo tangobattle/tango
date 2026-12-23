@@ -28,7 +28,7 @@ pub enum NegotiationError {
 }
 
 /// Exchange Hello packets with the peer and verify both sides speak
-/// the same `protocol::VERSION`. Has to run on both peers before any
+/// the same line of [`tango_net_protocol::VERSION`]. Has to run on both peers before any
 /// other packet is sent.
 pub async fn negotiate(sender: &mut Sender, receiver: &mut Receiver) -> Result<(), NegotiationError> {
     sender.send_hello().await.map_err(NegotiationError::Other)?;
@@ -41,6 +41,12 @@ pub async fn negotiate(sender: &mut Sender, receiver: &mut Receiver) -> Result<(
             );
             return Err(NegotiationError::ExpectedHello);
         }
+        // Builds up to 5.2.6 said their version as a byte, which doesn't
+        // decode as a hello of ours.
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
+            log::warn!("negotiate: the first packet doesn't decode: {e}");
+            return Err(NegotiationError::RemoteProtocolVersionTooOld);
+        }
         // Losing this would leave "the peer didn't say hello" standing in
         // for a dead transport, which is the same words for a different
         // problem.
@@ -49,13 +55,14 @@ pub async fn negotiate(sender: &mut Sender, receiver: &mut Receiver) -> Result<(
             return Err(NegotiationError::ExpectedHello);
         }
     };
-    if hello.protocol_version < protocol::VERSION {
-        return Err(NegotiationError::RemoteProtocolVersionTooOld);
+    let ours = tango_net_protocol::VERSION;
+    if tango_net_protocol::compatible(&hello.protocol_version, ours) {
+        return Ok(());
     }
-    if hello.protocol_version > protocol::VERSION {
-        return Err(NegotiationError::RemoteProtocolVersionTooNew);
-    }
-    Ok(())
+    Err(match tango_net_protocol::cmp_versions(&hello.protocol_version, ours) {
+        std::cmp::Ordering::Greater => NegotiationError::RemoteProtocolVersionTooNew,
+        _ => NegotiationError::RemoteProtocolVersionTooOld,
+    })
 }
 
 pub struct Sender {
@@ -75,7 +82,7 @@ impl Sender {
 
     pub async fn send_hello(&mut self) -> std::io::Result<()> {
         self.send_packet(&protocol::Packet::Hello(protocol::Hello {
-            protocol_version: protocol::VERSION,
+            protocol_version: tango_net_protocol::VERSION.to_owned(),
         }))
         .await
     }

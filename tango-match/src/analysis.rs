@@ -28,9 +28,10 @@ pub enum BattleOutcome {
     Win = 1,
 }
 
-/// Bumped whenever the sidecar format changes shape — or meaning.
-/// Readers reject other versions (and anything without the magic) and
-/// recompute. History up to v13 lives in the log; the running note
+/// The sidecar format's version: this crate's. Its minor version is bumped
+/// whenever the format changes shape — or meaning. Readers reject other
+/// lines (and anything without the magic) and recompute. Before it was the
+/// crate's version it was a number of its own, up to v17. History up to v13 lives in the log; the running note
 /// stops carrying it.
 // v14: chip uses are captured as telemetry events by the game pollers
 // (no more sample-fold derivation), and buster events are gone — B
@@ -51,7 +52,7 @@ pub enum BattleOutcome {
 // the battle; they now anchor it at the priming handoff like the
 // trap-anchored families, and v16 sidecars carrying the old late
 // starts would read as phantom setups.
-pub const FORMAT_VERSION: u32 = 17;
+pub const FORMAT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Sidecar file magic.
 const MAGIC: &[u8; 4] = b"TGST";
@@ -377,7 +378,7 @@ pub enum ReadError {
     #[error("not a stats sidecar (bad magic)")]
     BadMagic,
     #[error("unsupported stats version {0} (want {FORMAT_VERSION})")]
-    UnsupportedVersion(u32),
+    UnsupportedVersion(String),
     #[error("bad outcome tag {0}")]
     BadOutcomeTag(i8),
     /// A count field beyond the reader's sanity cap — corrupt data,
@@ -388,7 +389,7 @@ pub enum ReadError {
 
 impl MatchStats {
     /// Parse a sidecar. Errors on malformed input, a missing magic, or a
-    /// version other than [`FORMAT_VERSION`] — callers treat all of these
+    /// version of another line than [`FORMAT_VERSION`] — callers treat all of these
     /// as "recompute".
     pub fn read(mut r: impl std::io::Read) -> Result<Self, ReadError> {
         fn u32_of(r: &mut impl std::io::Read) -> std::io::Result<u32> {
@@ -406,8 +407,12 @@ impl MatchStats {
         if &magic != MAGIC {
             return Err(ReadError::BadMagic);
         }
-        let version = u32_of(&mut r)?;
-        if version != FORMAT_VERSION {
+        let mut len = [0u8; 1];
+        r.read_exact(&mut len)?;
+        let mut version = vec![0u8; len[0] as usize];
+        r.read_exact(&mut version)?;
+        let version = String::from_utf8_lossy(&version).into_owned();
+        if !tango_version::compatible(&version, FORMAT_VERSION) {
             return Err(ReadError::UnsupportedVersion(version));
         }
         // One series after another, each a count and then its entries,
@@ -489,7 +494,8 @@ impl MatchStats {
 
     pub fn write(&self, mut w: impl std::io::Write) -> std::io::Result<()> {
         w.write_all(MAGIC)?;
-        w.write_all(&FORMAT_VERSION.to_le_bytes())?;
+        w.write_all(&[FORMAT_VERSION.len() as u8])?;
+        w.write_all(FORMAT_VERSION.as_bytes())?;
         w.write_all(&(self.hp.len() as u32).to_le_bytes())?;
         for p in &self.hp {
             w.write_all(&p.tick.to_le_bytes())?;
@@ -808,17 +814,17 @@ mod tests {
         );
     }
 
-    /// A sidecar from the per-round era is rejected rather than
+    /// A sidecar from before the version was a string is rejected rather than
     /// misparsed, so the host recomputes it.
     #[test]
     fn an_older_sidecar_is_rejected() {
         let mut buf = Vec::new();
         buf.extend_from_slice(MAGIC);
-        buf.extend_from_slice(&15u32.to_le_bytes());
+        buf.extend_from_slice(&17u32.to_le_bytes());
         buf.extend_from_slice(&[0u8; 32]);
         assert!(matches!(
             MatchStats::read(&buf[..]),
-            Err(ReadError::UnsupportedVersion(15))
+            Err(ReadError::UnsupportedVersion(_))
         ));
     }
 }

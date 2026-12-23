@@ -179,7 +179,7 @@ pub fn scan_replays(storage: &dyn Storage, listing: &Listing) -> Vec<ScannedRepl
             }
         };
         let (local_player_index, metadata) = match tango_replay::read_metadata(&mut f) {
-            Ok((_version, lpi, m)) => (lpi, m),
+            Ok(header) => header,
             // Debug, not warn: a library carried across a schema bump is
             // full of recordings this build can't read, and that's not
             // news every launch. Logged at all because a silent skip is
