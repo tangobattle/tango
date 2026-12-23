@@ -168,6 +168,10 @@ pub(super) fn spawn_supervisor(ctx: SupervisorContext) {
             /// the peer stopped matching our inputs, i.e. a quiet/dead link.
             /// Reconnects on the full per-transport window.
             Stalled,
+            /// The peer's inputs overran the rollback horizon
+            /// ([`tango_net::data::InputOverrun`]). The streams carry across a
+            /// reconnect, so one can't help: ends the match, and says so.
+            Overrun,
         }
 
         let mut receiver = make_receiver().expect("bring_up parks the in-match receiver");
@@ -204,8 +208,13 @@ pub(super) fn spawn_supervisor(ctx: SupervisorContext) {
                     tango_net::link::ControlEnd::Eof => Trip::Closed,
                 },
                 e = run_receive_pump(receiver, event_tx.clone(), wake.clone()) => {
-                    log::info!("pvp in-match channel closed: {e:?}");
-                    Trip::Closed
+                    if tango_net::data::InputOverrun::is(&e) {
+                        log::warn!("pvp: {e}; ending match");
+                        Trip::Overrun
+                    } else {
+                        log::info!("pvp in-match channel closed: {e:?}");
+                        Trip::Closed
+                    }
                 }
                 _ = stall_watch => Trip::Stalled,
             };
@@ -220,6 +229,12 @@ pub(super) fn spawn_supervisor(ctx: SupervisorContext) {
             if matches!(trip, Trip::Cancelled) {
                 link.send_goodbye().await;
                 break;
+            }
+
+            // Leaving on purpose, so the peer hears it like any other quit
+            // rather than trying to reconnect. The match ends just below.
+            if matches!(trip, Trip::Overrun) {
+                link.send_goodbye().await;
             }
 
             // Reconnect on any mid-match link loss — a stalled input queue

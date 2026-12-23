@@ -130,6 +130,43 @@ struct InMatchState {
     sent_times: std::collections::VecDeque<(u32, web_time::Instant)>,
 }
 
+impl InMatchState {
+    /// Reassemble a frame's elements, and refuse a peer that can't be keeping
+    /// its own stall guard: it holds at [`RECONNECT_QUEUE_LENGTH`] inputs we
+    /// haven't matched, and it can only have matched what we have sent, so its
+    /// stream never runs a horizon ahead of ours. One that does sends faster
+    /// than it plays, and would grow the session's input queue without end.
+    fn accept(&mut self, frame: &protocol::Frame) -> Result<rennet::Window<protocol::InMatch>, InputOverrun> {
+        let window = self.inn.accept(frame).map_err(|rennet::HorizonExceeded| InputOverrun)?;
+        if self.inn.ack().saturating_sub(self.out.next_seq()) > protocol::HORIZON {
+            return Err(InputOverrun);
+        }
+        Ok(window)
+    }
+}
+
+/// The peer's inputs overran the rollback horizon: a gap wider than the peer
+/// still holds the inputs for, or a stream running that far ahead of ours.
+/// Neither can be recovered from, by a reconnect either, since the streams
+/// carry across one: the match has to end. [`PvpReceiver::receive`] returns it
+/// inside an [`std::io::Error`]; [`InputOverrun::is`] tells it from a lost link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InputOverrun;
+
+impl InputOverrun {
+    pub fn is(e: &std::io::Error) -> bool {
+        e.get_ref().is_some_and(|inner| inner.is::<InputOverrun>())
+    }
+}
+
+impl std::fmt::Display for InputOverrun {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the peer's inputs overran the rollback horizon")
+    }
+}
+
+impl std::error::Error for InputOverrun {}
+
 /// What [`InMatchTx::recv`] extracts from one incoming frame: the elements it
 /// made contiguous (seq order), the freshest per-frame [`protocol::Meta`] (whose
 /// `tick_advantage` feeds the throttler), and an RTT sample if the frame's ack
@@ -294,9 +331,9 @@ impl InMatchTx {
     /// Apply an incoming frame: feed its cumulative ack to the out-stream and its
     /// entries to the in-stream. Returns the newly-contiguous elements (seq
     /// order), the freshest frame-advantage, and an RTT sample when the ack
-    /// confirmed one of our timestamped seqs. `Err` => a gap blew past the
-    /// rollback horizon and the match must tear down.
-    fn recv(&self, frame: &protocol::Frame) -> Result<Delivery, rennet::HorizonExceeded> {
+    /// confirmed one of our timestamped seqs. `Err` => the peer's
+    /// inputs overran the rollback horizon and the match must tear down.
+    fn recv(&self, frame: &protocol::Frame) -> Result<Delivery, InputOverrun> {
         let mut st = self.state.lock().unwrap();
         // The ack is the out-stream's concern (it acks what we sent); the
         // in-stream reassembly below only consumes the data entries. Every frame
@@ -311,7 +348,7 @@ impl InMatchTx {
             confirmed_at = st.sent_times.pop_front().map(|(_, t)| t);
         }
         let rtt = confirmed_at.map(|t| web_time::Instant::now().saturating_duration_since(t));
-        let delivered = st.inn.accept(frame)?;
+        let delivered = st.accept(frame)?;
         Ok(Delivery {
             elements: delivered.entries,
             meta: delivered.meta,
@@ -416,10 +453,7 @@ impl PvpReceiver {
             }
             let msg = self.receiver.recv().await?;
             let frame = protocol::Frame::decode(&mut &msg[..])?;
-            let delivery = self
-                .im
-                .recv(&frame)
-                .map_err(|_| std::io::Error::other("remote overflowed our input buffer"))?;
+            let delivery = self.im.recv(&frame).map_err(std::io::Error::other)?;
             // A returning ack that confirmed one of our seqs dates a round-trip.
             if let Some(rtt) = delivery.rtt {
                 if let Some(c) = self.latency_counter.lock().unwrap().as_mut() {
@@ -442,5 +476,62 @@ impl PvpReceiver {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const INPUT: protocol::Element = protocol::Element::Input {
+        joyflags: 0,
+        touch: None,
+    };
+
+    fn state() -> InMatchState {
+        InMatchState {
+            out: OutStream::new(protocol::HORIZON),
+            inn: InStream::new(protocol::HORIZON),
+            sent_times: Default::default(),
+        }
+    }
+
+    /// The peer's `seq`th input, alone in its frame.
+    fn input(seq: u32) -> protocol::Frame {
+        protocol::data_frame(seq, 0, protocol::Meta::default(), vec![INPUT])
+    }
+
+    #[test]
+    fn a_peer_may_run_a_horizon_ahead_and_no_further() {
+        let mut st = state();
+        for seq in 0..protocol::HORIZON {
+            assert_eq!(st.accept(&input(seq)).unwrap().entries.len(), 1);
+        }
+        assert_eq!(st.accept(&input(protocol::HORIZON)), Err(InputOverrun));
+    }
+
+    #[test]
+    fn a_peer_that_keeps_pace_is_never_refused() {
+        let mut st = state();
+        let lead = RECONNECT_QUEUE_LENGTH as u32;
+        for seq in 0..lead {
+            st.accept(&input(seq)).unwrap();
+        }
+        for seq in lead..lead + 40_000 {
+            st.out.push(INPUT);
+            st.accept(&input(seq)).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_gap_past_the_horizon_is_an_overrun() {
+        assert_eq!(state().accept(&input(protocol::HORIZON)), Err(InputOverrun));
+    }
+
+    #[test]
+    fn an_overrun_is_told_from_a_lost_link() {
+        assert!(InputOverrun::is(&std::io::Error::other(InputOverrun)));
+        assert!(!InputOverrun::is(&std::io::ErrorKind::UnexpectedEof.into()));
+        assert!(!InputOverrun::is(&std::io::Error::other("closed")));
     }
 }
