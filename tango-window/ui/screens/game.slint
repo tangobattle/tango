@@ -4,7 +4,7 @@
 // held; and, as it starts, a word on how to reach the menu.
 
 import { Theme, Tr } from "@tango_ui";
-import { Control, Focusable, Nav } from "@tango_ui";
+import { Control, Focusable, Nav, NavKind } from "@tango_ui";
 import { Cover, Icon, Sign } from "@tango_ui";
 import { Button, ButtonKind, Cut, IconButton, KeyCap, Label, StepArrow, Tab, Title } from "@tango_ui";
 import { Setups, SetupsLayer } from "setups.slint";
@@ -1645,13 +1645,15 @@ export component GameScreen inherits Rectangle {
                 sign: Game.link-open ? Sign.on : Sign.off;
                 nav: Control.menu-link;
             }
-            // (Left and right step it, and so do its arrows' clicks.)
+            // (Taken with Enter, left and right step it; its arrows' clicks do
+            // at any time.)
             if Game.fight: Rectangle {
                 height: delay.height;
                 delay := MenuItem {
                     width: parent.width;
                     text: Tr.t("settings-netplay-frame-delay").to-uppercase() + ":  " + Game.frame-delay;
                     nav: Control.menu-delay;
+                    nav-kind: NavKind.stepper;
                 }
 
                 StepArrow {
@@ -1660,7 +1662,7 @@ export component GameScreen inherits Rectangle {
                     height: parent.height;
                     nav: Control.menu-delay;
                     by: -1;
-                    lit: Nav.id == Control.menu-delay;
+                    lit: Nav.id == Control.menu-delay && Nav.grabbed;
                 }
 
                 StepArrow {
@@ -1669,7 +1671,7 @@ export component GameScreen inherits Rectangle {
                     height: parent.height;
                     nav: Control.menu-delay;
                     by: 1;
-                    lit: Nav.id == Control.menu-delay;
+                    lit: Nav.id == Control.menu-delay && Nav.grabbed;
                 }
             }
             MenuItem {

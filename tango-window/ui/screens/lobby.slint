@@ -4,7 +4,7 @@
 
 import { Theme, Tr } from "@tango_ui";
 import { Control, Nav, Focusable } from "@tango_ui";
-import { Button, ButtonKind, Cut, Label, StepArrow } from "@tango_ui";
+import { Button, ButtonKind, Cut, Label, Stepper } from "@tango_ui";
 
 export global LobbyView {
     // The lobby is up, or coming up.
@@ -161,19 +161,16 @@ component Side inherits SideBox {
     }
 }
 
-// A setting changed with left and right: its name, then ‹ value ›.
-component Stepper inherits Rectangle {
+// One of the match's settings: its name, and its value between two arrows.
+component Setting inherits Rectangle {
     in property <string> text;
     in property <string> value;
     in property <Control> nav;
     in property <bool> enabled: true;
     in property <bool> snug;
+    // It is on or off: Enter changes it.
+    in property <bool> toggles;
     height: root.snug ? 30px : 36px;
-    hit := Focusable {
-        nav: root.nav;
-        enabled: root.enabled;
-    }
-
     HorizontalLayout {
         spacing: 8px;
         Text {
@@ -185,28 +182,26 @@ component Stepper inherits Rectangle {
 
         Rectangle { }
 
-        StepArrow {
-            nav: root.nav;
-            by: -1;
-            lit: hit.focused;
-            enabled: root.enabled;
-        }
+        // (With room between it and the next one's.)
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: value.width;
+                height: root.height - 6px;
+                if root.toggles: Focusable {
+                    nav: root.nav;
+                    enabled: root.enabled;
+                }
 
-        Text {
-            min-width: 88px;
-            text: root.value;
-            color: root.enabled ? (hit.focused ? Theme.gold : Theme.text) : Theme.dim;
-            font-size: 14px;
-            font-weight: 700;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-
-        StepArrow {
-            nav: root.nav;
-            by: 1;
-            lit: hit.focused;
-            enabled: root.enabled;
+                value := Stepper {
+                    height: parent.height;
+                    nav: root.nav;
+                    value: root.value;
+                    value-width: 88px;
+                    enabled: root.enabled;
+                    focusable: !root.toggles;
+                }
+            }
         }
     }
 }
@@ -340,7 +335,7 @@ export component LobbyColumn inherits Rectangle {
                     }
                 }
 
-                Stepper {
+                Setting {
                     snug: root.low;
                     text: Tr.t("lobby-match-type");
                     value: LobbyView.match-type;
@@ -348,7 +343,7 @@ export component LobbyColumn inherits Rectangle {
                     nav: Control.lobby-match-type;
                 }
 
-                Stepper {
+                Setting {
                     snug: root.low;
                     text: Tr.t("settings-netplay-frame-delay");
                     value: LobbyView.frame-delay;
@@ -369,11 +364,12 @@ export component LobbyColumn inherits Rectangle {
                     }
                 }
 
-                Stepper {
+                Setting {
                     snug: root.low;
                     text: Tr.t("lobby-blind-mine");
                     value: LobbyView.blind ? Tr.t("lobby-on") : Tr.t("lobby-off");
                     enabled: LobbyView.can-blind;
+                    toggles: true;
                     nav: Control.lobby-blind;
                 }
             }

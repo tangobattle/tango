@@ -7762,6 +7762,7 @@ dependencies = [
  "tango-session",
  "tango-ui",
  "tango-window",
+ "tayne",
  "thiserror 1.0.69",
  "tokio",
  "unic-langid",
@@ -7842,6 +7843,7 @@ dependencies = [
  "tango-gamesupport-common-ui",
  "tango-i18n",
  "tango-ui",
+ "tayne-build",
  "unic-langid",
 ]
 
@@ -7880,6 +7882,7 @@ dependencies = [
  "tango-gamesupport-common-dataview",
  "tango-gamesupport-common-ui",
  "tango-ui",
+ "tayne-build",
 ]
 
 [[package]]
@@ -7918,6 +7921,7 @@ dependencies = [
  "tango-gamesupport-common-dataview",
  "tango-gamesupport-common-ui",
  "tango-ui",
+ "tayne-build",
 ]
 
 [[package]]
@@ -7958,6 +7962,7 @@ dependencies = [
  "tango-gamesupport-common-dataview",
  "tango-gamesupport-common-ui",
  "tango-ui",
+ "tayne-build",
 ]
 
 [[package]]
@@ -7999,6 +8004,7 @@ dependencies = [
  "tango-i18n",
  "tango-library",
  "tango-ui",
+ "tayne-build",
  "unic-langid",
 ]
 
@@ -8039,6 +8045,7 @@ dependencies = [
  "tango-gamesupport-common-dataview",
  "tango-gamesupport-common-ui",
  "tango-ui",
+ "tayne-build",
 ]
 
 [[package]]
@@ -8078,6 +8085,7 @@ dependencies = [
  "tango-gamesupport-common-ui",
  "tango-i18n",
  "tango-ui",
+ "tayne-build",
  "unic-langid",
 ]
 
@@ -8118,6 +8126,7 @@ dependencies = [
  "tango-gamesupport-common-dataview",
  "tango-gamesupport-common-ui",
  "tango-ui",
+ "tayne-build",
 ]
 
 [[package]]
@@ -8156,6 +8165,7 @@ dependencies = [
  "tango-gamesupport-common-dataview",
  "tango-i18n",
  "tango-ui",
+ "tayne-build",
  "tiny-skia 0.11.4",
  "ttf-parser",
  "unic-langid",
@@ -8197,6 +8207,7 @@ dependencies = [
  "tango-gamesupport-common-ui",
  "tango-gamesupport-exe45-dataview",
  "tango-ui",
+ "tayne-build",
 ]
 
 [[package]]
@@ -8232,6 +8243,7 @@ dependencies = [
  "tango-gamesupport-common-ui",
  "tango-gamesupport-exeoss-dataview",
  "tango-ui",
+ "tayne-build",
 ]
 
 [[package]]
@@ -8450,6 +8462,8 @@ version = "0.1.0"
 dependencies = [
  "slint",
  "slint-build",
+ "tayne",
+ "tayne-build",
 ]
 
 [[package]]
@@ -8478,6 +8492,7 @@ dependencies = [
  "tango-gamesupport-exe45-ui",
  "tango-gamesupport-exeoss-ui",
  "tango-ui",
+ "tayne-build",
 ]
 
 [[package]]
@@ -8502,6 +8517,20 @@ name = "target-features"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c1bbb9f3c5c463a01705937a24fdabc5047929ac764b2d5b9cf681c1f5041ed5"
+
+[[package]]
+name = "tayne"
+version = "0.1.0"
+source = "git+https://github.com/tangobattle/tayne#082bfcf4ec10fd8f691d7171c692c42edc9db114"
+dependencies = [
+ "slint",
+ "web-time",
+]
+
+[[package]]
+name = "tayne-build"
+version = "0.1.0"
+source = "git+https://github.com/tangobattle/tayne#082bfcf4ec10fd8f691d7171c692c42edc9db114"
 
 [[package]]
 name = "tempfile"

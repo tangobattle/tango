@@ -442,7 +442,7 @@ impl App {
             if !library && (registry.over(Control::EditRight, at) || registry.over(Control::EditSearch, at)) {
                 return Some(Drop::Out);
             }
-            registry.row_at(Control::EditLeft, at)?
+            registry.row_under(Control::EditLeft, at)?
         };
         let from = Key::new(id, from as i32);
         self.ask_page(|page, ed| page.lands(ed, from, onto))

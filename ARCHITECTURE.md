@@ -9,7 +9,9 @@ the page's event loop and supplies browser storage and audio.
 
 Arrows point from a consumer to the layer it uses. The frontends also use
 the replay renderer, which takes an engine replay configuration and emits
-video through `vidja`, which uses the platform's own codecs. The library depends on
+video through `vidja`, which uses the platform's own codecs. The UI's focus
+and basic widgets are `tayne`'s, which Nettai shares: `tango-ui` gives it
+Tango's controls and colors (`ui/tayne`). The library depends on
 `tango-net-protocol` only for the wire game info and settings it reads and
 builds, and the `compat::Facts` it returns to the app. The app builds the
 lobby's `Settings` from `tango-net-protocol` directly and uses
@@ -25,6 +27,7 @@ flowchart TD
     Window --> CommonUI
     GameUI --> CommonUI[tango-gamesupport-common-ui: shared save parts]
     CommonUI --> UI[tango-ui: theme, widgets, shell]
+    UI --> Tayne[tayne: focus and widgets shared with Nettai]
     CommonUI --> Model
     GameUI --> Model
     App --> Lobby[tango-lobby]

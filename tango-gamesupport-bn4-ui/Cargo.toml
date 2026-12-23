@@ -21,6 +21,7 @@ unic-langid.workspace = true
 
 [build-dependencies]
 slint-build.workspace = true
+tayne-build.workspace = true
 
 [dev-dependencies]
 # The languages its words have to be in.

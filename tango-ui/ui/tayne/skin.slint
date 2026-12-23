@@ -1,0 +1,54 @@
+// How tayne's widgets look in Tango (`@app/skin.slint`): each of their
+// colors and sizes, from the theme.
+
+import { Host, Theme } from "../theme.slint";
+
+export global Skin {
+    // Surfaces and lines.
+    out property <color> panel: Theme.panel;
+    out property <color> inset: Theme.inset;
+    out property <color> line: Theme.line;
+    // Text.
+    out property <color> text: Theme.text;
+    out property <color> muted: Theme.muted;
+    out property <color> dim: Theme.dim;
+    // The cursor, its glow, and the chosen row's tint and what that fades to.
+    out property <color> cursor: Theme.gold;
+    out property <color> glow: Theme.gold-glow;
+    out property <color> tint: Theme.gold-tint;
+    out property <color> tint-hover: Theme.hover;
+    out property <color> clear: Theme.gold.with-alpha(0);
+    // A button's fills; the main action's, and its text's color.
+    out property <color> raised: Theme.raised;
+    out property <color> raised-hover: Theme.raised-hover;
+    out property <color> action: Theme.action;
+    out property <color> action-hover: Theme.action-hover;
+    out property <color> action-ink: Theme.action-ink;
+    out property <color> bad: Theme.bad;
+    // The display face, its two weights, and a button's tracking in it.
+    out property <string> display: Theme.display;
+    out property <int> display-bold: 700;
+    out property <int> display-semibold: 600;
+    out property <length> button-tracking: Theme.tracked ? 1.2px : 0px;
+    // The faces.
+    out property <string> body: Theme.body;
+    out property <string> mono: Theme.body;
+
+    // What moves, and for how long.
+    out property <bool> motion: true;
+    // What would move without end (the cursor breathing, the main button's
+    // shine) is still: a window with nothing going on isn't drawn again.
+    out property <bool> idle-motion: false;
+    out property <bool> back: false;
+    out property <duration> quick: Theme.quick;
+    out property <duration> brisk: Theme.brisk;
+    out property <duration> settle: 200ms;
+    out property <duration> stagger: 30ms;
+
+    // Fingers scroll: the bar takes no press.
+    out property <bool> touch-only: Host.mobile;
+    // A small control takes a press past its box.
+    out property <bool> reaches: false;
+    // The page lays an input of its own over the field being edited.
+    out property <bool> web-input: false;
+}

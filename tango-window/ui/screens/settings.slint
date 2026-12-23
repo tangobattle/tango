@@ -5,7 +5,7 @@
 
 import { Host, Theme, Tr } from "@tango_ui";
 import { Control, Nav, Focusable } from "@tango_ui";
-import { Button, Check, Field, KeyCap, Label, ListView, Picker, Row, ScrollPage } from "@tango_ui";
+import { Button, Check, Field, KeyCap, Label, ListView, Picker, Row, ScrollPage, Slider } from "@tango_ui";
 
 // One of the console's buttons and what presses it.
 export struct BindingRow {
@@ -47,9 +47,6 @@ export global SettingsView {
     in property <string> version;
     in property <styled-text> credits;
     callback link(string);
-
-    // A click on the volume's bar, at a fraction of it.
-    callback volume-at(float);
 }
 
 component SectionTitle inherits Rectangle {
@@ -78,58 +75,6 @@ component Name inherits Text {
     font-weight: 600;
     vertical-alignment: center;
     overflow: elide;
-}
-
-component Slider inherits Rectangle {
-    in property <int> value;
-    in property <Control> nav;
-    height: 40px;
-    hit := Focusable {
-        nav: root.nav;
-        pointer-event(e) => {
-            if e.kind == PointerEventKind.down {
-                SettingsView.volume-at(clamp((self.mouse-x - 12px) / (root.width - 76px), 0, 1));
-            }
-        }
-        moved => {
-            if self.pressed {
-                SettingsView.volume-at(clamp((self.mouse-x - 12px) / (root.width - 76px), 0, 1));
-            }
-        }
-    }
-
-    Rectangle {
-        x: 12px;
-        y: (parent.height - self.height) / 2;
-        width: parent.width - 76px;
-        height: 6px;
-        background: Theme.inset;
-        border-width: 1px;
-        border-color: Theme.control;
-        Rectangle {
-            x: 0;
-            width: parent.width * root.value / 100;
-            background: Theme.action;
-        }
-    }
-
-    Rectangle {
-        x: 12px + (parent.width - 76px) * root.value / 100 - self.width / 2;
-        y: (parent.height - self.height) / 2;
-        width: 12px;
-        height: 22px;
-        background: hit.has-hover ? Theme.action-hover : Theme.text;
-    }
-
-    Text {
-        x: parent.width - 52px;
-        width: 52px;
-        text: root.value + "%";
-        color: Theme.soft;
-        font-size: 14px;
-        horizontal-alignment: right;
-        vertical-alignment: center;
-    }
 }
 
 // A console button's row: its name, and the keys and buttons that press
@@ -424,6 +369,7 @@ export component SettingsScreen inherits Rectangle {
                 name: Tr.t("settings-volume");
                 Slider {
                     value: SettingsView.volume;
+                    suffix: "%";
                     nav: Control.settings-volume;
                 }
             }

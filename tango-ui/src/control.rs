@@ -1,34 +1,13 @@
-//! What each control (`Control`, in `ui/nav.slint`) belongs to, and where
+//! What each control (`Control`, in
+//! `ui/tayne/control.slint`) belongs to, and where
 //! the focus is: on a control, and on a row of it.
 
 use crate::Control;
 
-/// A way the focus goes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Direction {
-    Up,
-    Down,
-    Left,
-    Right,
-}
+pub use tayne::Direction;
 
 /// A control, and its index (a row's place in its list, else 0).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Key {
-    pub id: Control,
-    pub index: i32,
-}
-
-impl Key {
-    pub fn new(id: Control, index: i32) -> Key {
-        Key { id, index }
-    }
-
-    /// Its row: its index, which is never less than the first.
-    pub fn row(self) -> usize {
-        self.index.max(0) as usize
-    }
-}
+pub type Key = tayne::Key<Control>;
 
 /// What a control is part of: a screen, or what opens over one and holds
 /// the keys while it is open.

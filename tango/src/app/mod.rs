@@ -21,7 +21,7 @@ use crate::config::Config;
 use crate::i18n::{self, Script};
 use crate::input::{self, Action, Pads};
 use crate::library::{self, Library, STORAGE};
-use crate::nav::{Did, Direction, Key, Nav, Rect, Registry};
+use crate::nav::{App as _, Did, Direction, Key, Nav, Rect, Tango};
 use crate::session::Kind;
 use crate::{build_view, fonts, t};
 use i_slint_backend_winit::winit;
@@ -170,6 +170,11 @@ pub struct App {
     update: update::Update,
     /// Where the focus was when it was last settled.
     settled: Option<Key>,
+    /// The move key held down, and what it does.
+    key_held: input::Held<winit::keyboard::PhysicalKey>,
+    key_action: Option<Action>,
+    /// Whether the focused setting was taken, as the hints last said.
+    grabbed: bool,
     /// Discord, what it shows of the player, and when what they play began.
     #[cfg(desktop)]
     discord: crate::discord::Client,
@@ -213,7 +218,7 @@ impl App {
             RefCell::new(App {
                 me: me.clone(),
                 ui,
-                nav: Nav::new(wake),
+                nav: Nav::waking(wake),
                 pads: Pads::new(),
                 modifiers: Default::default(),
                 composing: false,
@@ -248,6 +253,9 @@ impl App {
                 reviewed: None,
                 update,
                 settled: None,
+                key_held: Default::default(),
+                key_action: None,
+                grabbed: false,
                 #[cfg(desktop)]
                 discord: crate::discord::Client::new(),
                 #[cfg(desktop)]
@@ -727,22 +735,26 @@ impl App {
             hint(arrows, t!(lang, "hint-move")),
             hint(enter, t!(lang, "hint-choose")),
         ];
+        let sides: &[&str] = if pad { &["◀", "▶"] } else { &["←", "→"] };
+        if self.nav.grabbed() {
+            hints = vec![
+                hint(sides, t!(lang, "hint-setting")),
+                hint(enter, t!(lang, "hint-choose")),
+            ];
+        }
         if self.capturing.is_some() {
             let escape: &[&str] = &["Esc"];
             hints = vec![hint(escape, t!(lang, "hint-cancel"))];
         }
         match self.over {
-            _ if self.capturing.is_some() => {}
+            _ if self.capturing.is_some() || self.nav.grabbed() => {}
             Over::Games | Over::Saves | Over::Pick(_) => hints.push(hint(escape, t!(lang, "hint-close"))),
             // (Nothing stops an update that is going in.)
             Over::Ask(Ask::Update) if !self.update_asked() => hints.clear(),
             Over::Ask(_) => hints.push(hint(escape, t!(lang, "hint-cancel"))),
             Over::Nothing if self.replays.render.open => hints.push(hint(escape, t!(lang, "hint-close"))),
             Over::Nothing if self.screen == Screen::Play => {
-                if self.in_lobby() {
-                    let sides: &[&str] = if pad { &["◀", "▶"] } else { &["←", "→"] };
-                    hints.push(hint(sides, t!(lang, "hint-setting")));
-                } else {
+                if !self.in_lobby() {
                     let game: &[&str] = if pad { &["Y"] } else { &["G"] };
                     hints.push(hint(game, t!(lang, "hint-game")));
                 }
@@ -795,9 +807,12 @@ impl App {
 
     /// Put the focus where it belongs now, and what goes with it.
     fn settle(&mut self) {
-        self.nav.settle(&self.ui);
+        self.nav.settle(&self.ui, None);
         // (Since the last time: a key can have moved it before this.)
         let now = self.nav.focused().cloned();
+        if std::mem::replace(&mut self.grabbed, self.nav.grabbed()) != self.nav.grabbed() {
+            self.show_hints();
+        }
         let moved = now != self.settled;
         self.settled = now;
         if self.screen == Screen::Edit {
@@ -838,6 +853,9 @@ impl App {
     /// A key, before the UI sees it. True if it was the app's.
     pub fn key(&mut self, event: &winit::event::KeyEvent) -> bool {
         use winit::keyboard::{Key as Pressed, NamedKey};
+        if !event.state.is_pressed() {
+            self.key_held.let_go(event.physical_key);
+        }
         if self.capture_key(event) || self.game_key(event) {
             return true;
         }
@@ -867,9 +885,29 @@ impl App {
         let Some(action) = input::key(event, self.modifiers, self.nav.on_field()) else {
             return false;
         };
+        // (A move held repeats on the app's clock: `repeat_key`.)
+        if action.repeats() {
+            if event.repeat {
+                return true;
+            }
+            self.key_held.start(event.physical_key, Instant::now());
+            self.key_action = Some(action.clone());
+        }
         self.used_keys(false);
         self.act(action);
         true
+    }
+
+    /// The move key held does what it did again, once it is time.
+    fn repeat_key(&mut self) {
+        if !self.in_front || self.nav.editing() {
+            self.key_held.stop();
+        } else if self.key_held.due(Instant::now()).is_some() {
+            if let Some(action) = self.key_action.clone() {
+                self.used_keys(false);
+                self.act(action);
+            }
+        }
     }
 
     pub fn modifiers(&mut self, held: winit::keyboard::ModifiersState) {
@@ -1004,8 +1042,10 @@ impl App {
     pub fn poll_pads(&mut self) {
         let (events, actions) = self.pads.poll(Instant::now(), self.in_front);
         if self.capture_pads(&events) || self.game_pads(&events) {
+            self.key_held.stop();
             return;
         }
+        self.repeat_key();
         self.settings_pads(&events);
         for action in actions {
             self.used_keys(true);
@@ -1022,12 +1062,13 @@ impl App {
         }
     }
 
-    /// A click on an arrow of a control that steps a value: as left or
-    /// right on it.
+    /// A step of a setting that was taken, or a click on one of its arrows:
+    /// down or up.
     fn step(&mut self, id: Control, by: i32) {
         match id {
             Control::MenuDelay => self.step_menu_delay(by),
             Control::BarSpeed => self.step_speed(by),
+            Control::SettingsVolume => self.step_volume(by as f32),
             _ if id.part() == Some(Part::Lobby) => {
                 self.step_lobby(id, by);
             }
@@ -1045,29 +1086,14 @@ impl App {
         let built = matches!(self.over, Over::Nothing) && matches!(self.screen, Screen::Play | Screen::Replays);
         let free_bar = self.on_bar() && matches!(self.over, Over::Nothing);
         match action {
-            Action::Go(dir @ (Direction::Left | Direction::Right))
-                if self.nav.focused().is_some_and(|k| k.id == Control::SettingsVolume) =>
-            {
-                self.step_volume(if dir == Direction::Left { -1.0 } else { 1.0 })
-            }
-            Action::Go(dir @ (Direction::Left | Direction::Right))
-                if free && self.nav.focused().is_some_and(|k| k.id.part() == Some(Part::Lobby)) =>
-            {
-                let id = self.nav.focused().map(|k| k.id).unwrap_or_default();
-                if !self.step_lobby(id, if dir == Direction::Left { -1 } else { 1 }) {
-                    self.nav.go(&self.ui, dir);
-                }
-            }
-            Action::Go(dir @ (Direction::Left | Direction::Right))
-                if self.nav.focused().is_some_and(|k| k.id == Control::MenuDelay) =>
-            {
-                self.step_menu_delay(if dir == Direction::Left { -1 } else { 1 })
-            }
             // (On a replay's bar, as over it.)
             Action::Go(dir @ (Direction::Up | Direction::Down)) if free_bar => {
                 self.step_speed(if dir == Direction::Up { 1 } else { -1 })
             }
-            Action::Go(dir) => self.nav.go(&self.ui, dir),
+            Action::Go(dir) => {
+                let did = self.nav.go(&self.ui, dir);
+                self.did(did);
+            }
             Action::Tab { back } => self.nav.tab(&self.ui, back),
             Action::Rows { by, page } => self.nav.rows(&self.ui, by, page),
             Action::Confirm => {
@@ -1132,6 +1158,7 @@ impl App {
         match did {
             Did::Nothing => {}
             Did::Activate(key) => self.activate(&key),
+            Did::Step(key, by) => self.step(key.id, by),
             Did::Edit { key, text, done } => {
                 if key.id == Control::DialogField {
                     self.name = text;
@@ -1162,6 +1189,11 @@ impl App {
     /// Esc, or a pad's B: what is open closes, or the screen goes back to
     /// Play.
     fn back(&mut self) {
+        // (A setting that was taken is let go first.)
+        if self.nav.grabbed() {
+            self.nav.let_go();
+            return;
+        }
         // (The settings from a game go back to it, its menu as it was.)
         if self.screen == Screen::Settings && self.playing.is_some() && matches!(self.over, Over::Nothing) {
             self.back_to_game();
@@ -2009,17 +2041,7 @@ fn report(what: &str, done: Result<(), String>) {
 fn wire(app: &Rc<RefCell<App>>) {
     let ui = app.borrow().ui.clone_strong();
     let nav = ui.global::<tango_ui::Nav>();
-    let registry = app.borrow().nav.registry();
-    let r = registry.clone();
-    nav.on_register(move |id, index, kind| Registry::register(&r, id, index, kind));
-    let r = registry.clone();
-    nav.on_place(move |id, index, x, y, w, h, enabled| Registry::place(&r, id, index, Rect { x, y, w, h }, enabled));
-    let r = registry.clone();
-    nav.on_page(move |id, x, y, w, h, content, scroll| Registry::page(&r, id, Rect { x, y, w, h }, content, scroll));
-    let r = registry;
-    nav.on_list(move |id, rows, pitch, row_height, scroll, row_width| {
-        Registry::list(&r, id, rows, pitch, row_height, scroll, row_width)
-    });
+    Tango::connect(&ui, app.borrow().nav.registry());
 
     let me = Rc::downgrade(app);
     nav.on_activate(move |id, index| {
@@ -2038,7 +2060,7 @@ fn wire(app: &Rc<RefCell<App>>) {
         })
     });
     let me = Rc::downgrade(app);
-    nav.on_step(move |id, by| {
+    nav.on_step(move |id, _, by| {
         with(&me, move |app| {
             app.step(id, by);
             app.settle();
@@ -2061,8 +2083,13 @@ fn wire(app: &Rc<RefCell<App>>) {
     let me = Rc::downgrade(app);
     nav.on_edit_done(move |_, _, _| with(&me, |app| app.confirm_edit()));
     let me = Rc::downgrade(app);
-    ui.global::<tango_window::SettingsView>()
-        .on_volume_at(move |at| with(&me, move |app| app.set_volume(at)));
+    nav.on_choose(move |id, _, value| {
+        with(&me, move |app| {
+            if id == Control::SettingsVolume {
+                app.set_volume(value as f32 / 100.0);
+            }
+        })
+    });
     let edit = ui.global::<tango_gamesupport_common_ui::EditView>();
     let me = Rc::downgrade(app);
     edit.on_grid_pointer(move |what, column, row| {

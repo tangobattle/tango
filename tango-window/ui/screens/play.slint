@@ -448,7 +448,7 @@ component SetupPanel inherits Rectangle {
                 max-width: 280px;
                 label: Tr.t("play-patch");
                 text: PlayView.patch;
-                note: PlayView.patch-note;
+                fetch: PlayView.patch-note;
                 enabled: PlayView.can-patch;
                 nav: Control.patch;
             }
@@ -807,7 +807,7 @@ component PhonePatch inherits HorizontalLayout {
         height: 44px;
         label: Tr.t("play-patch");
         text: PlayView.patch;
-        note: PlayView.patch-note;
+        fetch: PlayView.patch-note;
         enabled: PlayView.can-patch;
         nav: Control.patch;
     }

@@ -101,6 +101,9 @@ steamlocate = "2"
 subtle = "2"
 tango-patch = { git = "https://github.com/tangobattle/tango-patch" }
 tango-signaling = { git = "https://github.com/tangobattle/tango-signaling" }
+# The UI layer shared with Nettai.
+tayne = { git = "https://github.com/tangobattle/tayne" }
+tayne-build = { git = "https://github.com/tangobattle/tayne" }
 thiserror = "1"
 tiny-skia = "0.11"
 tokio = "1"

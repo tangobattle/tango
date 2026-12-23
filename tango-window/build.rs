@@ -100,7 +100,9 @@ fn main() {
     let root = out.join("window.slint");
     write(&root, &window);
 
-    let config = slint_build::CompilerConfiguration::new().with_include_paths(vec![here.join("ui"), out]);
+    let config = slint_build::CompilerConfiguration::new()
+        .with_library_paths(tayne_build::library_paths("../tango-ui/ui/tayne"))
+        .with_include_paths(vec![here.join("ui"), out]);
     slint_build::compile_with_config(root, config).expect("the window compiles");
 }
 

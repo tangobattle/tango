@@ -251,16 +251,15 @@ impl App {
         self.show();
     }
 
-    /// Left or right on one of the lobby's settings.
-    pub(super) fn step_lobby(&mut self, id: Control, by: i32) -> bool {
+    /// A step of one of the lobby's settings.
+    pub(super) fn step_lobby(&mut self, id: Control, by: i32) {
         match id {
             Control::LobbyMatchType => self.step_match_type(by),
             Control::LobbyDelay => self.step_frame_delay(by),
             Control::LobbyBlind => self.toggle_blind(),
-            _ => return false,
+            _ => return,
         }
         self.show();
-        true
     }
 
     fn ready(&mut self) {

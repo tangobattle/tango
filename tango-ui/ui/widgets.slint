@@ -5,49 +5,14 @@
 import { Host, Theme, Tr } from "theme.slint";
 import { Control, Nav, NavKind, Focusable } from "nav.slint";
 import { Icon, Keys, Sign } from "sign.slint";
+import { Cut } from "@tayne/shapes.slint";
+import { Field } from "@tayne/field.slint";
+import { ListView, ScrollPage } from "@tayne/scroll.slint";
+import { Button as PlainButton, ButtonKind, KeyCap as PlainKeyCap, Select, Slider, Stepper } from "@tayne/controls.slint";
+
+export { ButtonKind, Cut, Field, ListView, ScrollPage, Slider, Stepper }
 
 // ---- Shapes ----------------------------------------------------------
-
-// A rectangle with one line around it and its lower right corner cut.
-export component Cut inherits Path {
-    in property <length> cut: 12px;
-    in property <brush> background: Theme.panel;
-    in property <brush> line: Theme.line;
-    property <float> w: max(1, (self.width - 1px) / 1px);
-    property <float> h: max(1, (self.height - 1px) / 1px);
-    property <float> c: self.cut / 1px;
-    fill: root.background;
-    stroke: root.line;
-    stroke-width: 1px;
-    viewbox-width: root.w;
-    viewbox-height: root.h;
-    MoveTo {
-        x: 0;
-        y: 0;
-    }
-
-    LineTo {
-        x: root.w;
-        y: 0;
-    }
-
-    LineTo {
-        x: root.w;
-        y: root.h - root.c;
-    }
-
-    LineTo {
-        x: root.w - root.c;
-        y: root.h;
-    }
-
-    LineTo {
-        x: 0;
-        y: root.h;
-    }
-
-    Close { }
-}
 
 export component Caret inherits Path {
     width: 12px;
@@ -111,106 +76,40 @@ export component Label inherits Text {
 }
 
 // A key, or a pad's button, as the hints show it.
-export component KeyCap inherits Rectangle {
-    in property <string> text;
+export component KeyCap inherits PlainKeyCap {
     property <Sign> sign: Keys.sign(root.text);
-    width: root.sign != Sign.none ? 22px : max(22px, word.preferred-width + 12px);
-    height: 22px;
-    horizontal-stretch: 0;
-    vertical-stretch: 0;
-    border-width: 1px;
-    border-color: Theme.key-line;
-    background: Theme.inset;
+    drawn: root.sign != Sign.none ? 10px : 0px;
     if root.sign != Sign.none: Icon {
         sign: root.sign;
-        ink: Theme.soft;
+        ink: Theme.text;
         size: 12px;
-    }
-    word := Text {
-        visible: root.sign == Sign.none;
-        text: root.text;
-        color: Theme.soft;
-        font-family: "Noto Sans";
-        font-size: 11px;
-        font-weight: 700;
-        horizontal-alignment: center;
-        vertical-alignment: center;
     }
 }
 
 // ---- Controls --------------------------------------------------------
 
-export enum ButtonKind {
-    plain,
-    // The screen's main action.
-    main,
-    // What can't be undone.
-    danger,
-}
-
-export component Button inherits Rectangle {
-    in property <string> text;
-    in property <ButtonKind> kind;
-    in property <Control> nav;
-    in property <int> nav-index;
-    in property <bool> enabled: true;
+// A button, with a sign before its text (or, without any, alone), and one
+// after it: whether what it opens is.
+export component Button inherits PlainButton {
     in property <length> font-size: 14px;
-    // The least room at each side of the text, and the least width.
-    in property <length> pad: 18px;
-    in property <length> least: 0px;
-    // Before the text (or, without any, alone); and after it, whether what
-    // it opens is.
     in property <Sign> lead;
     in property <Sign> sign;
-    // What it is called, where it isn't its text.
-    in property <string> label: root.text;
-    property <length> before: root.lead == Sign.none ? 0px : root.text == "" ? 14px : 20px;
-    property <length> after: root.sign != Sign.none ? 20px : 0px;
-    property <bool> main: root.kind == ButtonKind.main && root.enabled;
-    width: max(root.least, word.preferred-width + root.before + root.after + 2 * root.pad);
-    height: 40px;
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-enabled: root.enabled;
-    Cut {
-        width: 100%;
-        height: 100%;
-        cut: root.height > 44px ? 12px : 9px;
-        background: !root.enabled ? Theme.dead : root.main ? (hit.has-hover ? Theme.action-hover : Theme.action) : hit.has-hover ? Theme.raised-hover : Theme.raised;
-        line: !root.enabled ? Theme.dead-line : root.main ? Theme.action : root.kind == ButtonKind.danger ? Theme.bad-line : Theme.control;
-    }
-
-    hit := Focusable {
-        nav: root.nav;
-        nav-index: root.nav-index;
-        enabled: root.enabled;
-    }
-
+    face: root.font-size;
+    notch: root.height > 44px ? 12px : 9px;
+    before: root.lead == Sign.none ? 0px : root.text == "" ? 14px : 20px;
+    after: root.sign != Sign.none ? 20px : 0px;
     if root.lead != Sign.none: Icon {
-        x: root.text == "" ? (parent.width - self.width) / 2 : word.x + (word.width - word.preferred-width) / 2 - 8px - self.width;
+        x: root.text == "" ? (parent.width - self.width) / 2 : root.word-x - 8px - self.width;
         sign: root.lead;
-        ink: word.color;
+        ink: root.ink;
         size: root.text == "" ? 14px : 12px;
     }
 
     if root.sign != Sign.none: Icon {
-        x: word.x + (word.width + word.preferred-width) / 2 + 8px;
+        x: root.word-end + 8px;
         sign: root.sign;
-        ink: word.color;
+        ink: root.ink;
         size: 12px;
-    }
-
-    word := Text {
-        x: root.before;
-        width: parent.width - root.before - root.after;
-        text: root.text;
-        color: !root.enabled ? Theme.dim : root.main ? Theme.action-ink : root.kind == ButtonKind.danger ? Theme.bad : Theme.text;
-        font-family: Theme.display;
-        font-size: root.font-size;
-        font-weight: 700;
-        letter-spacing: !Theme.tracked ? 0px : root.kind == ButtonKind.main ? 2.6px : 1.2px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
     }
 }
 
@@ -233,7 +132,7 @@ export component StepArrow inherits Rectangle {
             }
         }
         clicked => {
-            Nav.step(root.nav, root.by);
+            Nav.step(root.nav, 0, root.by);
         }
     }
 
@@ -316,62 +215,27 @@ component Pixels inherits VerticalLayout {
 }
 
 // A choice that opens a list of them.
-export component Picker inherits Rectangle {
+export component Picker inherits Select {
     in property <string> text;
-    in property <string> label;
-    in property <Control> nav;
-    in property <bool> enabled: true;
     // Beside the choice: how a download goes.
-    in property <string> note;
-    height: 40px;
-    accessible-role: combobox;
-    accessible-label: root.label;
-    accessible-value: root.text;
-    Rectangle {
-        background: root.enabled ? Theme.inset : Theme.dead;
-        border-width: 1px;
-        border-color: !root.enabled ? Theme.dead-line : hit.has-hover ? Theme.action : Theme.control;
-    }
+    in property <string> fetch;
+    value: root.text;
+    after: root.fetch != "" ? going.preferred-width + 10px : 0px;
+    going := HorizontalLayout {
+        x: parent.width - 32px - self.width;
+        width: self.preferred-width;
+        visible: root.fetch != "";
+        spacing: 5px;
+        Icon {
+            sign: Sign.download;
+            ink: Theme.code;
+        }
 
-    hit := Focusable {
-        nav: root.nav;
-        enabled: root.enabled;
-    }
-
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 10px;
         Text {
-            horizontal-stretch: 1;
-            text: root.text;
-            color: root.enabled ? Theme.text : Theme.dim;
-            font-size: 14px;
+            text: root.fetch;
+            color: Theme.code;
+            font-size: 12px;
             vertical-alignment: center;
-            overflow: elide;
-        }
-
-        if root.note != "": HorizontalLayout {
-            horizontal-stretch: 0;
-            spacing: 5px;
-            Icon {
-                sign: Sign.download;
-                ink: Theme.code;
-            }
-
-            Text {
-                text: root.note;
-                color: Theme.code;
-                font-size: 12px;
-                vertical-alignment: center;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 0;
-            Caret {
-                stroke: root.enabled ? Theme.muted : Theme.dead-line;
-            }
         }
     }
 }
@@ -479,283 +343,6 @@ export component Tab inherits Rectangle {
     hit := Focusable {
         nav: root.nav;
         nav-index: root.nav-index;
-    }
-}
-
-// A line of text to type in. The app owns its text: what is typed is told
-// to it (`Nav.edited`) and comes back through `text`.
-export component Field inherits Rectangle {
-    in property <Control> nav;
-    in property <string> text;
-    in property <string> placeholder;
-    in property <bool> enabled: true;
-    in property <bool> error;
-    // What is in it is not shown (a stream's watchers mustn't see it).
-    in property <bool> secret;
-    out property <bool> editing: hit.focused && Nav.editing;
-    property <int> seq: Nav.edit-seq;
-    property <length> scroll;
-    height: 40px;
-    accessible-role: text-input;
-    accessible-label: root.placeholder;
-    accessible-value: root.text;
-    Rectangle {
-        background: root.enabled ? Theme.inset : Theme.dead;
-        border-width: 1px;
-        border-color: !root.enabled ? Theme.dead-line : root.editing ? Theme.gold : root.error ? Theme.bad-line : hit.has-hover ? Theme.action : Theme.control;
-    }
-
-    hit := Focusable {
-        nav: root.nav;
-        kind: NavKind.field;
-        enabled: root.enabled;
-    }
-
-    Text {
-        x: 14px;
-        width: parent.width - 28px;
-        visible: !root.editing;
-        text: root.text == "" ? root.placeholder : root.secret ? "••••••" : root.text;
-        color: root.text == "" || !root.enabled ? Theme.dim : Theme.text;
-        font-size: 14px;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-
-    Rectangle {
-        x: 14px;
-        width: parent.width - 28px;
-        clip: true;
-        input := TextInput {
-            // (The field is what a screen reader has.)
-            accessible-role: none;
-            x: min(0px, max(parent.width - self.width, root.scroll));
-            width: max(parent.width, self.preferred-width + 2px);
-            visible: root.editing;
-            enabled: root.editing;
-            color: Theme.text;
-            font-size: 14px;
-            vertical-alignment: center;
-            single-line: true;
-            input-type: root.secret ? InputType.password : InputType.text;
-            text-cursor-width: 2px;
-            selection-background-color: Theme.control;
-            selection-foreground-color: Theme.text;
-            edited => {
-                Nav.edited(root.nav, 0, self.text);
-                if self.text != root.text {
-                    self.text = root.text;
-                    self.set-selection-offsets(100000, 100000);
-                }
-            }
-            accepted => {
-                Nav.edit-done(root.nav, 0, self.text);
-            }
-            cursor-position-changed(at) => {
-                if at.x + root.scroll < 0px {
-                    root.scroll = -at.x;
-                } else if at.x + root.scroll > parent.width - 2px {
-                    root.scroll = parent.width - 2px - at.x;
-                }
-            }
-        }
-    }
-
-    // An edit begins: with the letter typed, or with the text as it is,
-    // all selected.
-    changed seq => {
-        if hit.focused && Nav.editing {
-            Nav.edit-began(root.nav, 0, root.text);
-            root.scroll = 0px;
-            input.text = Nav.edit-seed == "" ? root.text : Nav.edit-seed;
-            input.focus();
-            if Nav.edit-seed == "" {
-                input.select-all();
-            } else {
-                input.set-selection-offsets(100000, 100000);
-            }
-        }
-    }
-    // It ends: the keys go back to the app.
-    changed editing => {
-        if !root.editing {
-            input.clear-focus();
-        }
-    }
-    changed text => {
-        if root.editing && input.text != root.text {
-            input.text = root.text;
-            input.set-selection-offsets(100000, 100000);
-        }
-    }
-}
-
-// ---- What scrolls ----------------------------------------------------
-
-// What a list or a page does besides holding what it scrolls: it is
-// registered for the focus, tells the app where it is, scrolls what the app
-// asks for into view, and has the bar at the right.
-component Scroller inherits Rectangle {
-    in property <Control> nav;
-    in property <bool> list;
-    in property <int> count;
-    in property <length> pitch;
-    in property <length> row-height;
-    in property <length> content;
-    in-out property <length> content-y;
-    out property <length> view-width: self.width - (root.content > self.height + 0.5px ? 12px : 0px);
-    out property <length> content-height: max(self.height, root.content);
-    out property <length> scroll: -root.content-y;
-    property <int> seq: Nav.reveal-seq;
-    property <[int]> token;
-    property <length> ax: self.absolute-position.x - Nav.safe-left;
-    property <length> ay: self.absolute-position.y - Nav.safe-top + Nav.lift;
-    function place() {
-        Nav.page(root.nav, root.ax, root.ay, root.view-width, self.height, root.content-height, root.scroll);
-        if root.list {
-            Nav.list(root.nav, root.count, root.pitch, root.row-height, root.scroll, root.view-width);
-        }
-    }
-    function scroll-to(y: length) {
-        root.content-y = clamp(-y, min(0px, root.height - root.content-height), 0px);
-    }
-
-    // The bar. A press on it brings its grip there, and the grip follows the
-    // pointer from then on, by where it was taken hold of. (Not on a phone:
-    // a finger scrolls what is in it.)
-    if root.content > root.height + 0.5px: bar := TouchArea {
-        property <length> grip: min(self.height, max(28px, self.height * root.height / root.content-height));
-        // How far the grip goes, and what is scrolled as it does.
-        property <length> way: max(1px, self.height - self.grip);
-        property <length> far: root.content-height - root.height;
-        property <length> at: self.way * clamp(root.scroll / self.far, 0, 1);
-        property <length> held;
-        x: parent.width - self.width;
-        width: 12px;
-        enabled: !Host.mobile;
-        mouse-cursor: pointer;
-        pointer-event(e) => {
-            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
-                self.held = self.mouse-y >= self.at && self.mouse-y <= self.at + self.grip ? self.mouse-y - self.at : self.grip / 2;
-                root.scroll-to(self.far * ((self.mouse-y - self.held) / self.way));
-            }
-        }
-        moved => {
-            root.scroll-to(self.far * ((self.mouse-y - self.held) / self.way));
-        }
-        scroll-event(e) => {
-            root.scroll-to(root.scroll - e.delta-y);
-            return accept;
-        }
-        Rectangle {
-            x: parent.width - self.width;
-            y: bar.at;
-            width: bar.has-hover || bar.pressed ? 8px : 4px;
-            height: bar.grip;
-            background: bar.has-hover || bar.pressed ? Theme.action : Theme.control;
-        }
-    }
-
-    init => {
-        token = Nav.register(root.nav, 0, root.list ? NavKind.list : NavKind.page);
-        place();
-    }
-    changed ax => {
-        place();
-    }
-    changed ay => {
-        place();
-    }
-    changed width => {
-        place();
-    }
-    changed height => {
-        place();
-    }
-    changed count => {
-        place();
-    }
-    changed content => {
-        root.scroll-to(root.scroll);
-        place();
-    }
-    changed scroll => {
-        place();
-    }
-    changed seq => {
-        if Nav.reveal-id == root.nav {
-            root.scroll-to(root.scroll + Nav.reveal-dy);
-        }
-    }
-}
-
-// A list of rows of one height. Put the rows inside, at `index * pitch`,
-// `row-width` wide; the list as a whole is one stop for the focus, which
-// then moves through its rows.
-export component ListView inherits Rectangle {
-    in property <Control> nav;
-    in property <int> count;
-    in property <length> row-height: 56px;
-    in property <length> gap: 4px;
-    // Room its rows take beyond their own and the gaps'.
-    in property <length> extra;
-    // What a press begins is a row's own, not the list's scrolling.
-    in property <bool> still;
-    out property <length> pitch: root.row-height + root.gap;
-    out property <length> row-width: scroller.view-width;
-    out property <length> scroll: scroller.scroll;
-    out property <int> focused-row: Nav.id == root.nav ? Nav.index : -1;
-
-    // Scrolls it, as far as it goes.
-    public function scroll-by(by: length) {
-        flick.content-y = clamp(flick.content-y - by, min(0px, root.height - scroller.content-height), 0px);
-    }
-
-    scroller := Scroller {
-        width: parent.width;
-        height: parent.height;
-        nav: root.nav;
-        list: true;
-        count: root.count;
-        pitch: root.pitch;
-        row-height: root.row-height;
-        content: root.count * root.pitch - root.gap + root.extra;
-        content-y <=> flick.content-y;
-    }
-
-    flick := Flickable {
-        interactive: !root.still;
-        x: 0;
-        y: 0;
-        width: scroller.view-width;
-        height: parent.height;
-        content-width: self.width;
-        content-height: scroller.content-height;
-        @children
-    }
-}
-
-// A part of a screen that scrolls when what it holds doesn't fit.
-export component ScrollPage inherits Rectangle {
-    in property <Control> nav;
-    in property <length> content-height;
-    out property <length> view-width: scroller.view-width;
-    scroller := Scroller {
-        width: parent.width;
-        height: parent.height;
-        nav: root.nav;
-        content: root.content-height;
-        content-y <=> flick.content-y;
-    }
-
-    flick := Flickable {
-        x: 0;
-        y: 0;
-        width: scroller.view-width;
-        height: parent.height;
-        content-width: self.width;
-        content-height: scroller.content-height;
-        @children
     }
 }
 

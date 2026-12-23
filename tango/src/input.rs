@@ -3,8 +3,8 @@
 use crate::nav::Direction;
 use i_slint_backend_winit::winit::event::KeyEvent;
 use i_slint_backend_winit::winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
-use std::time::Duration;
 pub use tango_gamesupport_common_ui::edit::EditKey;
+pub use tayne::Held;
 use web_time::Instant;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -32,6 +32,16 @@ pub enum Action {
     Type(String),
     /// One of the save editor's keys.
     Edit(EditKey),
+}
+
+impl Action {
+    /// Whether a key held repeats it: what moves the focus, a list or a tab.
+    pub fn repeats(&self) -> bool {
+        matches!(
+            self,
+            Action::Go(_) | Action::Tab { .. } | Action::Rows { .. } | Action::BuildTab(_)
+        )
+    }
 }
 
 /// The letter a shortcut goes by: the one the key types, or on a layout
@@ -109,17 +119,14 @@ pub fn key(event: &KeyEvent, held: ModifiersState, on_field: bool) -> Option<Act
 }
 
 /// The pads: their buttons as actions, and a direction held repeated as a
-/// keyboard's is.
+/// key's is.
 pub struct Pads {
     pads: Option<anypad::Gamepads>,
     /// The left stick of the pad last moved.
     stick: (f32, f32),
-    held: Option<(Direction, Instant)>,
+    held: Held<Direction>,
     from_stick: bool,
 }
-
-const REPEAT_AFTER: Duration = Duration::from_millis(380);
-const REPEAT_EVERY: Duration = Duration::from_millis(70);
 
 impl Pads {
     pub fn new() -> Pads {
@@ -128,7 +135,7 @@ impl Pads {
                 .inspect_err(|e| log::warn!("no gamepads: {e}"))
                 .ok(),
             stick: (0.0, 0.0),
-            held: None,
+            held: Held::default(),
             from_stick: false,
         }
     }
@@ -147,14 +154,14 @@ impl Pads {
                 anypad::EventKind::Pressed(button) => match direction(button) {
                     Some(dir) => {
                         out.push(Action::Go(dir));
-                        self.held = Some((dir, now + REPEAT_AFTER));
+                        self.held.start(dir, now);
                         self.from_stick = false;
                     }
                     None => out.extend(pressed(button)),
                 },
                 anypad::EventKind::Released(button) => {
-                    if !self.from_stick && self.held.map(|(dir, _)| dir) == direction(button) {
-                        self.held = None;
+                    if let Some(dir) = direction(button).filter(|_| !self.from_stick) {
+                        self.held.let_go(dir);
                     }
                 }
                 anypad::EventKind::Moved(axis, value) => {
@@ -163,27 +170,22 @@ impl Pads {
                         anypad::Axis::LeftY => self.stick.1 = value,
                         _ => continue,
                     }
-                    let dir = leaning(self.stick, self.from_stick && self.held.is_some());
+                    let dir = leaning(self.stick, self.from_stick && self.held.what().is_some());
                     if dir.is_none() && self.from_stick {
-                        self.held = None;
+                        self.held.stop();
                     }
-                    if let Some(dir) = dir.filter(|d| self.held.map(|(h, _)| h) != Some(*d)) {
+                    if let Some(dir) = dir.filter(|d| self.held.what() != Some(*d)) {
                         out.push(Action::Go(dir));
-                        self.held = Some((dir, now + REPEAT_AFTER));
+                        self.held.start(dir, now);
                         self.from_stick = true;
                     }
                 }
                 _ => {}
             }
         }
-        if let Some((dir, due)) = &mut self.held {
-            if now >= *due {
-                out.push(Action::Go(*dir));
-                *due = now + REPEAT_EVERY;
-            }
-        }
+        out.extend(self.held.due(now).map(Action::Go));
         if !listen {
-            self.held = None;
+            self.held.stop();
             return (vec![], vec![]);
         }
         (events, out)

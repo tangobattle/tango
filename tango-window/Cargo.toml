@@ -42,6 +42,7 @@ tango-gamesupport-exeoss-ui = { path = "../tango-gamesupport-exeoss-ui", optiona
 
 [build-dependencies]
 slint-build.workspace = true
+tayne-build.workspace = true
 
 [lints]
 workspace = true

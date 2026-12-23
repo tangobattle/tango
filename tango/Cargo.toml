@@ -65,6 +65,7 @@ slint = { workspace = true, features = ["unstable-fontique-012"] }
 # for Android. The version `slint` itself takes.
 i-slint-backend-winit = { version = "=1.19.1", default-features = false }
 tango-patch.workspace = true
+tayne.workspace = true
 thiserror.workspace = true
 # Channels only, everywhere; the runtime isn't a page's (below).
 tokio = { workspace = true, features = ["sync"] }

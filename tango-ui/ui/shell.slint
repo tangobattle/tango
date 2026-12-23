@@ -4,6 +4,9 @@
 
 import { Theme, Tr } from "theme.slint";
 import { Control, Nav, Focusable } from "nav.slint";
+import { Cursor } from "@tayne/cursor.slint";
+
+export { Cursor }
 import { Sign } from "sign.slint";
 import { Button, ButtonKind, Cut, Field, IconButton, KeyCap, ListView, Row, Tab, Title } from "widgets.slint";
 import { ChartRound, MatchChart } from "chart.slint";
@@ -684,74 +687,5 @@ export component AskLayer inherits Cover {
                 nav: Control.dialog-cancel;
             }
         }
-    }
-}
-
-component Corner inherits Rectangle {
-    in property <bool> right;
-    in property <bool> bottom;
-    width: 11px;
-    height: 11px;
-    Rectangle {
-        x: 0;
-        y: root.bottom ? 9px : 0px;
-        height: 2px;
-        background: Theme.gold;
-        drop-shadow-blur: 5px;
-        drop-shadow-color: Theme.gold-glow;
-    }
-
-    Rectangle {
-        x: root.right ? 9px : 0px;
-        y: 0;
-        width: 2px;
-        background: Theme.gold;
-        drop-shadow-blur: 5px;
-        drop-shadow-color: Theme.gold-glow;
-    }
-}
-
-// The cursor: four corner brackets around the focused control, drawn over
-// the layout, so nothing under it changes size. It shows only while a
-// keyboard or a pad is the last thing used, and snaps in as Enter is
-// pressed.
-export component Cursor inherits Rectangle {
-    property <int> seq: Nav.press-seq;
-    property <length> inset;
-    changed seq => {
-        root.inset = 4px;
-        back.running = true;
-    }
-    back := Timer {
-        interval: 80ms;
-        running: false;
-        triggered => {
-            root.inset = 0px;
-            self.running = false;
-        }
-    }
-
-    Corner {
-        x: root.inset;
-        y: root.inset;
-    }
-
-    Corner {
-        x: parent.width - self.width - root.inset;
-        y: root.inset;
-        right: true;
-    }
-
-    Corner {
-        x: root.inset;
-        y: parent.height - self.height - root.inset;
-        bottom: true;
-    }
-
-    Corner {
-        x: parent.width - self.width - root.inset;
-        y: parent.height - self.height - root.inset;
-        right: true;
-        bottom: true;
     }
 }
