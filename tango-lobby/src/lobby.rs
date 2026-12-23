@@ -148,6 +148,37 @@ async fn flush_on_exit(
     }
 }
 
+/// The most a connection is kept for the peer to hear why the lobby ended.
+pub(crate) const SEE_OFF_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Once the pump is through, wait until the peer has everything it sent:
+/// the channel is ordered, so the answer to a ping sent now says so. The
+/// peer's own pings are answered meanwhile, as it may be doing the same.
+/// Ends early if the peer closes first.
+pub(crate) async fn see_off(
+    pump: tokio::sync::oneshot::Receiver<tango_net::Receiver>,
+    sender: Arc<tokio::sync::Mutex<tango_net::Sender>>,
+) {
+    use tango_net_protocol::control::Packet;
+    let Ok(mut receiver) = pump.await else { return };
+    let ts = now_short();
+    if sender.lock().await.send_ping(ts).await.is_err() {
+        return;
+    }
+    loop {
+        match receiver.receive().await {
+            Ok(Packet::Pong(p)) if p.ts == ts => return,
+            Ok(Packet::Ping(p)) => {
+                if sender.lock().await.send_pong(p.ts).await.is_err() {
+                    return;
+                }
+            }
+            Ok(_) => {}
+            Err(_) => return,
+        }
+    }
+}
+
 /// Put one queued command on the wire. The reveal is the only one that
 /// isn't a single packet: it announces its total length first, because
 /// the receiving side counts arriving bytes against that rather than

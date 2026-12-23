@@ -478,6 +478,27 @@ impl State {
         self.cancel_and_renew();
         self.phase = Phase::Failed { error };
     }
+
+    /// End over `error` as [`State::end_failed`] does, for something the
+    /// peer finds out from what was sent to it: the connection is kept, out
+    /// of the lobby's hands, until that has arrived.
+    pub(crate) fn end_told(&mut self, error: Error) {
+        // (Its own token, not cancelled: with the commands' sender gone the
+        // pump sends what is queued, and then hands the receiver back.)
+        let cancel = std::mem::take(&mut self.cancel);
+        self.commands = None;
+        if let Some(conn) = self.conn.take() {
+            tango_platform::spawn(async move {
+                let told = lobby::see_off(conn.post_lobby_rx, conn.sender);
+                if tango_platform::timeout(lobby::SEE_OFF_TIMEOUT, told).await.is_err() {
+                    log::info!("lobby: the peer didn't say it heard why the lobby ended");
+                }
+                cancel.cancel();
+                drop(conn.peer_conn);
+            });
+        }
+        self.end_failed(error);
+    }
 }
 
 /// Does this settings change warrant auto-unready? `true` for

@@ -40,7 +40,7 @@ impl State {
         let verdict = self.verdict(facts)?;
         if verdict.game_mismatch() {
             let theirs = self.lobby.remote.as_ref()?.game_info.as_ref()?;
-            self.end_failed(Error::GameMismatch {
+            self.end_told(Error::GameMismatch {
                 theirs: theirs.family_and_variant.clone(),
                 missing_rom: verdict == compat::Verdict::MissingRom,
             });

@@ -92,46 +92,72 @@ fn quitting_ends_the_lobby() {
     ended.recv_timeout(SOON).expect("the lobby is still running");
 }
 
+fn playing(family: &str) -> Settings {
+    Settings {
+        nickname: String::new(),
+        match_type: (0, 0),
+        blind_setup: false,
+        game_info: Some(GameInfo {
+            family_and_variant: (family.into(), 0),
+            patch: None,
+            sim_version: 1,
+        }),
+    }
+}
+
+/// Bring a game of `family` to the lobby until it ends over the games: the
+/// other side's family.
+async fn mismatch(side: &mut Side, family: &str) -> String {
+    tokio::time::timeout(SOON, async {
+        loop {
+            side.state.reconcile(
+                |_| playing(family),
+                |_, _| Facts {
+                    remote_rom_available: true,
+                    matching_tags: false,
+                    missing_patch: None,
+                },
+            );
+            match &side.state.phase {
+                Phase::Failed {
+                    error: Error::GameMismatch { theirs, .. },
+                } => return theirs.0.clone(),
+                Phase::Lobby { .. } => {}
+                other => panic!("{other:?}"),
+            }
+            let incoming = side.news.next().await.expect("the connection says no more");
+            side.state.apply(incoming);
+        }
+    })
+    .await
+    .expect("still in the lobby")
+}
+
 /// Two sides with different games: each leaves at once, and each knows it
 /// was over the games and what the other's was.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn different_games_part_and_both_know_why() {
-    async fn bring(side: &mut Side, family: &str) -> (String, u8) {
-        let settings = Settings {
-            nickname: String::new(),
-            match_type: (0, 0),
-            blind_setup: false,
-            game_info: Some(GameInfo {
-                family_and_variant: (family.into(), 0),
-                patch: None,
-                sim_version: 1,
-            }),
-        };
-        tokio::time::timeout(SOON, async {
-            loop {
-                side.state.reconcile(
-                    |_| settings.clone(),
-                    |_, _| Facts {
-                        remote_rom_available: true,
-                        matching_tags: false,
-                        missing_patch: None,
-                    },
-                );
-                match &side.state.phase {
-                    Phase::Failed {
-                        error: Error::GameMismatch { theirs, .. },
-                    } => return theirs.clone(),
-                    Phase::Lobby { .. } => {}
-                    other => panic!("{other:?}"),
-                }
-                let incoming = side.news.next().await.expect("the connection says no more");
-                side.state.apply(incoming);
-            }
-        })
-        .await
-        .expect("still in the lobby")
-    }
     let [mut host, mut guest] = meet(24734).await;
-    let (hosts, guests) = tokio::join!(bring(&mut host, "one"), bring(&mut guest, "two"));
-    assert_eq!((hosts.0.as_str(), guests.0.as_str()), ("two", "one"));
+    let (hosts, guests) = tokio::join!(mismatch(&mut host, "one"), mismatch(&mut guest, "two"));
+    assert_eq!((hosts.as_str(), guests.as_str()), ("two", "one"));
+}
+
+/// The side that finds the mismatch may not have said yet what it brings:
+/// the other is still told before the connection closes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_mismatch_found_first_is_still_told() {
+    let [mut host, mut guest] = meet(24735).await;
+    guest.state.send_local_settings(playing("two"));
+    tokio::time::timeout(SOON, async {
+        while host.state.lobby.remote.is_none() {
+            let incoming = host.news.next().await.unwrap();
+            host.state.apply(incoming);
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(mismatch(&mut host, "one").await, "two");
+    // (Gone at once here, whatever the connection still has to do.)
+    host.state.disconnect();
+    assert_eq!(mismatch(&mut guest, "two").await, "one");
 }
