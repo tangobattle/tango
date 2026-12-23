@@ -27,6 +27,11 @@ on:
   # week would otherwise hit a tag build cold. This refills on demand.
   workflow_dispatch:
 
+# A later push has all that an earlier one's cache would.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check-windows:
     strategy:
@@ -73,6 +78,10 @@ jobs:
   check-mac:
     strategy:
       fail-fast: false
+      # One at a time: GitHub runs five Mac jobs at once for all of
+      # tangobattle, and a release pushed along with main needs three. Its
+      # sixth would wait for one of these to end.
+      max-parallel: 1
       matrix:
         include:
           - { arch: arm64, target: aarch64-apple-darwin }
