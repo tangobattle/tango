@@ -443,16 +443,21 @@ navi-buster-attack = Aanval
 navi-buster-rapid = Rapid
 navi-buster-charge = Charge
 navicust-edit-grid = NaviCust
-navicust-edit-count = { $count ->
-    [one] { $count } onderdeel
-   *[other] { $count } onderdelen
-}
 navicust-edit-rotate = Draaien
 navicust-edit-compress = Comprimeren
 navicust-edit-uncompress = Decomprimeren
-navicust-sort-id = ID
-navicust-sort-name = Naam
-navicust-sort-color = Kleur
+navicust-board = Bord
+navicust-command-line = Commandoregel
+navicust-plus-part = Plusonderdeel
+navicust-out-of-bounds = Buiten het bord
+navicust-colors = Kleuren
+navicust-color = Kleur
+navicust-placed = Geplaatst
+navicust-in-hand = In de hand
+navicust-put-away = Wegleggen
+navicust-click-to-put-away = Klik om weg te leggen
+navicust-compressed = Gecomprimeerd
+navicust-uncompressed = Niet gecomprimeerd
 patch-card-edit-count = { $count ->
     [one] { $count } kaart
    *[other] { $count } kaarten
@@ -622,12 +627,9 @@ hint-take = Pakken
 hint-add = Toevoegen
 edit-navi = Navi
 edit-search = Zoeken…
-edit-command-line = Onderdelen tussen de witte lijnen liggen op de commandolijn.
-edit-installed = Geïnstalleerd
 edit-card-installed = Geïnstalleerd
 edit-card-needs = Heeft { $mb }MB nodig
 edit-library = Bibliotheek
-edit-parts = Onderdelen
 edit-cards = Kaarten
 edit-copies = Kopieën
 edit-not-legal = Deze build overtreedt de regels van het spel.

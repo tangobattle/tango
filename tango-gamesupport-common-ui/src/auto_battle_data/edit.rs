@@ -232,7 +232,7 @@ impl Page for CountsPage {
     }
 
     /// (The counts of the chip the focus is on, to type.)
-    fn aside(&self, ed: &Editor, view: &EditView) {
+    fn aside(&self, ed: &Editor, _shown: Option<Key>, view: &EditView) {
         let Some(id) = ed.focus.and_then(|at| self.chip_at(at)) else {
             view.set_counting(false);
             return;

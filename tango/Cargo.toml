@@ -66,6 +66,7 @@ slint = { workspace = true, features = ["unstable-fontique-012"] }
 i-slint-backend-winit = { version = "=1.19.1", default-features = false }
 tango-patch.workspace = true
 tayne = { workspace = true, features = ["pictures"] }
+tayne-battlenetwork.workspace = true
 thiserror.workspace = true
 # Channels only, everywhere; the runtime isn't a page's (below).
 tokio = { workspace = true, features = ["sync"] }

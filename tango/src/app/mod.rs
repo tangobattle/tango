@@ -1125,7 +1125,7 @@ impl App {
                 true
             }
             Action::Menu => {
-                let held = self.nav.focused().is_some_and(|k| k.id == Control::EditGrid);
+                let held = self.nav.focused().is_some_and(|k| k.id == Control::Cell);
                 self.edit_key(if held { EditKey::Compress } else { EditKey::Move });
                 true
             }
@@ -1158,7 +1158,7 @@ impl App {
                     self.search_patches(text);
                 } else if key.id == Control::ReplaysSearch {
                     self.search_replays(text);
-                } else if key.id == Control::EditSearch {
+                } else if key.id == Control::EditSearch || key.id == Control::ProgramsSearch {
                     self.search_edit(text);
                 } else if key.id == Control::EditUsed || key.id == Control::EditSecond {
                     // (What is typed counts once it is done.)
@@ -1338,7 +1338,7 @@ impl App {
             #[cfg(not(desktop))]
             Control::MissingOpen => self.add_files(),
             id => match id.part() {
-                Some(Part::Edit) => self.activate_edit(id, at),
+                Some(Part::Edit | Part::Programs) => self.activate_edit(id, at),
                 Some(Part::Lobby) => self.activate_lobby(id),
                 Some(Part::Patches) => self.activate_patches(id, at),
                 Some(Part::Replays) => self.activate_replays(id, at),
@@ -2070,26 +2070,31 @@ fn wire(app: &Rc<RefCell<App>>) {
     let me = Rc::downgrade(app);
     nav.on_edit_done(move |_, _, _| with(&me, |app| app.confirm_edit()));
     let me = Rc::downgrade(app);
-    nav.on_choose(move |id, _, value| {
+    nav.on_choose(move |id, index, value| {
+        with(&me, move |app| match id {
+            Control::SettingsVolume => app.set_volume(value as f32 / 100.0),
+            Control::Drag => {
+                app.pointer();
+                app.navicust_pointer(index, value);
+                app.settle();
+            }
+            Control::Color | Control::Remove => {
+                app.pointer();
+                app.edit_chose(id, index.max(0) as usize, value);
+                app.settle();
+            }
+            _ => {}
+        })
+    });
+    let me = Rc::downgrade(app);
+    nav.on_hover(move |id, index, on| {
         with(&me, move |app| {
-            if id == Control::SettingsVolume {
-                app.set_volume(value as f32 / 100.0);
+            if id == Control::Programs {
+                app.edit_hovered(id, index, on);
             }
         })
     });
     let edit = ui.global::<tango_gamesupport_common_ui::EditView>();
-    let me = Rc::downgrade(app);
-    edit.on_grid_pointer(move |what, column, row| {
-        with(&me, move |app| {
-            app.pointer();
-            app.grid_pointer(what, column, row);
-            if what != 0 {
-                app.settle();
-            }
-        })
-    });
-    let me = Rc::downgrade(app);
-    edit.on_grid_wheel(move |by| with(&me, move |app| app.grid_wheel(by)));
     let me = Rc::downgrade(app);
     edit.on_hovered(move |id, index, on| with(&me, move |app| app.edit_hovered(id, index, on)));
     let me = Rc::downgrade(app);
@@ -2108,13 +2113,6 @@ fn wire(app: &Rc<RefCell<App>>) {
         with(&me, move |app| {
             app.pointer();
             app.row_dropped(id, from.max(0) as usize, (x, y));
-            app.settle();
-        })
-    });
-    let me = Rc::downgrade(app);
-    edit.on_off_press(move |button| {
-        with(&me, move |app| {
-            app.off_press(button);
             app.settle();
         })
     });

@@ -450,17 +450,21 @@ navi-buster-attack = Атака
 navi-buster-rapid = Скорострельность
 navi-buster-charge = Заряд
 navicust-edit-grid = NaviCust
-navicust-edit-count = { $count ->
-    [one] { $count } деталь
-    [few] { $count } детали
-   *[other] { $count } деталей
-}
 navicust-edit-rotate = Повернуть
 navicust-edit-compress = Сжать
 navicust-edit-uncompress = Разжать
-navicust-sort-id = ID
-navicust-sort-name = Название
-navicust-sort-color = Цвет
+navicust-board = Поле
+navicust-command-line = Командная строка
+navicust-plus-part = Плюс-деталь
+navicust-out-of-bounds = За пределами
+navicust-colors = Цвета
+navicust-color = Цвет
+navicust-placed = Установлено
+navicust-in-hand = В руке
+navicust-put-away = Убрать
+navicust-click-to-put-away = Нажмите, чтобы убрать
+navicust-compressed = Сжато
+navicust-uncompressed = Без сжатия
 patch-card-edit-count = { $count ->
     [one] { $count } карта
     [few] { $count } карты
@@ -636,12 +640,9 @@ hint-take = Взять
 hint-add = Добавить
 edit-navi = Нави
 edit-search = Поиск…
-edit-command-line = Детали между белыми линиями стоят на командной линии.
-edit-installed = Установлено
 edit-card-installed = Установлена
 edit-card-needs = Нужно { $mb }MB
 edit-library = Библиотека
-edit-parts = Детали
 edit-cards = Карты
 edit-copies = Копии
 edit-not-legal = Эта сборка нарушает правила игры.

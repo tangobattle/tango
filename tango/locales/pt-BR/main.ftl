@@ -443,16 +443,21 @@ navi-buster-attack = Ataque
 navi-buster-rapid = Rapidez
 navi-buster-charge = Carga
 navicust-edit-grid = NaviCust
-navicust-edit-count = { $count ->
-    [one] { $count } peça
-   *[other] { $count } peças
-}
 navicust-edit-rotate = Girar
 navicust-edit-compress = Comprimir
 navicust-edit-uncompress = Descomprimir
-navicust-sort-id = ID
-navicust-sort-name = Nome
-navicust-sort-color = Cor
+navicust-board = Tabuleiro
+navicust-command-line = Linha de comando
+navicust-plus-part = Peça plus
+navicust-out-of-bounds = Fora dos limites
+navicust-colors = Cores
+navicust-color = Cor
+navicust-placed = Colocado
+navicust-in-hand = Na mão
+navicust-put-away = Guardar
+navicust-click-to-put-away = Clique para guardar
+navicust-compressed = Comprimido
+navicust-uncompressed = Sem compressão
 patch-card-edit-count = { $count ->
     [one] { $count } carta
    *[other] { $count } cartas
@@ -622,12 +627,9 @@ hint-take = Pegar
 hint-add = Adicionar
 edit-navi = Navi
 edit-search = Buscar…
-edit-command-line = As peças entre as linhas brancas ficam na linha de comando.
-edit-installed = Instaladas
 edit-card-installed = Instalado
 edit-card-needs = Precisa de { $mb }MB
 edit-library = Biblioteca
-edit-parts = Peças
 edit-cards = Cartões
 edit-copies = Cópias
 edit-not-legal = Esta build quebra as regras do jogo.

@@ -9,12 +9,13 @@
 
 use crate::rows::{emblem, emblem_tint, list, navi_name};
 use crate::{auto_battle_data, cards, folder, navicust};
-use crate::{Choices, Detail, EditPage, EditRow, EditView, GameUi, Lists, NaviPlate, Row, RowActs};
+use crate::{Choices, Detail, EditPage, EditRow, EditView, GameUi, Lists, NaviPlate, NavicustView, Row, RowActs};
 use crate::{State, Tab, Then};
 use slint::{Model as _, ModelRc, VecModel};
 use tango_gamesupport_common_dataview::model::{self, Edit, SaveModel};
 use tango_i18n::t;
 use tango_ui::{Control, Direction, Key};
+use tayne_battlenetwork::navicust::{Cell, Pointer};
 use unic_langid::LanguageIdentifier;
 
 /// A key of the editor's own.
@@ -48,10 +49,14 @@ pub struct Editor<'a> {
     pub focus: Option<Key>,
     /// A phone's: there is room for one list at a time.
     pub phone: bool,
+    /// And one column of it: a page's list is on a sheet over it.
+    pub upright: bool,
     /// The keys move the focus. (The pointer puts it where it goes.)
     pub keys: bool,
     /// On a phone, the list of what can go in is the one showing.
     pub adding: bool,
+    /// What the NaviCust's page shows.
+    pub navicust: NavicustView<'a>,
 }
 
 impl Editor<'_> {
@@ -70,6 +75,17 @@ pub enum Do {
     Say(String),
     /// A list opened, whose rows are each an edit.
     Pick(Choices),
+    /// The NaviCust's programs opened, on their sheet, or shut.
+    Programs(bool),
+}
+
+/// Where the pointer is on the NaviCust's page.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Spot {
+    /// The cell of the board under it.
+    pub cell: Option<Cell>,
+    /// It is over the programs.
+    pub on_list: bool,
 }
 
 /// Where a row being dragged would go.
@@ -108,8 +124,9 @@ pub trait Page {
     /// The tab it edits.
     fn tab(&self) -> Tab;
 
-    /// Where the focus begins on it, and goes back to.
-    fn main(&self, _phone: bool) -> Control {
+    /// Where the focus begins on it, and goes back to (`upright`: with one
+    /// column).
+    fn main(&self, _upright: bool) -> Control {
         Control::EditLeft
     }
 
@@ -132,8 +149,8 @@ pub trait Page {
     /// What `at` is, beside the lists.
     fn detail(&self, ed: &Editor, at: Key) -> Option<Detail>;
 
-    /// What else is beside the lists, for the focus.
-    fn aside(&self, _ed: &Editor, _view: &EditView) {}
+    /// What else is beside the lists, for the focus, and for the row shown.
+    fn aside(&self, _ed: &Editor, _shown: Option<Key>, _view: &EditView) {}
 
     /// What can be done with row `at`, which has its buttons out.
     fn acts(&self, _ed: &Editor, _at: Key) -> RowActs {
@@ -178,8 +195,7 @@ pub trait Page {
     /// Where Esc takes the focus from where it is; nothing, if Esc leaves
     /// the editor.
     fn home(&mut self, ed: &Editor) -> Option<Key> {
-        let on_left = ed.on(Control::EditLeft) || ed.on(Control::EditInstalled);
-        (!on_left).then(|| Key::new(Control::EditLeft, 0))
+        (!ed.on(Control::EditLeft)).then(|| Key::new(Control::EditLeft, 0))
     }
 
     /// Whether its rows are dragged.
@@ -216,19 +232,14 @@ pub trait Page {
         vec![]
     }
 
-    /// The pointer over the NaviCust (`what`: 0 moved, 1 the left button
-    /// down, 2 the right) at a square; nothing, if nothing changed.
-    fn grid_pointer(&mut self, _ed: &Editor, _what: i32, _column: i32, _row: i32) -> Option<Vec<Do>> {
+    /// What the pointer did on the NaviCust's page, and where; nothing, if
+    /// nothing changed.
+    fn pointer(&mut self, _ed: &Editor, _did: Pointer, _spot: Spot) -> Option<Vec<Do>> {
         None
     }
 
-    /// The wheel over the NaviCust. Whether anything changed.
-    fn grid_wheel(&mut self, _by: i32) -> bool {
-        false
-    }
-
-    /// A click off the NaviCust while something is held.
-    fn off_press(&mut self, _ed: &Editor, _button: i32) -> Vec<Do> {
+    /// Something of row `row` clicked (`id`): `what` of it was chosen.
+    fn chose(&mut self, _ed: &Editor, _id: Control, _row: usize, _what: i32) -> Vec<Do> {
         vec![]
     }
 }
@@ -280,9 +291,7 @@ pub fn row_hints<P: Page + ?Sized>(page: &P, ed: &Editor) -> Vec<(Keys, String)>
     let acts = ed.focus.map(|at| page.acts(ed, at)).unwrap_or_else(no_acts);
     // (On a button, or a field, Enter is that.)
     let does = ed.focus.and_then(|at| page.does(ed, at));
-    let on_row = [Control::EditLeft, Control::EditRight, Control::EditInstalled]
-        .into_iter()
-        .any(|id| ed.on(id));
+    let on_row = ed.on(Control::EditLeft) || ed.on(Control::EditRight);
     let does = does.or_else(|| (!on_row).then(|| t!(lang, "hint-choose")));
     let mut out: Vec<(Keys, String)> = does.map(|does| (Keys::Enter, does)).into_iter().collect();
     if acts.regular {
@@ -446,7 +455,7 @@ impl Page for OwnPage {
     }
 
     fn home(&mut self, ed: &Editor) -> Option<Key> {
-        if ed.on(Control::EditLeft) || ed.on(Control::EditInstalled) {
+        if ed.on(Control::EditLeft) {
             return None;
         }
         let row = ed.game.own().map_or(0, |own| own.back(&mut self.state));

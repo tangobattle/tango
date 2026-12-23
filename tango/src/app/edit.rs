@@ -14,10 +14,11 @@ use crate::nav::{Direction, Key};
 use crate::{games, t};
 use slint::ComponentHandle;
 use tango_gamesupport_common_dataview::model::{self, Edit, NaviEdit, SaveModel};
-use tango_gamesupport_common_ui::edit::{self as pages, Do, EditKey, Editor, Hints, Keys, Landing, Page};
-use tango_gamesupport_common_ui::{rules, view, Choices, EditView, RowAct, RowDrag, Tab};
+use tango_gamesupport_common_ui::edit::{self as pages, Do, EditKey, Editor, Hints, Keys, Landing, Page, Spot};
+use tango_gamesupport_common_ui::{rules, view, Choices, EditView, NavicustView, RowAct, RowDrag, Tab};
 use tango_library::storage::Storage as _;
-use tango_ui::{Control, FactLine, Hint, PadButton, Part, Screen, Shell};
+use tango_ui::{Control, FactLine, Hint, PadButton, Part, Screen, Shell, Theme};
+use tayne_battlenetwork::navicust::{cell_under, Pointer};
 
 pub(super) struct Editing {
     /// A page for each tab of the save's that can be edited.
@@ -82,7 +83,7 @@ impl App {
             return;
         }
         let at = self.tab_at();
-        let phone = self.on_phone();
+        let upright = self.upright();
         let Some(model) = &mut self.library.model else { return };
         let Some(tabs) = games::of(model).map(|game| game.tabs()) else {
             return;
@@ -92,7 +93,7 @@ impl App {
         let page_of = |tab| tabs.iter().position(|t| Some(*t) == tab);
         let page = page_of(shown).or_else(|| page_of(Some(Tab::Folder))).unwrap_or(0);
         let pages: Vec<Box<dyn Page>> = tabs.iter().map(|&tab| pages::page(model, tab)).collect();
-        let main = pages.get(page).map_or(Control::EditLeft, |p| p.main(phone));
+        let main = pages.get(page).map_or(Control::EditLeft, |p| p.main(upright));
         self.editing = Some(Editing {
             pages,
             page,
@@ -125,8 +126,10 @@ impl App {
             search: &editing.search,
             focus: self.nav.focused().copied(),
             phone: self.on_phone(),
+            upright: self.upright(),
             keys: self.nav.by_keys(),
             adding: editing.adding,
+            navicust: self.ui.global(),
         };
         Some(ask(editing.pages.get(editing.page)?.as_ref(), &ed))
     }
@@ -134,6 +137,7 @@ impl App {
     /// The page shown, told something: it may change what it remembers.
     fn tell_page<T>(&mut self, tell: impl FnOnce(&mut dyn Page, &Editor) -> T) -> Option<T> {
         let (focus, phone, keys) = (self.nav.focused().copied(), self.on_phone(), self.nav.by_keys());
+        let upright = self.upright();
         let (editing, model) = (self.editing.as_mut()?, self.library.model.as_ref()?);
         let game = games::of(model)?;
         let ed = Editor {
@@ -144,8 +148,10 @@ impl App {
             search: &editing.search,
             focus,
             phone,
+            upright,
             keys,
             adding: editing.adding,
+            navicust: self.ui.global(),
         };
         Some(tell(editing.pages.get_mut(editing.page)?.as_mut(), &ed))
     }
@@ -158,6 +164,7 @@ impl App {
                 Do::Focus(key) => self.nav.focus(key.id, key.index),
                 Do::Say(why_not) => self.say(why_not),
                 Do::Pick(choices) => self.pick_one_of(choices),
+                Do::Programs(open) => self.open_programs(open),
             }
         }
     }
@@ -166,6 +173,11 @@ impl App {
     pub(super) fn show_edit(&mut self) {
         let lang = self.config.language.clone();
         let (phone, keys) = (self.on_phone(), self.nav.by_keys());
+        let upright = self.upright();
+        // (With two columns the programs are beside the board.)
+        if !upright {
+            self.open_programs(false);
+        }
         let focus = self.nav.focused().copied();
         let going = self.nav.going().map(|key| key.id);
         let (Some(editing), Some(model)) = (&mut self.editing, &mut self.library.model) else {
@@ -181,7 +193,7 @@ impl App {
         let adding = match going {
             _ if !phone => false,
             Some(Control::EditRight | Control::EditSearch | Control::EditSort) => true,
-            Some(Control::EditLeft | Control::EditGrid | Control::EditInstalled) => false,
+            Some(Control::EditLeft | Control::Programs | Control::OpenPrograms) => false,
             _ => editing.adding,
         };
         if adding != editing.adding {
@@ -232,8 +244,10 @@ impl App {
             search: &editing.search,
             focus,
             phone,
+            upright,
             keys,
             adding,
+            navicust: self.ui.global(),
         };
         let Some(page) = editing.pages.get_mut(editing.page) else {
             return;
@@ -246,7 +260,6 @@ impl App {
         view.set_problems(problems.join("\n").into());
         let sorts = page.sorts(&ed);
         view.set_sort(sorts.get(ed.sort).cloned().unwrap_or_default().into());
-        view.set_holding(false);
         view.set_drags(false);
         page.show(&ed, &view);
         drop(game);
@@ -288,8 +301,8 @@ impl App {
         let view = self.ui.global::<EditView>();
         let pointed = self.editing.as_ref().and_then(|editing| editing.hovered);
         let shown = self.ask_page(|page, ed| {
-            page.aside(ed, &view);
             let at = page.shown(ed.focus, pointed);
+            page.aside(ed, at, &view);
             let acts = at.map_or_else(pages::no_acts, |at| page.acts(ed, at));
             let does = at.and_then(|at| page.does(ed, at));
             (acts, does, at.and_then(|at| page.detail(ed, at)))
@@ -329,6 +342,7 @@ impl App {
             Control::EditClose => {
                 self.edit_back();
             }
+            Control::ProgramsClose => self.open_programs(false),
             // (On a phone a tap says what it is: what can be done with it is
             // under the list.)
             Control::EditLeft | Control::EditRight if self.on_phone() && !self.nav.by_keys() => {}
@@ -358,13 +372,14 @@ impl App {
         for edit in back {
             self.apply(edit);
         }
-        let phone = self.on_phone();
+        self.open_programs(false);
+        let upright = self.upright();
         let Some(editing) = &mut self.editing else { return };
         editing.page = at;
         editing.sort = 0;
         editing.search.clear();
         editing.message.clear();
-        let main = editing.pages[at].main(phone);
+        let main = editing.pages[at].main(upright);
         self.nav.focus(main, 0);
     }
 
@@ -504,6 +519,10 @@ impl App {
         if self.editing.is_none() {
             return false;
         }
+        if self.ui.global::<NavicustView>().get_sheet() {
+            self.open_programs(false);
+            return true;
+        }
         if let Some(done) = self.tell_page(|page, ed| page.escape(ed)).flatten() {
             self.run(done);
             self.show_edit();
@@ -525,31 +544,60 @@ impl App {
         self.show_edit();
     }
 
-    /// The mouse over the NaviCust (`what`: 0 moved, 1 the left button
-    /// down, 2 the right), at a square that may be off the board.
-    pub(super) fn grid_pointer(&mut self, what: i32, column: i32, row: i32) {
-        if what != 0 {
+    /// Whether the window is a phone's with one column.
+    fn upright(&self) -> bool {
+        self.on_phone() && !self.ui.global::<Theme>().get_split()
+    }
+
+    /// The NaviCust's programs opened on their sheet, or shut.
+    fn open_programs(&mut self, open: bool) {
+        let view = self.ui.global::<NavicustView>();
+        if view.get_sheet() == open {
+            return;
+        }
+        view.set_sheet(open);
+        match open {
+            true => self.nav.open(Part::Programs, Key::new(Control::Programs, 0)),
+            false => self.nav.close(Part::Programs),
+        }
+        self.show_hints();
+    }
+
+    /// What the pointer did on the NaviCust's page, as its markup tells it.
+    pub(super) fn navicust_pointer(&mut self, kind: i32, value: i32) {
+        let Some(did) = Pointer::of(kind, value) else { return };
+        let spot = did.place().map(|at| self.spot(at)).unwrap_or_default();
+        if !matches!(did, Pointer::Over(_) | Pointer::Wheel(_)) {
             self.say(String::new());
         }
-        let done = self.tell_page(|page, ed| page.grid_pointer(ed, what, column, row));
+        let done = self.tell_page(|page, ed| page.pointer(ed, did, spot));
         let Some(done) = done.flatten() else { return };
         self.run(done);
         self.show_edit();
+        self.show_hints();
     }
 
-    /// The wheel over the NaviCust.
-    pub(super) fn grid_wheel(&mut self, by: i32) {
-        if self.tell_page(|page, _| page.grid_wheel(by)) == Some(true) {
-            self.show_edit();
+    /// Where a point of the window is on the NaviCust's page.
+    fn spot(&self, (x, y): (f32, f32)) -> Spot {
+        // (`Nav` places what is on the screen in what no notch or bar is
+        // over, as in `landing`.)
+        let nav = self.ui.global::<tango_ui::Nav>();
+        let at = (x - nav.get_safe_left(), y - nav.get_safe_top() + nav.get_lift());
+        let columns = self.ui.global::<NavicustView>().get_columns();
+        let registry = self.nav.registry();
+        let registry = registry.borrow();
+        Spot {
+            cell: cell_under(at, columns, |cell| registry.rect(&Key::new(Control::Cell, cell))),
+            on_list: registry.over(Control::Programs, at),
         }
     }
 
-    /// A click off the NaviCust while a part is held (`button`: 2 the
-    /// right).
-    pub(super) fn off_press(&mut self, button: i32) {
-        let done = self.tell_page(|page, ed| page.off_press(ed, button));
+    /// Something of a row of the page's clicked: a color of a program's.
+    pub(super) fn edit_chose(&mut self, id: Control, row: usize, what: i32) {
+        let done = self.tell_page(|page, ed| page.chose(ed, id, row, what));
         self.run(done.unwrap_or_default());
         self.show_edit();
+        self.show_hints();
     }
 
     // ---- The navi ----
@@ -648,6 +696,8 @@ impl App {
     }
 
     fn leave_edit(&mut self) {
+        self.open_programs(false);
+        self.ui.global::<NavicustView>().set_holding(false);
         self.editing = None;
         self.screen = Screen::Play;
         self.ui.global::<Shell>().set_screen(Screen::Play);
@@ -685,7 +735,7 @@ impl App {
     pub(super) fn edit_hints(&self) -> Vec<Hint> {
         let Some(editing) = &self.editing else { return vec![] };
         let lang = &self.config.language;
-        let Some((hints, main)) = self.ask_page(|page, ed| (page.hints(ed), page.main(ed.phone))) else {
+        let Some((hints, main)) = self.ask_page(|page, ed| (page.hints(ed), page.main(ed.upright))) else {
             return vec![];
         };
         let named = |hints: Vec<(Keys, String)>| hints.into_iter().map(|(keys, text)| hint(keys, text));

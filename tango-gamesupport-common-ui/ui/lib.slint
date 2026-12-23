@@ -15,11 +15,18 @@ export {
 } from "build.slint";
 
 export {
-    EditRow, RowAct, RowActs, EditPage, GhostCell, NaviPlate, EditView,
+    EditRow, RowAct, RowActs, EditPage, NaviPlate, EditView,
     RowDrag, RemoveButton, LiftedRow, Pane, HeldPane, WrongText, DetailPane,
-    DetailStrip, EditPanes, ListsPage, PhoneHeld, NavicustPage, ChoicePane,
+    DetailStrip, EditPanes, ListsPage, PhoneHeld, ChoicePane,
     NaviButton, NaviLayer,
 } from "edit.slint";
+
+// The NaviCust's page, which Tango shares with Nettai.
+export {
+    CellKind, Crossing, BoardCell, PieceCell, ProgramState, ProgramColor,
+    ColorSlot, ProgramRow, EffectKind, EffectLine, ProgramDetail,
+    NavicustView, NavicustTab, NavicustOverlay,
+} from "@tayne-battlenetwork/navicust.slint";
 
 export { BuildSurface, NoBuild, EditSurface, EditPages } from "surface.slint";
 

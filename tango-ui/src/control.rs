@@ -25,6 +25,9 @@ pub enum Part {
     Dialog,
     Lobby,
     Edit,
+    /// The NaviCust's programs: beside its board, or over the editor where
+    /// there is no room for both.
+    Programs,
     Patches,
     Replays,
     /// The making of a video from a replay.
@@ -79,21 +82,26 @@ impl Control {
             | C::EditCancel
             | C::EditClear
             | C::EditClose
-            | C::EditCompress
             | C::EditFile
-            | C::EditGrid
-            | C::EditInstalled
             | C::EditLeft
             | C::EditNavi
-            | C::EditPutAway
             | C::EditRight
             | C::EditSave
             | C::EditSearch
             | C::EditSecond
             | C::EditSort
             | C::EditTab
-            | C::EditTurn
-            | C::EditUsed => Part::Edit,
+            | C::EditUsed
+            | C::Cell
+            | C::Clear
+            | C::Color
+            | C::Compress
+            | C::Drag
+            | C::OpenPrograms
+            | C::Remove
+            | C::Turn
+            | C::TurnBack => Part::Edit,
+            C::Programs | C::ProgramsClose | C::ProgramsSearch => Part::Programs,
             C::PatchesAction
             | C::PatchesFavorite
             | C::PatchesFilter

@@ -5,9 +5,9 @@
 import { Theme, Tr } from "@tango_ui";
 import { Icon, Sign } from "@tango_ui";
 import { Button, ButtonKind } from "@tango_ui";
-import { EditView, LiftedRow, RowDrag } from "@tango_gamesupport_common_ui";
+import { EditView, LiftedRow, NavicustView, RowDrag } from "@tango_gamesupport_common_ui";
 import { GameEdit } from "games.slint";
-import { Control } from "@tango_ui";
+import { Control, Nav } from "@tango_ui";
 
 // What was said, or else what breaks the game's rules here. (Its room is
 // kept, so that nothing moves as it comes and goes.)
@@ -107,10 +107,10 @@ component PhoneDone inherits Rectangle {
 export component EditScreen inherits Rectangle {
     // (Under everything: with a part held, a click where nothing else
     // takes it puts it back where it was, and a right click puts it away.)
-    if EditView.holding: TouchArea {
+    if NavicustView.holding: TouchArea {
         pointer-event(e) => {
             if e.kind == PointerEventKind.down {
-                EditView.off-press(e.button == PointerEventButton.right ? 2 : 1);
+                Nav.choose(Control.drag, e.button == PointerEventButton.right ? 8 : 9, 0);
             }
         }
     }

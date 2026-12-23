@@ -1,0 +1,59 @@
+// What the pages Tango shares with Nettai (`@tayne-battlenetwork`) take
+// from the app (`@app/battlenetwork.slint`): their colors past the widgets'
+// (`Skin`), how the window lays them out, and their words.
+
+import { Theme, Tr } from "../theme.slint";
+
+export global Colors {
+    // A bug; a Giga chip's.
+    out property <color> bug: Theme.dark;
+    out property <color> giga: Theme.giga;
+    // The NaviCust's board: the ring around it and its hatching, the command
+    // line, a plus part's cross, the line around a part, and around the one
+    // held.
+    out property <color> out-of-bounds: Theme.muted.with-alpha(0.2);
+    out property <color> out-of-bounds-edge: Theme.muted.with-alpha(0.6);
+    out property <color> command-line: Theme.gold-tint;
+    out property <color> piece-mark: #06070880;
+    out property <color> piece-edge: #000000;
+    out property <color> piece-held: #ffffff;
+}
+
+export global Layout {
+    // A row of a list of a build's parts.
+    out property <length> list-row: Theme.phone ? 40px : 30px;
+}
+
+export global Words {
+    // (The NaviCust's effects, which Tango doesn't work out.)
+    public pure function join(items: [string]) -> string {
+        return "";
+    }
+    // The NaviCust's.
+    out property <string> navicust: Tr.t("navicust-edit-grid");
+    out property <string> board: Tr.t("navicust-board");
+    out property <string> command-line: Tr.t("navicust-command-line");
+    out property <string> plus-part: Tr.t("navicust-plus-part");
+    out property <string> out-of-bounds: Tr.t("navicust-out-of-bounds");
+    out property <string> colors: Tr.t("navicust-colors");
+    out property <string> programs: Tr.t("edit-programs");
+    out property <string> search-programs: Tr.t("edit-search");
+    out property <string> placed: Tr.t("navicust-placed");
+    public pure function placed-copies(copies: int) -> string {
+        return root.placed + " ×" + copies;
+    }
+    out property <string> in-hand: Tr.t("navicust-in-hand");
+    out property <string> put-away: Tr.t("navicust-put-away");
+    out property <string> click-to-put-away: Tr.t("navicust-click-to-put-away");
+    out property <string> compress: Tr.t("navicust-edit-compress");
+    out property <string> uncompress: Tr.t("navicust-edit-uncompress");
+    out property <string> compressed: Tr.t("navicust-compressed");
+    out property <string> uncompressed: Tr.t("navicust-uncompressed");
+    out property <string> clear: Tr.t("save-edit-clear");
+    // (Never shown: no rules here hold a program back, and the effects and
+    // the bugs aren't said.)
+    out property <string> not-allowed: "";
+    out property <string> effects: "";
+    out property <string> bugs: "";
+    out property <string> none: "";
+}

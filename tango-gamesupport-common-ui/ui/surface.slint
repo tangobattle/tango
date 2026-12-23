@@ -6,7 +6,8 @@ import { Heading, TabBar, Theme, Tr } from "@tango_ui";
 import { BuildControls, Control } from "@tango_ui";
 import { KeyCap, Picker } from "@tango_ui";
 import { BuildBody, BuildData, BuildHead } from "build.slint";
-import { ChoicePane, DetailStrip, EditPage, EditPanes, EditView, ListsPage, NaviButton, NavicustPage, PhoneHeld } from "edit.slint";
+import { ChoicePane, DetailStrip, EditPage, EditPanes, EditView, ListsPage, NaviButton, PhoneHeld } from "edit.slint";
+import { NavicustTab } from "@tayne-battlenetwork/navicust.slint";
 
 // A save's build, read only: its head, and under it the page the game puts
 // in.
@@ -113,7 +114,8 @@ component WideHead inherits Rectangle {
 
 // On a phone: what is in the save, or, once something is to go in it, what
 // can; and under either, or in two columns beside it, the row chosen. (A
-// phone has no room for a page: for any, the list of what is in it.)
+// phone has no room for a page but the NaviCust's, which `EditSurface` has:
+// for any other, the list of what is in it.)
 component PhoneSurface inherits Rectangle {
     property <length> wide: root.width - 2 * Theme.margin;
     property <length> strip-wide: Theme.split ? max(300px, (root.wide - 8px) * 0.4) : root.wide;
@@ -157,7 +159,7 @@ component PhoneSurface inherits Rectangle {
         height: 36px;
     }
 
-    if !EditView.adding: PhoneHeld {
+    if !EditView.adding && EditView.page != EditPage.navicust: PhoneHeld {
         x: Theme.margin;
         y: 94px;
         width: root.list-wide;
@@ -170,6 +172,7 @@ component PhoneSurface inherits Rectangle {
         height: root.list-end - self.y;
     }
     strip := DetailStrip {
+        visible: EditView.page != EditPage.navicust;
         x: Theme.margin + root.wide - root.strip-wide;
         y: !Theme.split ? parent.height - self.least : EditView.adding ? 8px : 94px;
         width: root.strip-wide;
@@ -178,8 +181,8 @@ component PhoneSurface inherits Rectangle {
 }
 
 // Editing a save: its head, and under it the page the game puts in, beside
-// what can go in it. A page is for a wide window only: a phone shows a list
-// for any. (The window has what goes under it: what was said, and Save and
+// what can go in it. A page is for a wide window only, but for the
+// NaviCust's: a phone shows a list for any other. (The window has what goes under it: what was said, and Save and
 // Cancel.)
 export component EditSurface inherits Rectangle {
     if !Theme.phone: WideHead { }
@@ -191,15 +194,23 @@ export component EditSurface inherits Rectangle {
         // What is in it, and what the row the focus is on is.
         @children
         // What can go in it.
-        if !Theme.phone: ChoicePane {
+        if !Theme.phone && EditView.page != EditPage.navicust: ChoicePane {
             x: parent.width - self.width - 32px;
             width: EditPanes.side(parent.width);
         }
+    }
+
+    // The NaviCust's page is whole, its programs with it, whatever the
+    // window.
+    if EditView.page == EditPage.navicust: NavicustTab {
+        x: Theme.margin;
+        y: Theme.phone ? 94px : 118px;
+        width: parent.width - 2 * Theme.margin;
+        height: parent.height - self.y - 8px;
     }
 }
 
 // The pages that games share, for the room `EditSurface` has for a page.
 export component EditPages inherits Rectangle {
     if !Theme.phone && (EditView.page == EditPage.lists || EditView.page == EditPage.counts): ListsPage { }
-    if !Theme.phone && EditView.page == EditPage.navicust: NavicustPage { }
 }

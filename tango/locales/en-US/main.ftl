@@ -446,16 +446,21 @@ navi-buster-attack = Attack
 navi-buster-rapid = Rapid
 navi-buster-charge = Charge
 navicust-edit-grid = NaviCust
-navicust-edit-count = { $count ->
-    [one] 1 part
-   *[other] { $count } parts
-}
 navicust-edit-rotate = Rotate
 navicust-edit-compress = Compress
 navicust-edit-uncompress = Uncompress
-navicust-sort-id = ID
-navicust-sort-name = ABCDE
-navicust-sort-color = Color
+navicust-board = Board
+navicust-command-line = Command line
+navicust-plus-part = Plus part
+navicust-out-of-bounds = Out of bounds
+navicust-colors = Colors
+navicust-color = Color
+navicust-placed = Placed
+navicust-in-hand = In hand
+navicust-put-away = Put away
+navicust-click-to-put-away = Click to put away
+navicust-compressed = Compressed
+navicust-uncompressed = Uncompressed
 patch-card-edit-count = { $count ->
     [one] 1 card
    *[other] { $count } cards
@@ -628,12 +633,9 @@ hint-take = Take
 hint-add = Add
 edit-navi = Navi
 edit-search = Search…
-edit-command-line = Parts between the white lines are on the command line.
-edit-installed = Installed
 edit-card-installed = Installed
 edit-card-needs = Needs { $mb }MB
 edit-library = Library
-edit-parts = Parts
 edit-cards = Cards
 edit-copies = Copies
 edit-not-legal = This build breaks the game's rules.
