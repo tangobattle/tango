@@ -527,6 +527,8 @@ export component Field inherits Rectangle {
         width: parent.width - 28px;
         clip: true;
         input := TextInput {
+            // (The field is what a screen reader has.)
+            accessible-role: none;
             x: min(0px, max(parent.width - self.width, root.scroll));
             width: max(parent.width, self.preferred-width + 2px);
             visible: root.editing;
