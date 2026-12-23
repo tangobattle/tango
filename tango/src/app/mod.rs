@@ -1484,11 +1484,12 @@ impl App {
     /// Open a list beside the control the focus is on, on row `on`.
     fn open_pick(&mut self, pick: Pick, rows: Vec<PickRow>, on: usize) {
         let anchor = self.nav.focused_rect().unwrap_or_default();
-        self.open_pick_at(pick, rows, on, anchor);
+        self.open_pick_at(pick, rows, on, 0, anchor);
     }
 
-    /// A list to pick from, under (or over) `anchor`.
-    fn open_pick_at(&mut self, pick: Pick, rows: Vec<PickRow>, on: usize, anchor: Rect) {
+    /// A list to pick from, under (or over) `anchor`, with a line over the
+    /// row `divided` (none over the first).
+    fn open_pick_at(&mut self, pick: Pick, rows: Vec<PickRow>, on: usize, divided: usize, anchor: Rect) {
         /// What is around the list in the window: the bar's height, the
         /// hints', and the room left to the window's edge.
         const TOP: f32 = 64.0;
@@ -1497,14 +1498,15 @@ impl App {
         let window = self.ui.window();
         let size = window.size().to_logical(window.scale_factor());
         let width = anchor.w.max(340.0);
-        let height = (rows.len() as f32 * 40.0 - 2.0 + 12.0).min(412.0);
+        let shell = self.ui.global::<Shell>();
+        let divider = if divided > 0 { shell.get_pick_divider() } else { 0.0 };
+        let height = (rows.len() as f32 * 40.0 - 2.0 + divider + 12.0).min(412.0);
         let below = anchor.bottom() + 6.0;
         let y = if below + height <= size.height - BOTTOM - ROOM {
             below
         } else {
             (anchor.y - 6.0 - height).max(TOP + ROOM)
         };
-        let shell = self.ui.global::<Shell>();
         // (From the control's left edge, or at the window's right side from
         // its right one.)
         let x = if anchor.x + width <= size.width - ROOM {
@@ -1517,6 +1519,7 @@ impl App {
         shell.set_pick_w(width);
         shell.set_pick_h(height);
         shell.set_pick_rows(build_view::list(rows));
+        shell.set_pick_divided(divided as i32);
         shell.set_picking(true);
         self.open_over(pick, Key::new(Control::PickRows, on as i32));
     }
@@ -1606,12 +1609,13 @@ impl App {
             }
             .into(),
             enabled: !matches!(act, SaveAct::Training | SaveAct::Solo) || self.can_play(),
-            divided: matches!(act, SaveAct::OpenFolder) && !self.in_lobby(),
             ..Default::default()
         });
         let rows = rows.collect();
         self.nav.focus_now(&self.ui, Control::SaveMenu);
-        self.open_pick(Pick::SaveMenu(acts), rows, 0);
+        let divided = acts.iter().position(|act| matches!(act, SaveAct::OpenFolder));
+        let anchor = self.nav.focused_rect().unwrap_or_default();
+        self.open_pick_at(Pick::SaveMenu(acts), rows, 0, divided.unwrap_or(0), anchor);
     }
 
     fn new_save(&mut self) {

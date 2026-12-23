@@ -38,8 +38,6 @@ export struct PickRow {
     sign: Sign,
     on: bool,
     enabled: bool,
-    // A line over it: what follows is of another kind.
-    divided: bool,
 }
 
 export global Shell {
@@ -65,6 +63,10 @@ export global Shell {
     in property <length> pick-w;
     in property <length> pick-h;
     in property <[PickRow]> pick-rows;
+    // The row with a line over it, what follows being of another kind; none,
+    // and it's 0. And the room the line takes.
+    in property <int> pick-divided;
+    out property <length> pick-divider: 11px;
 
     // A question, over the screen: `dialog.*`.
     in property <bool> asking;
@@ -473,7 +475,7 @@ export component PickLayer inherits Cover {
     }
 
     Rectangle {
-        property <length> all: rows.count * rows.pitch - rows.gap + 12px;
+        property <length> all: rows.count * rows.pitch - rows.gap + rows.extra + 12px;
         x: Theme.phone ? 0px : Shell.pick-x;
         y: Theme.phone ? parent.height - self.height : Shell.pick-y;
         width: Theme.phone ? parent.width : Shell.pick-w;
@@ -495,14 +497,15 @@ export component PickLayer inherits Cover {
             count: Shell.pick-rows.length;
             row-height: Theme.phone ? 44px : 38px;
             gap: 2px;
+            extra: Shell.pick-divided > 0 ? Shell.pick-divider : 0px;
             for row[i] in Shell.pick-rows: Rectangle {
-                y: i * rows.pitch;
+                y: i * rows.pitch + (i >= Shell.pick-divided ? rows.extra : 0px);
                 width: rows.row-width;
                 height: rows.row-height;
-                // (In the gap between two rows.)
-                if row.divided: Rectangle {
+                // (Midway between the two rows.)
+                if i > 0 && i == Shell.pick-divided: Rectangle {
                     x: 8px;
-                    y: -1px;
+                    y: -(rows.gap + rows.extra + 1px) / 2;
                     width: parent.width - 16px;
                     height: 1px;
                     background: Theme.control;

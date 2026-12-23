@@ -695,6 +695,8 @@ export component ListView inherits Rectangle {
     in property <int> count;
     in property <length> row-height: 56px;
     in property <length> gap: 4px;
+    // Room its rows take beyond their own and the gaps'.
+    in property <length> extra;
     // What a press begins is a row's own, not the list's scrolling.
     in property <bool> still;
     out property <length> pitch: root.row-height + root.gap;
@@ -715,7 +717,7 @@ export component ListView inherits Rectangle {
         count: root.count;
         pitch: root.pitch;
         row-height: root.row-height;
-        content: root.count * root.pitch - root.gap;
+        content: root.count * root.pitch - root.gap + root.extra;
         content-y <=> flick.content-y;
     }
 

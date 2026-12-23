@@ -312,7 +312,7 @@ impl App {
                 let mut at = self.nav.focused_rect().unwrap_or_default();
                 at.x += 300.0;
                 at.w = 420.0;
-                self.open_pick_at(Pick::Binding(key.index as usize), rows, 0, at);
+                self.open_pick_at(Pick::Binding(key.index as usize), rows, 0, 0, at);
             }
             Control::SettingsBindingsReset => {
                 self.config.host.input_mapping = Mapping::default();
