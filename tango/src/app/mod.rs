@@ -1606,6 +1606,7 @@ impl App {
             }
             .into(),
             enabled: !matches!(act, SaveAct::Training | SaveAct::Solo) || self.can_play(),
+            divided: matches!(act, SaveAct::OpenFolder) && !self.in_lobby(),
             ..Default::default()
         });
         let rows = rows.collect();

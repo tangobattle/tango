@@ -38,6 +38,8 @@ export struct PickRow {
     sign: Sign,
     on: bool,
     enabled: bool,
+    // A line over it: what follows is of another kind.
+    divided: bool,
 }
 
 export global Shell {
@@ -493,20 +495,33 @@ export component PickLayer inherits Cover {
             count: Shell.pick-rows.length;
             row-height: Theme.phone ? 44px : 38px;
             gap: 2px;
-            for row[i] in Shell.pick-rows: Row {
+            for row[i] in Shell.pick-rows: Rectangle {
                 y: i * rows.pitch;
                 width: rows.row-width;
                 height: rows.row-height;
-                text: row.text;
-                side: row.side;
-                icon: row.icon;
-                lead: row.lead;
-                sign: row.sign;
-                on: row.on;
-                enabled: row.enabled;
-                font-size: 14px;
-                nav: Control.pick-rows;
-                nav-index: i;
+                // (In the gap between two rows.)
+                if row.divided: Rectangle {
+                    x: 8px;
+                    y: -1px;
+                    width: parent.width - 16px;
+                    height: 1px;
+                    background: Theme.control;
+                }
+
+                Row {
+                    width: parent.width;
+                    height: parent.height;
+                    text: row.text;
+                    side: row.side;
+                    icon: row.icon;
+                    lead: row.lead;
+                    sign: row.sign;
+                    on: row.on;
+                    enabled: row.enabled;
+                    font-size: 14px;
+                    nav: Control.pick-rows;
+                    nav-index: i;
+                }
             }
         }
     }
