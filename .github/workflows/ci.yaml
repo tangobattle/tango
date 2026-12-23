@@ -238,6 +238,16 @@ jobs:
           sudo apt-get update -y
           sudo apt-get install -y clang ninja-build
 
+      # (The release's, down to what its cache is kept by.)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            android/*.gradle.kts
+            android/gradle/wrapper/gradle-wrapper.properties
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable
@@ -257,6 +267,23 @@ jobs:
           export AR_aarch64_linux_android="$llvm/llvm-ar"
           export CMAKE_TOOLCHAIN_FILE_aarch64_linux_android="$PWD/android/toolchain.cmake"
           cargo check -p tango --lib --features gamesupport-all --profile release-dist --target aarch64-linux-android
+
+      # The APK around the library, without it. This is also what fills the
+      # cache of Gradle's downloads for a release, whose own runs can't: a
+      # tag's cache is only that tag's.
+      - name: Check the APK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+          out="$PWD/target/android"
+          anypad=$(cargo metadata --format-version 1 | jq -r '.packages[] | select(.name == "anypad").manifest_path')
+          mkdir -p "$out/jniLibs" "$out/assets" "$out/res/mipmap-xxxhdpi"
+          cp tango/src/icon.png "$out/res/mipmap-xxxhdpi/ic_launcher.png"
+          "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$out/check.keystore" -storepass android \
+            -alias check -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Tango check"
+          export ORG_GRADLE_PROJECT_tango_keystorePassword=android
+          android/gradlew --project-dir android --quiet assembleRelease -Ptango.out="$out" \
+            -Ptango.version=0.0.0 -Ptango.versionCode=1 -Ptango.anypad="$(dirname "$anypad")/android" \
+            -Ptango.keystore="$out/check.keystore" -Ptango.keyAlias=check
 
   check-ios:
     runs-on: macos-15-intel

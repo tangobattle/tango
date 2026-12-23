@@ -1,0 +1,43 @@
+# A release whose jobs got no machine, run again. GitHub cancels a job that no
+# hosted runner took within 15 minutes, as happens to the Macs' now and then.
+# This runs those jobs again, and nothing else: a run with a job that ran and
+# failed, or that somebody canceled, is left as it is.
+name: retry-release
+
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    # (Ten attempts: two and a half hours of waiting for a machine.)
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 10
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run the jobs that got no machine again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | "\(.id) \(.steps | length) \(.name)"')
+          if [ -z "$jobs" ]; then
+            echo "no job failed"
+            exit 0
+          fi
+          while read -r id steps name; do
+            # (GitHub's own note on a job says so: a canceled run's waiting
+            # jobs have no steps either.)
+            notes=$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" --jq '.[].message')
+            if [ "$steps" != 0 ] || [[ $notes != *"not acquired by Runner"* ]]; then
+              echo "$name failed or was canceled: left as it is"
+              exit 0
+            fi
+            echo "$name got no machine"
+          done <<< "$jobs"
+          gh run rerun "$RUN" --failed --repo "$GITHUB_REPOSITORY"

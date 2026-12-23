@@ -285,10 +285,16 @@ jobs:
           sudo apt-get install -y clang imagemagick ninja-build
           command -v magick >/dev/null || sudo ln -s "$(command -v convert)" /usr/local/bin/magick
 
+      # (With Gradle's downloads, which ci keeps: Maven Central turns away
+      # runners that ask it for everything at once.)
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            android/*.gradle.kts
+            android/gradle/wrapper/gradle-wrapper.properties
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -309,7 +315,8 @@ jobs:
           [ -n "$ANDROID_KEYSTORE" ] || { echo "::error::there is no ANDROID_KEYSTORE secret to sign with"; exit 1; }
           export TANGO_ANDROID_KEYSTORE="$RUNNER_TEMP/tango.keystore"
           base64 --decode <<<"$ANDROID_KEYSTORE" >"$TANGO_ANDROID_KEYSTORE"
-          ./android/build.sh
+          # (Once more after a while, for when it still does.)
+          ./android/build.sh || { sleep 120; ./android/build.sh; }
 
       - uses: softprops/action-gh-release@v2
         with:
