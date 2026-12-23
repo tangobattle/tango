@@ -154,7 +154,7 @@ link, reveal a file, and reach the clipboard.
 | The analysis behind a replay's HP chart | `app/analysis.rs` |
 | Patches screen, index and downloads | `app/patches.rs` |
 | Settings and the first run | `app/settings.rs`, `app/welcome.rs` |
-| Startup update check, download, and install (desktop) | `updater.rs`, `app/update.rs` |
+| Startup update check, download, and install (desktop, Android) | `app/update.rs`, over the `kickup` crate |
 | Discord presence (desktop) | `discord.rs`, `app/presence.rs` |
 | Files brought into a page or a phone's app | `app/files.rs` |
 | Sessions and their threads or the page's pump | `session.rs`, `web/pump.rs` |

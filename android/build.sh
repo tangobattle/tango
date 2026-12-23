@@ -30,9 +30,11 @@ export CMAKE_TOOLCHAIN_FILE_aarch64_linux_android="$PWD/android/toolchain.cmake"
 messages=$(cargo rustc -p tango --lib --crate-type cdylib --features gamesupport-all \
     --target aarch64-linux-android --profile "$profile" --message-format=json-render-diagnostics)
 library=$(grep -o '"[^"]*/libtango\.so"' <<<"$messages" | tail -n 1 | tr -d '"')
-# (Its Kotlin is in its source, wherever cargo keeps that.)
+# (anypad's Kotlin and kickup's are in their source, wherever cargo keeps that.)
 anypad=$(sed -n 's|.*"manifest_path":"\([^"]*/anypad[^"]*\)/Cargo\.toml".*|\1|p' <<<"$messages" | head -n 1)/android
 [ -f "$anypad/anypad/Gamepads.kt" ] || { echo "anypad's Kotlin isn't in $anypad" >&2; exit 1; }
+kickup=$(sed -n 's|.*"manifest_path":"\([^"]*/kickup[^"]*\)/Cargo\.toml".*|\1|p' <<<"$messages" | head -n 1)/android
+[ -f "$kickup/kickup/Kickup.kt" ] || { echo "kickup's Kotlin isn't in $kickup" >&2; exit 1; }
 
 out="$PWD/target/android"
 rm -rf "$out/jniLibs" "$out/assets" "$out/res" "$out/gradle/outputs"
@@ -63,5 +65,5 @@ fi
 export ORG_GRADLE_PROJECT_tango_keystorePassword="$password"
 android/gradlew --project-dir android --project-cache-dir "$out/gradle-cache" --quiet assembleRelease \
     -Pkotlin.project.persistent.dir="$out/kotlin" -Ptango.out="$out" -Ptango.version="$version" \
-    -Ptango.versionCode="$code" -Ptango.anypad="$anypad" -Ptango.keystore="$keystore" -Ptango.keyAlias="$alias"
+    -Ptango.versionCode="$code" -Ptango.anypad="$anypad" -Ptango.kickup="$kickup" -Ptango.keystore="$keystore" -Ptango.keyAlias="$alias"
 cp "$out"/gradle/outputs/apk/release/*-release.apk dist/tango-android.apk

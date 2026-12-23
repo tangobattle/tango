@@ -27,8 +27,6 @@ mod phone;
 mod platform;
 mod session;
 mod theme;
-#[cfg(desktop)]
-mod updater;
 mod video;
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -68,7 +66,14 @@ enum Command {
 
 #[cfg(desktop)]
 pub fn main() {
-    updater::startup();
+    // (Before anything else, in the supervisor and the child alike.)
+    kickup::Startup::default()
+        // The player is asked again about an update that didn't go in.
+        .apply_leftover(false)
+        // Velopack starts the app again in the environment of the supervised
+        // child that began the update. That is a new supervisor, not a child.
+        .on_launched(platform::crash::clear_child_env)
+        .run();
     if platform::crash::is_child() {
         // The app itself. Its stderr goes to the supervisor's log file, so
         // a panic's backtrace (RUST_BACKTRACE=1, as the supervisor sets it)

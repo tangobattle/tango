@@ -14,30 +14,7 @@ mod replays;
 mod running;
 mod scrub;
 mod settings;
-#[cfg(desktop)]
 mod update;
-#[cfg(not(desktop))]
-mod update {
-    //! A page is always its newest version, and a phone's app is brought up
-    //! to date by what installed it.
-
-    impl super::App {
-        pub(super) fn check_for_update(&mut self) {}
-
-        pub(super) fn update_asked(&self) -> bool {
-            false
-        }
-
-        pub(super) fn install_update(&mut self) {}
-
-        pub(super) fn skip_update(&mut self) {}
-
-        pub(super) fn version_text(&self) -> String {
-            let version = format!("v{}", env!("CARGO_PKG_VERSION"));
-            crate::t!(&self.config.language, "updater-current-version", version = version)
-        }
-    }
-}
 mod welcome;
 
 use crate::config::Config;
@@ -192,8 +169,7 @@ pub struct App {
     /// Streamer mode: the build shown because it was asked for.
     reviewed: Option<String>,
     /// Whether there is a newer version of the app, and what of it.
-    #[cfg(desktop)]
-    update: crate::updater::Status,
+    update: update::Update,
     /// Where the focus was when it was last settled.
     settled: Option<Key>,
     /// Discord, what it shows of the player, and when what they play began.
@@ -241,6 +217,7 @@ impl App {
                     });
                 }
             };
+            let update = update::Update::new(config.host.allow_prerelease_upgrades);
             RefCell::new(App {
                 me: me.clone(),
                 ui,
@@ -279,8 +256,7 @@ impl App {
                 games_begun: 0,
                 capturing: None,
                 reviewed: None,
-                #[cfg(desktop)]
-                update: crate::updater::Status::Unknown,
+                update,
                 settled: None,
                 #[cfg(desktop)]
                 discord: crate::discord::Client::new(),

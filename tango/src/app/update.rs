@@ -1,56 +1,103 @@
-//! The app's own updates, asked about as it starts (see `crate::updater`):
-//! the question waits for GitHub's answer, then for the player's.
+//! The app's own updates, asked about as it starts ([`kickup`], from the
+//! project's GitHub releases): the question waits for GitHub's answer, then
+//! for the player's. Only an app installed from a release's package has any:
+//! a page is always its newest version, iOS's app is brought up to date by
+//! what installed it, and a build run from the source tree asks nothing.
 
 use super::{with, App, Ask, Over};
 use crate::nav::Key;
 use crate::t;
-use crate::updater::Status;
-use futures::StreamExt;
+use kickup::Status;
 use slint::ComponentHandle;
-use std::sync::Arc;
+use std::time::Duration;
 use tango_ui::Part;
 use tango_ui::{Control, Shell};
 
+/// How often the update is looked in on while something of it goes on.
+const POLL_EVERY: Duration = Duration::from_millis(50);
+
+/// Whether there is a newer version of the app, and what of it.
+pub(super) struct Update {
+    updater: kickup::Updater,
+    /// Where it stands, as the player sees it.
+    status: Status,
+    /// The version the player would rather not have, this time.
+    skipped: Option<String>,
+    clock: slint::Timer,
+}
+
+impl Update {
+    pub(super) fn new(prereleases: bool) -> Update {
+        let releases = kickup::Config::github("tango", "tangobattle", "tango")
+            .prereleases(prereleases)
+            // (They keep a `join` link code across the restart.)
+            .restart_args(std::env::args_os().skip(1));
+        Update {
+            updater: kickup::Updater::new(releases),
+            status: Status::Idle,
+            skipped: None,
+            clock: slint::Timer::default(),
+        }
+    }
+}
+
 impl App {
-    /// Look for a newer version, if this app was installed from a package.
+    /// Look for a newer version, if this app has an updater.
     pub(super) fn check_for_update(&mut self) {
-        let Some(check) = crate::updater::check(self.config.host.allow_prerelease_upgrades) else {
+        self.update.updater.check();
+        self.follow_update();
+    }
+
+    /// Show where the update stands, until it waits for the player or
+    /// nothing more comes of it.
+    fn follow_update(&mut self) {
+        let status = self.update.updater.poll();
+        let going = matches!(
+            status,
+            Status::Checking | Status::Downloading { .. } | Status::Installing { .. }
+        );
+        if !going {
+            self.update.clock.stop();
+        } else if !self.update.clock.running() {
+            let me = self.me.clone();
+            self.update
+                .clock
+                .start(slint::TimerMode::Repeated, POLL_EVERY, move || {
+                    with(&me, |app| app.follow_update());
+                });
+        }
+        if status == self.update.status {
             return;
-        };
-        self.update = Status::Checking;
+        }
+        let quit = matches!(status, Status::Quit { .. });
+        self.update.status = status;
         self.show_update();
-        self.after(check, |app, status| {
-            app.update = status;
-            app.show_update();
-        });
+        if quit {
+            // (Velopack's updater waits for the app to exit.)
+            let _ = slint::quit_event_loop();
+        }
     }
 
     /// Whether the question is up to the player now.
     pub(super) fn update_asked(&self) -> bool {
-        matches!(self.update, Status::Available { .. })
+        matches!(self.update.status, Status::Available { .. } | Status::Failed { .. })
     }
 
     /// The question as the update stands; once nothing is left to ask, it
     /// goes.
     fn show_update(&mut self) {
         let lang = &self.config.language;
-        let (title, progress) = match &self.update {
+        let (title, progress) = match &self.update.status {
             Status::Checking => (t!(lang, "updater-checking"), 0.0),
-            Status::Available { update, failed } => {
-                let version = update.version();
-                let title = if *failed {
-                    t!(lang, "updater-failed", version = version)
-                } else {
-                    t!(lang, "updater-available", version = version)
-                };
-                (title, -1.0)
+            Status::Available { version } => (t!(lang, "updater-available", version = version.clone()), -1.0),
+            Status::Failed { version } => (t!(lang, "updater-failed", version = version.clone()), -1.0),
+            Status::Downloading { version, progress } => {
+                (t!(lang, "updater-updating", version = version.clone()), *progress)
             }
-            Status::Downloading { version, percent } => (
-                t!(lang, "updater-updating", version = version.clone()),
-                *percent as f32 / 100.0,
-            ),
-            Status::Installing { version } => (t!(lang, "updater-updating", version = version.clone()), 1.0),
-            Status::Unknown | Status::UpToDate | Status::Skipped { .. } => {
+            Status::Installing { version } | Status::Quit { version } => {
+                (t!(lang, "updater-updating", version = version.clone()), 1.0)
+            }
+            Status::Idle | Status::UpToDate => {
                 if matches!(self.over, Over::Ask(Ask::Update)) {
                     self.close();
                     // (It can close with no control of its own going, and
@@ -87,45 +134,18 @@ impl App {
 
     /// Yes: the update is downloaded, and the app quits for it to go in.
     pub(super) fn install_update(&mut self) {
-        let Status::Available { update, .. } = &self.update else {
-            return;
-        };
-        let update = Arc::clone(update);
-        self.update = Status::Downloading {
-            version: update.version(),
-            percent: 0,
-        };
-        self.show_update();
-        let mut statuses = update.install();
-        let me = self.me.clone();
-        let follow = async move {
-            while let Some(status) = statuses.next().await {
-                let installing = matches!(status, Status::Installing { .. });
-                with(&me, |app| {
-                    app.update = status;
-                    app.show_update();
-                });
-                if installing {
-                    // (Velopack's updater waits for the app to exit.)
-                    let _ = slint::quit_event_loop();
-                    return;
-                }
-            }
-        };
-        if let Err(e) = slint::spawn_local(follow) {
-            log::error!("nothing follows the update: {e}");
-        }
+        self.update.updater.install();
+        self.follow_update();
     }
 
     /// Not now: the app goes on as it is.
     pub(super) fn skip_update(&mut self) {
-        let Status::Available { update, .. } = &self.update else {
+        let (Status::Available { version } | Status::Failed { version }) = &self.update.status else {
             return;
         };
-        self.update = Status::Skipped {
-            version: update.version(),
-        };
-        self.show_update();
+        self.update.skipped = Some(version.clone());
+        self.update.updater.dismiss();
+        self.follow_update();
     }
 
     /// The version readout under About: this one, and the newest if
@@ -134,9 +154,9 @@ impl App {
         let lang = &self.config.language;
         let current = env!("CARGO_PKG_VERSION");
         let mut text = t!(lang, "updater-current-version", version = format!("v{current}"));
-        let latest = match &self.update {
-            Status::UpToDate => Some(t!(lang, "updater-up-to-date", version = current)),
-            Status::Skipped { version } => Some(format!("v{version}")),
+        let latest = match (&self.update.status, &self.update.skipped) {
+            (Status::UpToDate, _) => Some(t!(lang, "updater-up-to-date", version = current)),
+            (_, Some(version)) => Some(format!("v{version}")),
             _ => None,
         };
         if let Some(latest) = latest {

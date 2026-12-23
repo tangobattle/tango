@@ -119,7 +119,7 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           # The .nupkg and releases.*.json are what installed copies update
-          # from (tango/src/updater.rs).
+          # from (kickup's src/platform/desktop.rs).
           files: |
             ./dist/*-full.nupkg
             ./dist/releases.win-*.json

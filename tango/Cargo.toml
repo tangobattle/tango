@@ -14,6 +14,8 @@ name = "tango"
 path = "src/main.rs"
 
 [dependencies]
+# The app's own updates (src/app/update.rs).
+kickup.workspace = true
 tango-ui = { path = "../tango-ui" }
 tango-window = { path = "../tango-window" }
 tango-gamesupport = { path = "../tango-gamesupport" }
@@ -85,9 +87,6 @@ arboard = { workspace = true, features = ["image-data"] }
 directories-next.workspace = true
 opener = { workspace = true, features = ["reveal"] }
 rfd.workspace = true
-# The app's own updates (src/updater.rs); on rustls with both root sets
-# (see `updater::client`).
-velopack.workspace = true
 reqwest = { workspace = true, features = ["json", "rustls-tls-native-roots", "rustls-tls-webpki-roots"] }
 # `tango join <link code>`, as Discord and links start it.
 clap.workspace = true

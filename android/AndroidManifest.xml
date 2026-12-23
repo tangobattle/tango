@@ -5,6 +5,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The app's update (kickup): the release's APK, installed over the app by the system's installer, which asks the
+         player once to let the app install apps, and after that, on Android 12 and later, asks nothing. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <!-- (Nor is a touch screen needed: a TV with a pad plays too.) -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
