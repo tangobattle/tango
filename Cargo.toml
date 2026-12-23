@@ -51,7 +51,7 @@ bps = { git = "https://github.com/tangobattle/bps" }
 anypad = { git = "https://github.com/bigfarts/anypad" }
 bytemuck = "1"
 byteorder = "1"
-c2rust-bitfields = "0.22"
+bitfield-struct = "0.13"
 chrono = { version = "0.4", default-features = false }
 cpal = "0.18"
 clap = { version = "4", features = ["derive"] }

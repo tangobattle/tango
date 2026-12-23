@@ -13,7 +13,7 @@ bitvec = "1"
 tango-gamesupport-common-dataview = { path = "../tango-gamesupport-common-dataview" }
 image = { workspace = true, features = ["png"] }
 bytemuck = { workspace = true, features = ["derive", "const_zeroed", "min_const_generics"] }
-c2rust-bitfields.workspace = true
+bitfield-struct.workspace = true
 ndarray.workspace = true
 num-traits.workspace = true
 

@@ -268,12 +268,12 @@ impl Assets {
     }
 }
 
-#[repr(transparent)]
-#[derive(bytemuck::AnyBitPattern, Clone, Copy, c2rust_bitfields::BitfieldStruct)]
+#[bitfield_struct::bitfield(u8)]
 struct RawStyle {
-    #[bitfield(name = "element", ty = "u8", bits = "0..=2")]
-    #[bitfield(name = "typ", ty = "u8", bits = "3..=7")]
-    type_and_element: [u8; 1],
+    #[bits(3)]
+    element: u8,
+    #[bits(5)]
+    typ: u8,
 }
 
 /// The style *type* half of a packed style id. BN2's style system is
@@ -291,7 +291,7 @@ pub(crate) enum StyleType {
 
 /// Decode a packed style id's type bits.
 pub(crate) fn style_type(id: u8) -> StyleType {
-    let raw = bytemuck::cast::<_, RawStyle>(id);
+    let raw = RawStyle::from_bits(id);
     match raw.typ() {
         0 => StyleType::Normal,
         1 => StyleType::Guts,
@@ -323,7 +323,7 @@ impl tango_gamesupport_common_dataview::rom::Assets for Assets {
         if id >= super::NUM_STYLES {
             return None;
         }
-        let raw = bytemuck::cast::<_, RawStyle>(id as u8);
+        let raw = RawStyle::from_bits(id as u8);
 
         let region = &self.mapper.get(bytemuck::pod_read_unaligned::<u32>(
             &self.mapper.get(self.offsets.key_items_names_pointer)[..std::mem::size_of::<u32>()],

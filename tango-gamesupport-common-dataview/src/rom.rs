@@ -294,11 +294,8 @@ pub struct EmptyAssets;
 impl Assets for EmptyAssets {}
 
 #[repr(transparent)]
-#[derive(bytemuck::Pod, bytemuck::Zeroable, Clone, Copy, Default, c2rust_bitfields::BitfieldStruct)]
+#[derive(bytemuck::Pod, bytemuck::Zeroable, Clone, Copy, Default)]
 pub struct Bgr555 {
-    #[bitfield(name = "r", ty = "u8", bits = "0..=4")]
-    #[bitfield(name = "g", ty = "u8", bits = "5..=9")]
-    #[bitfield(name = "b", ty = "u8", bits = "10..=14")]
     raw: [u8; 2],
 }
 

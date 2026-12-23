@@ -12,7 +12,7 @@ license = "GPL-3.0-or-later"
 tango-gamesupport-common-dataview = { path = "../tango-gamesupport-common-dataview" }
 image = { workspace = true, features = ["png"] }
 bytemuck = { workspace = true, features = ["derive", "const_zeroed", "min_const_generics"] }
-c2rust-bitfields.workspace = true
+bitfield-struct.workspace = true
 num-traits.workspace = true
 # The NaviCust placement masks are 5x5 grids, as in the GBA crates.
 ndarray.workspace = true

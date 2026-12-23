@@ -48,8 +48,19 @@ struct Chip<'a> {
     assets: &'a Assets,
 }
 
+/// What a chip's effect is like. (Only what is read here has a name.)
+#[bitfield_struct::bitfield(u8)]
+#[derive(bytemuck::AnyBitPattern)]
+struct EffectFlags {
+    #[bits(5)]
+    __: u8,
+    dark: bool,
+    #[bits(2)]
+    __: u8,
+}
+
 #[repr(packed, C)]
-#[derive(bytemuck::AnyBitPattern, Clone, Copy, c2rust_bitfields::BitfieldStruct)]
+#[derive(bytemuck::AnyBitPattern, Clone, Copy)]
 struct RawChip {
     codes: [u8; 4],
     _attack_element: u8,
@@ -58,8 +69,7 @@ struct RawChip {
     element: u8,
     class: u8,
 
-    #[bitfield(name = "dark", ty = "bool", bits = "5..=5")]
-    effect_flags: [u8; 1],
+    effect_flags: EffectFlags,
 
     _counter_settings: u8,
     _attack_family: u8,
@@ -224,7 +234,7 @@ impl<'a> tango_gamesupport_common_dataview::rom::Chip for Chip<'a> {
 
     fn dark(&self) -> bool {
         let raw = self.raw();
-        raw.dark()
+        raw.effect_flags.dark()
     }
 
     fn mb(&self) -> u8 {

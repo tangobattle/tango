@@ -1303,12 +1303,14 @@ pub struct ChipsView<S> {
 
 /// One folder chip slot, as the save stores it — the GBA game's packed
 /// id/code halfword unchanged.
-#[repr(transparent)]
-#[derive(bytemuck::AnyBitPattern, bytemuck::NoUninit, Clone, Copy, Default, c2rust_bitfields::BitfieldStruct)]
+/// (Kept as the save's own bytes, so it has no alignment of its own.)
+#[bitfield_struct::bitfield(u16, repr = [u8; 2], from = u16::to_le_bytes, into = u16::from_le_bytes)]
+#[derive(bytemuck::AnyBitPattern, bytemuck::NoUninit)]
 struct RawChip {
-    #[bitfield(name = "id", ty = "u16", bits = "0..=8")]
-    #[bitfield(name = "code", ty = "u16", bits = "9..=15")]
-    id_and_code: [u8; 2],
+    #[bits(9)]
+    id: u16,
+    #[bits(7)]
+    code: u16,
 }
 const _: () = assert!(std::mem::size_of::<RawChip>() == 0x2);
 
@@ -1394,14 +1396,15 @@ impl<S: std::ops::DerefMut<Target = Save>> tango_gamesupport_common_dataview::sa
         if folder_index >= NUM_FOLDERS || chip_index >= 30 || chip.id > 0x1ff {
             return false;
         }
+        // (Refused, rather than cut to fit.)
+        let raw = u16::try_from(chip.id)
+            .ok()
+            .and_then(|id| RawChip::new().with_id_checked(id).ok())
+            .and_then(|raw| raw.with_code_checked(chip.code as u16).ok());
+        let Some(raw) = raw else { return false };
         self.save.active_mut()[FOLDER_OFFSET + (folder_index * 30 + chip_index) * std::mem::size_of::<RawChip>()..]
             [..std::mem::size_of::<RawChip>()]
-            .copy_from_slice(bytemuck::bytes_of(&{
-                let mut raw = RawChip::default();
-                raw.set_id(chip.id as u16);
-                raw.set_code(chip.code as u16);
-                raw
-            }));
+            .copy_from_slice(bytemuck::bytes_of(&raw));
         true
     }
 

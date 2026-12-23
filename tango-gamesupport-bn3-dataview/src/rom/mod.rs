@@ -106,8 +106,17 @@ struct Chip<'a> {
     assets: &'a Assets,
 }
 
+#[bitfield_struct::bitfield(u8)]
+#[derive(bytemuck::AnyBitPattern)]
+struct ChipFlags {
+    mega: bool,
+    giga: bool,
+    #[bits(6)]
+    __: u8,
+}
+
 #[repr(packed, C)]
-#[derive(bytemuck::AnyBitPattern, Clone, Copy, c2rust_bitfields::BitfieldStruct)]
+#[derive(bytemuck::AnyBitPattern, Clone, Copy)]
 struct RawChip {
     codes: [u8; 6],
     element: u8,
@@ -120,9 +129,7 @@ struct RawChip {
     library_number: u16,
     _unk_0e: [u8; 3],
 
-    #[bitfield(name = "giga", ty = "bool", bits = "1..=1")]
-    #[bitfield(name = "mega", ty = "bool", bits = "0..=0")]
-    flags: [u8; 1],
+    flags: ChipFlags,
 
     icon_ptr: u32,
     image_ptr: u32,
@@ -269,9 +276,9 @@ impl<'a> tango_gamesupport_common_dataview::rom::Chip for Chip<'a> {
 
     fn class(&self) -> tango_gamesupport_common_dataview::rom::ChipClass {
         let raw = self.raw();
-        if raw.giga() {
+        if raw.flags.giga() {
             tango_gamesupport_common_dataview::rom::ChipClass::Giga
-        } else if raw.mega() {
+        } else if raw.flags.mega() {
             tango_gamesupport_common_dataview::rom::ChipClass::Mega
         } else {
             tango_gamesupport_common_dataview::rom::ChipClass::Standard
@@ -453,12 +460,12 @@ impl Assets {
     }
 }
 
-#[repr(transparent)]
-#[derive(bytemuck::AnyBitPattern, Clone, Copy, c2rust_bitfields::BitfieldStruct)]
+#[bitfield_struct::bitfield(u8)]
 struct RawStyle {
-    #[bitfield(name = "element", ty = "u8", bits = "0..=2")]
-    #[bitfield(name = "typ", ty = "u8", bits = "3..=7")]
-    type_and_element: [u8; 1],
+    #[bits(3)]
+    element: u8,
+    #[bits(5)]
+    typ: u8,
 }
 
 /// The style *type* half of a packed style id. BN3's style system is
@@ -478,7 +485,7 @@ pub(crate) enum StyleType {
 
 /// Decode a packed style id's type bits.
 pub(crate) fn style_type(id: u8) -> StyleType {
-    let raw = bytemuck::cast::<_, RawStyle>(id);
+    let raw = RawStyle::from_bits(id);
     match raw.typ() {
         0 => StyleType::Normal,
         1 => StyleType::Guts,
@@ -493,7 +500,7 @@ pub(crate) fn style_type(id: u8) -> StyleType {
 }
 
 pub(super) fn extra_ncp_color(id: u8) -> Option<tango_gamesupport_common_dataview::rom::NavicustPartColor> {
-    let raw = bytemuck::cast::<_, RawStyle>(id);
+    let raw = RawStyle::from_bits(id);
     Some(match raw.typ() {
         1 => tango_gamesupport_common_dataview::rom::NavicustPartColor::Red,
         2 => tango_gamesupport_common_dataview::rom::NavicustPartColor::Blue,
@@ -562,7 +569,7 @@ impl tango_gamesupport_common_dataview::rom::Assets for Assets {
         if id >= super::NUM_STYLES {
             return None;
         }
-        let raw = bytemuck::cast::<_, RawStyle>(id as u8);
+        let raw = RawStyle::from_bits(id as u8);
 
         let region = &self.mapper.get(bytemuck::pod_read_unaligned::<u32>(
             &self.mapper.get(self.offsets.key_items_names_pointer)[..std::mem::size_of::<u32>()],

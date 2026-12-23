@@ -4,13 +4,21 @@ pub enum Command {
     EreaderDescription(EreaderDescriptionCommand),
 }
 
+#[bitfield_struct::bitfield(u8)]
+#[derive(bytemuck::AnyBitPattern)]
+pub struct PrintVarParams {
+    #[bits(2)]
+    __: u8,
+    #[bits(4)]
+    pub min_length: u8,
+    pub pad_zeros: bool,
+    pub pad_left: bool,
+}
+
 #[repr(packed, C)]
-#[derive(bytemuck::AnyBitPattern, Clone, Copy, c2rust_bitfields::BitfieldStruct)]
+#[derive(bytemuck::AnyBitPattern, Clone, Copy)]
 pub struct PrintVarCommand {
-    #[bitfield(name = "min_length", ty = "u8", bits = "2..=5")]
-    #[bitfield(name = "pad_zeros", ty = "bool", bits = "6..=6")]
-    #[bitfield(name = "pad_left", ty = "bool", bits = "7..=7")]
-    pub params: [u8; 1],
+    pub params: PrintVarParams,
     pub buffer: u8,
 }
 const _: () = assert!(std::mem::size_of::<PrintVarCommand>() == 0x2);

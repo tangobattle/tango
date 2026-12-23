@@ -14,7 +14,6 @@ tango-patch = { workspace = true, features = ["package", "index"] }
 tango-gamesupport = { path = "../tango-gamesupport" }
 bytemuck = { workspace = true, features = ["derive", "const_zeroed"] }
 byteorder.workspace = true
-c2rust-bitfields.workspace = true
 image.workspace = true
 itertools.workspace = true
 ndarray.workspace = true
