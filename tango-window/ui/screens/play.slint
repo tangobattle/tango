@@ -682,13 +682,20 @@ component WidePlay inherits Rectangle {
         Button {
             height: 52px;
             pad: root.close ? 12px : 18px;
-            least: root.close ? 150px : 180px;
-            kind: ButtonKind.main;
-            font-size: 20px;
-            text: Tr.up("play-fight");
-            enabled: PlayView.can-fight;
-            nav: Control.fight;
+            text: Tr.up("play-training");
+            enabled: PlayView.can-play;
+            nav: Control.training;
         }
+
+        Button {
+            height: 52px;
+            pad: root.close ? 12px : 18px;
+            text: Tr.up("play-solo");
+            enabled: PlayView.can-play;
+            nav: Control.solo;
+        }
+
+        Rectangle { horizontal-stretch: 1; }
 
         // (As wide as a code needs, or what the words beside it leave.)
         Field {
@@ -702,22 +709,15 @@ component WidePlay inherits Rectangle {
             nav: Control.link;
         }
 
-        Rectangle { horizontal-stretch: 1; }
-
         Button {
             height: 52px;
             pad: root.close ? 12px : 18px;
-            text: Tr.up("play-training");
-            enabled: PlayView.can-play;
-            nav: Control.training;
-        }
-
-        Button {
-            height: 52px;
-            pad: root.close ? 12px : 18px;
-            text: Tr.up("play-solo");
-            enabled: PlayView.can-play;
-            nav: Control.solo;
+            least: root.close ? 150px : 180px;
+            kind: ButtonKind.main;
+            font-size: 20px;
+            text: Tr.up("play-fight");
+            enabled: PlayView.can-fight;
+            nav: Control.fight;
         }
     }
 }
@@ -944,7 +944,9 @@ component PhonePlay inherits Rectangle {
         if root.lobby && LobbyView.page == 0: LobbyColumn {
             vertical-stretch: 1;
         }
-        if !root.lobby || LobbyView.page == 1: GameButton {
+        // (The game is settled once there is a lobby: one that doesn't match
+        // the opponent's ends it.)
+        if !root.lobby: GameButton {
             height: 56px;
         }
         if !root.lobby || LobbyView.page == 1: PhoneSetup {

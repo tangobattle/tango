@@ -381,17 +381,15 @@ export component LobbyColumn inherits Rectangle {
     }
 }
 
-// Ready (or not), what the match is waiting on, and Leave.
+// Leave, what the match is waiting on, and Ready (or not) at the right,
+// where Fight was.
 export component LobbyActions inherits HorizontalLayout {
     spacing: 12px;
     Button {
         height: 52px;
-        least: Theme.phone ? 160px : 180px;
-        kind: LobbyView.ready-on ? ButtonKind.plain : ButtonKind.main;
-        font-size: 20px;
-        text: LobbyView.ready-text;
-        enabled: LobbyView.can-ready;
-        nav: Control.lobby-ready;
+        kind: ButtonKind.danger;
+        text: Tr.up("play-cancel");
+        nav: Control.lobby-leave;
     }
 
     // (On a phone held upright it is over them.)
@@ -404,6 +402,7 @@ export component LobbyActions inherits HorizontalLayout {
         color: LobbyView.verdict-bad ? Theme.bad : Theme.soft;
         font-size: 13px;
         wrap: word-wrap;
+        horizontal-alignment: right;
         vertical-alignment: center;
     }
 
@@ -415,8 +414,11 @@ export component LobbyActions inherits HorizontalLayout {
 
     Button {
         height: 52px;
-        kind: ButtonKind.danger;
-        text: Tr.up("play-cancel");
-        nav: Control.lobby-leave;
+        least: Theme.phone ? 160px : 180px;
+        kind: LobbyView.ready-on ? ButtonKind.plain : ButtonKind.main;
+        font-size: 20px;
+        text: LobbyView.ready-text;
+        enabled: LobbyView.can-ready;
+        nav: Control.lobby-ready;
     }
 }
