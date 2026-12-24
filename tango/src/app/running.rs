@@ -924,6 +924,7 @@ impl App {
     /// Back from the settings to the game, its menu open as it was left.
     pub(super) fn back_to_game(&mut self) {
         self.close();
+        self.close_about();
         let shell = self.ui.global::<Shell>();
         shell.set_in_game(false);
         if self.playing.is_none() {

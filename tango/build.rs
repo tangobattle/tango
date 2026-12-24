@@ -1,5 +1,7 @@
 extern crate embed_resource;
 
+use tayne_build::licenses::{self, Font};
+
 fn generate_rc(icon: &str) -> Result<String, Box<dyn std::error::Error>> {
     let major = std::env::var("CARGO_PKG_VERSION_MAJOR")?;
     let minor = std::env::var("CARGO_PKG_VERSION_MINOR")?;
@@ -33,6 +35,40 @@ END
     ))
 }
 
+/// The fonts the UI bundles (`tango-ui/fonts`), each with its license.
+const FONTS: &[Font] = &[
+    Font {
+        name: "Chakra Petch",
+        license: "OFL-1.1",
+        files: &["../tango-ui/fonts/chakra-petch/OFL.txt"],
+    },
+    Font {
+        name: "Corporate Logo",
+        license: "OFL-1.1",
+        files: &["../tango-ui/fonts/corporate-logo/OFL.txt"],
+    },
+    Font {
+        name: "M PLUS 1 Code",
+        license: "OFL-1.1",
+        files: &["../tango-ui/fonts/mplus1code/OFL.txt"],
+    },
+    Font {
+        name: "Noto Emoji",
+        license: "OFL-1.1",
+        files: &["../tango-ui/fonts/NotoEmoji-OFL.txt"],
+    },
+    Font {
+        name: "Noto Sans",
+        license: "Apache-2.0",
+        files: &["../tango-ui/fonts/NotoSans-LICENSE.txt"],
+    },
+    Font {
+        name: "Noto Sans CJK",
+        license: "OFL-1.1",
+        files: &["../tango-ui/fonts/NotoSansCJK-OFL.txt"],
+    },
+];
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let target_os = std::env::var("CARGO_CFG_TARGET_OS")?;
 
@@ -45,6 +81,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else if std::env::var("CARGO_CFG_TARGET_ARCH")? != "wasm32" {
         println!("cargo:rustc-cfg=desktop");
     }
+
+    licenses::write("tango", FONTS);
 
     if target_os == "windows" {
         // The icon (src/icon.png at 16, 32, 128 and 256 pixels, made with

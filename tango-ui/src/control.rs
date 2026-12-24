@@ -178,7 +178,10 @@ impl Control {
             | C::BarStep
             | C::BarSwap
             | C::BarView => Part::Bar,
-            C::Sections
+            C::AboutList
+            | C::AboutPage
+            | C::AboutText
+            | C::Sections
             | C::SettingsAbout
             | C::SettingsAccent
             | C::SettingsAddFiles
@@ -199,7 +202,6 @@ impl Control {
             | C::SettingsPrerelease
             | C::SettingsRelay
             | C::SettingsResume
-            | C::SettingsShowOpponentSetup
             | C::SettingsStreamerMode
             | C::SettingsTheme
             | C::SettingsUiScale
@@ -223,7 +225,8 @@ impl Control {
             | Control::LobbyMatchType
             | Control::LobbySuggest => Some(Control::LobbyColumn),
             // (On the bar over the page.)
-            Control::Sections | Control::SettingsResume => None,
+            Control::AboutList | Control::Sections | Control::SettingsResume => None,
+            Control::AboutText => Some(Control::AboutPage),
             _ if self.part() == Some(Part::Settings) => Some(Control::SettingsPage),
             _ => None,
         }

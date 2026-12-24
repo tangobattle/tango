@@ -1,6 +1,7 @@
 //! The app: what is on the screen, and what a key, a click or a finished
 //! piece of work does to it.
 
+mod about;
 mod analysis;
 mod edit;
 mod fight;
@@ -17,6 +18,7 @@ mod settings;
 mod update;
 mod welcome;
 
+use crate::bindings::Button;
 use crate::config::Config;
 use crate::i18n::{self, Script};
 use crate::input::{self, Action, Pads};
@@ -38,6 +40,7 @@ use tango_library::{game, save};
 use tango_ui::Part;
 use tango_ui::{Control, Hint, PadButton, PickRow, Screen, Shell, Sign, Theme, Tr};
 use tango_window::{AppWindow, GameTile, LobbyView, PlayState, PlayView, SaveRow, Stat};
+use tayne::input::Bound;
 use web_time::Instant;
 
 /// How often the repository is asked for new patches.
@@ -191,6 +194,7 @@ pub struct App {
     link_open: bool,
     /// What is held on the settings, for the bindings to show.
     settings_held: tayne::input::Down,
+    about: about::About,
 }
 
 impl App {
@@ -267,6 +271,7 @@ impl App {
                 welcome_name: String::new(),
                 link_open: false,
                 settings_held: Default::default(),
+                about: Default::default(),
             })
         });
         wire(&app);
@@ -508,6 +513,7 @@ impl App {
     fn show(&mut self) {
         self.ui.global::<Shell>().set_screen(self.screen);
         self.show_settings();
+        self.show_about();
         self.show_patches();
         self.show_replays();
         self.show_saves();
@@ -813,6 +819,13 @@ impl App {
         }
         if self.screen == Screen::Settings {
             self.show_section();
+            self.show_software_seen();
+        }
+        // (Away from the row that asks for a key, it asks no more.)
+        if let (Some(button), Some(key), Over::Nothing) = (self.capturing, &self.settled, &self.over) {
+            if key.id != Control::SettingsBinding || Button::ALL.get(key.index as usize) != Some(&button) {
+                self.stop_capture();
+            }
         }
         if matches!(self.over, Over::Games) {
             self.show_seen();
@@ -1078,6 +1091,7 @@ impl App {
             Action::Go(dir @ (Direction::Up | Direction::Down)) if free_bar => {
                 self.step_speed(if dir == Direction::Up { 1 } else { -1 })
             }
+            Action::Go(dir @ (Direction::Up | Direction::Down)) if self.reading_software() => self.scroll_software(dir),
             Action::Go(dir) => {
                 let did = self.nav.go(&self.ui, dir);
                 self.did(did);
@@ -1184,6 +1198,9 @@ impl App {
             self.nav.let_go();
             return;
         }
+        if matches!(self.over, Over::Nothing) && self.about_back() {
+            return;
+        }
         // (The settings from a game go back to it, its menu as it was.)
         if self.screen == Screen::Settings && self.playing.is_some() && matches!(self.over, Over::Nothing) {
             self.back_to_game();
@@ -1246,6 +1263,7 @@ impl App {
         if self.replays.render.open {
             self.close_render();
         }
+        self.close_about();
         self.ui.global::<Shell>().set_detail(false);
         if self.screen == screen {
             // (Its tab chosen again: what it shows is read again.)
@@ -2142,7 +2160,7 @@ fn wire(app: &Rc<RefCell<App>>) {
         }
     };
     ui.global::<tango_window::PatchesView>().on_link(follow);
-    ui.global::<tango_window::SettingsView>().on_link(follow);
+    ui.global::<tango_window::AboutView>().on_link(follow);
     let me = Rc::downgrade(app);
     ui.global::<tango_window::ReplaysView>()
         .on_chart_hover(move |at, x| with(&me, move |app| app.chart_hover(at, x)));

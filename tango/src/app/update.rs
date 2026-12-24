@@ -153,9 +153,9 @@ impl App {
     pub(super) fn version_text(&self) -> String {
         let lang = &self.config.language;
         let current = env!("CARGO_PKG_VERSION");
-        let mut text = t!(lang, "updater-current-version", version = format!("v{current}"));
+        let mut text = format!("v{current}");
         let latest = match (&self.update.status, &self.update.skipped) {
-            (Status::UpToDate, _) => Some(t!(lang, "updater-up-to-date", version = current)),
+            (Status::UpToDate, _) => return t!(lang, "updater-up-to-date", version = current),
             (_, Some(version)) => Some(format!("v{version}")),
             _ => None,
         };

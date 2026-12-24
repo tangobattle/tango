@@ -1,0 +1,268 @@
+// About, in the settings' place: Tango and its version, Slint's "Made with
+// Slint", and a list, who made Tango and then the fonts and the software it is
+// made of, with the credits or the license of the one chosen beside it.
+
+import { AboutSlint, Palette } from "std-widgets.slint";
+import { Theme, Tr } from "@tango_ui";
+import { Control, Focusable } from "@tango_ui";
+import { Shell } from "@tango_ui";
+import { BackTitle, GroupTitle, Heading, ListView, Note, PanelBack, RowBack, RowTouch, ScrollPage, Value } from "@tango_ui";
+
+// A row of the list.
+export struct SoftwareRow {
+    name: string,
+    // Its version, or that it is a font. The credits have none.
+    version: string,
+    license: string,
+    repository: string,
+}
+
+// A piece of the chosen one's license: a license file's name over its text,
+// or a paragraph of that text.
+export struct LicensePart {
+    heading: bool,
+    text: string,
+}
+
+export global AboutView {
+    in property <string> version;
+    // The credits, then the fonts and the packages.
+    in property <[SoftwareRow]> rows;
+    in property <int> chosen;
+    in property <styled-text> credits;
+    in property <[LicensePart]> parts;
+    callback link(string);
+}
+
+component SoftwareRowView inherits Rectangle {
+    in property <SoftwareRow> software;
+    in property <int> index;
+    RowBack {
+        hover: touch.has-hover;
+    }
+
+    HorizontalLayout {
+        x: 12px;
+        y: 5px;
+        width: parent.width - 24px;
+        height: 20px;
+        spacing: 8px;
+        Value {
+            text: root.software.name;
+            horizontal-stretch: 0;
+        }
+
+        Text {
+            text: root.software.version;
+            color: Theme.muted;
+            font-family: Theme.mono;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+
+    Text {
+        x: 12px;
+        y: 25px;
+        width: parent.width - 24px;
+        height: 16px;
+        text: root.software.license;
+        color: Theme.muted;
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    touch := RowTouch {
+        nav: Control.about-list;
+        nav-index: root.index;
+    }
+}
+
+// The chosen one: what it is, over its license; or the credits.
+component Reading inherits Rectangle {
+    property <SoftwareRow> software: AboutView.rows[AboutView.chosen];
+    property <bool> credits: AboutView.chosen == 0;
+    property <length> head: root.credits ? 40px : 78px;
+    Heading {
+        width: parent.width;
+        height: 28px;
+        y: 0;
+        text: root.software.name;
+        letter-spacing: 0px;
+    }
+
+    Note {
+        y: 30px;
+        width: parent.width;
+        height: 20px;
+        text: root.credits ? "" : root.software.version + " · " + root.software.license;
+        wrap: no-wrap;
+        overflow: elide;
+    }
+
+    Text {
+        y: 50px;
+        width: parent.width;
+        height: 18px;
+        text: root.software.repository;
+        color: Theme.muted;
+        font-family: Theme.mono;
+        font-size: 11px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    // (The focus's own stop: Up and Down scroll what is read, from the app.
+    // It is under it, which has the pointer.)
+    Focusable {
+        y: root.head;
+        height: parent.height - root.head;
+        nav: Control.about-text;
+    }
+
+    // (Made anew for each, so each is read from its top.)
+    for row in [AboutView.chosen]: page := ScrollPage {
+        y: root.head;
+        width: parent.width;
+        height: parent.height - root.head;
+        nav: Control.about-page;
+        content-height: row == 0 ? credits.preferred-height : AboutView.parts.length == 0 ? none.preferred-height : text.preferred-height;
+        credits := StyledText {
+            visible: row == 0;
+            x: 0;
+            y: 0;
+            width: page.view-width - 8px;
+            text: AboutView.credits;
+            default-color: Theme.soft;
+            default-font-size: 14px;
+            link-color: Theme.action;
+            link-clicked(url) => {
+                AboutView.link(url);
+            }
+        }
+
+        none := Text {
+            visible: row != 0 && AboutView.parts.length == 0;
+            x: 0;
+            y: 0;
+            width: page.view-width - 8px;
+            text: Tr.t("about-no-license-file");
+            color: Theme.muted;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+
+        text := VerticalLayout {
+            x: 0;
+            y: 0;
+            width: page.view-width - 8px;
+            height: self.preferred-height;
+            spacing: 10px;
+            for part in AboutView.parts: Text {
+                text: part.text;
+                color: part.heading ? Theme.muted : Theme.soft;
+                font-family: part.heading ? Theme.display : Theme.mono;
+                font-size: 12px;
+                font-weight: part.heading ? 700 : 400;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+// (With no room for both, as on a phone, the list has the whole width, and
+// what is chosen in it takes its place.)
+export component AboutPage inherits Rectangle {
+    property <bool> listed: Theme.panes || !Shell.detail;
+    property <length> left: Theme.list-width(self.width);
+    property <length> panel-x: Theme.margin + root.left + Theme.gutter;
+    // There is height for the app's name and Slint's over the list.
+    property <bool> tall: self.height >= 520px;
+    property <length> list-y: Theme.edge + 44px + (root.tall ? 212px : 8px);
+
+    init => {
+        // (Slint's logo is drawn for the one or the other.)
+        Palette.color-scheme = Theme.ground.to-hsv().value > 0.5 ? ColorScheme.light : ColorScheme.dark;
+    }
+
+    BackTitle {
+        x: Theme.margin;
+        y: Theme.edge - 6px;
+        width: root.left;
+        text: Tr.up("settings-section-about");
+    }
+
+    if root.listed && root.tall: Rectangle {
+        x: Theme.margin;
+        y: Theme.edge + 48px;
+        width: root.left;
+        height: 208px;
+        Heading {
+            y: 0;
+            width: parent.width;
+            height: 32px;
+            text: "Tango";
+            font-size: 28px;
+        }
+
+        Note {
+            y: 34px;
+            width: parent.width;
+            height: 20px;
+            text: AboutView.version + " · GNU General Public License 3.0";
+            wrap: no-wrap;
+            overflow: elide;
+        }
+
+        // (Its own padding is 12 each way: its logo starts where the text
+        // does.)
+        AboutSlint {
+            x: -12px;
+            y: 54px;
+            width: 128px;
+            height: 104px;
+        }
+
+        GroupTitle {
+            y: 164px;
+            width: parent.width;
+            text: Tr.up("settings-about-made-with");
+        }
+    }
+
+    if root.listed: list := ListView {
+        x: Theme.margin;
+        y: root.list-y;
+        width: root.left;
+        height: parent.height - self.y - Theme.edge;
+        nav: Control.about-list;
+        count: AboutView.rows.length;
+        row-height: 46px;
+        chosen: Theme.panes ? AboutView.chosen : -1;
+        for slot in list.shown: SoftwareRowView {
+            property <int> at: list.first + slot;
+            y: self.at * list.pitch;
+            width: list.row-width;
+            height: list.row-height;
+            software: AboutView.rows[self.at];
+            index: self.at;
+        }
+    }
+
+    if Theme.panes: PanelBack {
+        x: root.panel-x;
+        y: Theme.edge;
+        width: parent.width - self.x - Theme.margin;
+        height: parent.height - 2 * Theme.edge;
+    }
+
+    if Theme.panes || !root.listed: Reading {
+        x: Theme.panes ? root.panel-x + 20px : Theme.margin;
+        y: Theme.panes ? Theme.edge + 16px : Theme.edge + 48px;
+        width: parent.width - self.x - Theme.margin - (Theme.panes ? 14px : 0px);
+        height: parent.height - self.y - Theme.edge - (Theme.panes ? 14px : 0px);
+    }
+}

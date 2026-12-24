@@ -197,9 +197,11 @@ gamesupport-all = [
 [lints]
 workspace = true
 
-# Windows: the exe's icon and version (`build.rs`).
+# Windows: the exe's icon and version; and what the app is made of, for About
+# (`build.rs`).
 [build-dependencies]
 embed-resource = "1"
+tayne-build.workspace = true
 
 # cpal takes `windows` and `windows-core` as two
 # dependencies, which cargo can land on two generations of; this keeps

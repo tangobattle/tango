@@ -1,12 +1,14 @@
 // Settings: one scrolling page, and a list at its left that jumps to a
 // section and marks the one the focus is in. Each row is a name, and a
 // control of one width beside it. A console's button is bound by asking
-// for the key or the pad's button to bind.
+// for the key or the pad's button to bind. The credits and the licenses are
+// a page of their own (`about.slint`), in this one's place.
 
 import { Host, Theme, Tr } from "@tango_ui";
 import { Control, Focusable } from "@tango_ui";
 import { Button, Check, Field, GroupTitle, ListView, PanelBack, Picker, Row, RowBack, ScrollPage, Slider, Value } from "@tango_ui";
 import { BindingCap, BindingRow } from "@tayne/bindings.slint";
+import { AboutPage } from "about.slint";
 
 // One of the console's buttons and what presses it.
 export struct Binding {
@@ -43,11 +45,10 @@ export global SettingsView {
     in property <int> capturing: -1;
     in property <string> matchmaking;
     in property <string> relay;
-    in property <bool> show-opponent-setup;
     in property <bool> prerelease;
     in property <string> version;
-    in property <styled-text> credits;
-    callback link(string);
+    // About is shown in the page's place.
+    in property <bool> about;
 }
 
 // A setting: its name, and its control beside it; on a phone, a control that
@@ -92,7 +93,7 @@ component Switch inherits VerticalLayout {
     }
 }
 
-export component SettingsScreen inherits Rectangle {
+component SettingsPage inherits Rectangle {
     if Theme.panes: sections := ListView {
         x: Theme.margin;
         y: Theme.edge;
@@ -331,16 +332,14 @@ export component SettingsScreen inherits Rectangle {
                     nav: Control.settings-relay;
                 }
             }
-            Setting {
-                name: Tr.t("settings-show-opponent-setup");
-                narrow: true;
-                Switch {
-                    checked: SettingsView.show-opponent-setup;
-                    nav: Control.settings-show-opponent-setup;
-                }
-            }
 
             GroupTitle { text: Tr.up("settings-section-about"); }
+            Setting {
+                name: Tr.t("play-version");
+                Value {
+                    text: SettingsView.version;
+                }
+            }
             if !Host.sandboxed: Setting {
                 name: Tr.t("settings-allow-prerelease-upgrades");
                 // (A long name, in two lines.)
@@ -351,31 +350,20 @@ export component SettingsScreen inherits Rectangle {
                     nav: Control.settings-prerelease;
                 }
             }
-            Text {
-                text: SettingsView.version;
-                color: Theme.text;
-                font-family: Theme.display;
-                font-size: 16px;
-                font-weight: 700;
-            }
-            Rectangle {
-                // (The page can be scrolled down to the end of this.)
-                height: credits.preferred-height + 16px;
-                credits := StyledText {
-                    y: 8px;
-                    width: parent.width;
-                    text: SettingsView.credits;
-                    default-color: Theme.soft;
-                    default-font-size: 13px;
-                    link-color: Theme.action;
-                    link-clicked(url) => {
-                        SettingsView.link(url);
-                    }
-                }
-                about := Focusable {
+            Setting {
+                name: Tr.t("settings-about-made-with");
+                narrow: true;
+                Button {
+                    text: Tr.up("settings-about-show");
                     nav: Control.settings-about;
                 }
             }
         }
     }
+}
+
+// The settings, or About in their place.
+export component SettingsScreen inherits Rectangle {
+    if !SettingsView.about: SettingsPage { }
+    if SettingsView.about: AboutPage { }
 }

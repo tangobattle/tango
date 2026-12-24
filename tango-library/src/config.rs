@@ -117,6 +117,15 @@ impl Config {
     pub fn saves_path(&self) -> std::path::PathBuf {
         self.data_path.join("saves")
     }
+    /// The configured matchmaking server, or the default when the setting
+    /// is blank, as [`patch_repo_url`](Self::patch_repo_url) has it.
+    pub fn matchmaking_url(&self) -> String {
+        if self.matchmaking_endpoint.is_empty() {
+            DEFAULT_MATCHMAKING_ENDPOINT.to_string()
+        } else {
+            self.matchmaking_endpoint.clone()
+        }
+    }
     /// The configured patch repo, or the default when the setting is
     /// blank (which is how the settings field spells "use the default").
     pub fn patch_repo_url(&self) -> String {
@@ -268,5 +277,19 @@ mod tests {
         assert_eq!(config.last_family.as_deref(), Some("bn6"));
         assert!(config.favorite_patches.contains("exe6_pvp"));
         assert_eq!(config.matchmaking_endpoint, DEFAULT_MATCHMAKING_ENDPOINT);
+    }
+
+    /// A blank server is the default, as a blank repository is.
+    #[test]
+    fn a_blank_address_is_the_default() {
+        let mut config = Config {
+            matchmaking_endpoint: String::new(),
+            patch_repo: String::new(),
+            ..Default::default()
+        };
+        assert_eq!(config.matchmaking_url(), DEFAULT_MATCHMAKING_ENDPOINT);
+        assert_eq!(config.patch_repo_url(), DEFAULT_PATCH_REPO);
+        config.matchmaking_endpoint = "wss://example.invalid".into();
+        assert_eq!(config.matchmaking_url(), "wss://example.invalid");
     }
 }

@@ -73,7 +73,7 @@ impl App {
             LinkIdent::Matchmaking(link_code) => {
                 let params = MatchmakingParams {
                     link_code,
-                    endpoint: self.config.library.matchmaking_endpoint.clone(),
+                    endpoint: self.config.library.matchmaking_url(),
                     use_relay: self.config.host.relay_mode.use_relay(),
                 };
                 let (cancel, progress) = self.fight.state.begin_matchmaking(&params);
@@ -192,9 +192,6 @@ impl App {
                 Ok(running) => {
                     app.begin(running);
                     app.show_warnings();
-                    if app.config.host.show_opponent_setup && app.fight.setups[1].is_some() {
-                        app.keep_setups(true);
-                    }
                 }
                 Err(e) => {
                     log::error!("the match didn't start: {e}");
