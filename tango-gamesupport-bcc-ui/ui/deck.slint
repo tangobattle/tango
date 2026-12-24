@@ -11,7 +11,7 @@ import { BuildData, BuildLineRow, ChipCell, FolderView } from "@tango_gamesuppor
 import { WordButton } from "@tayne/controls.slint";
 import { DropGap } from "@tayne/dragged.slint";
 import { Flash } from "@tayne/motion.slint";
-import { FolderCountBox, FolderDrag, LibraryPane } from "@tayne-battlenetwork/folder.slint";
+import { FolderCountBox, FolderDrag, FolderMark, LibraryPane } from "@tayne-battlenetwork/folder.slint";
 import { ChipStrip, ChipTone, LiftedRow } from "@tayne-battlenetwork/parts.slint";
 
 // Where a card of the deck sits: its column (the navi's first, with R
@@ -287,7 +287,7 @@ export component DeckLines inherits VerticalLayout {
 // where it is.)
 component DeckSlot inherits DeckCard {
     in property <int> index;
-    chosen: root.index == FolderView.marked;
+    chosen: root.index == FolderMark.marked;
     hover: hit.has-hover && !Drag.on;
     opacity: FolderDrag.on && Drag.from == root.index ? 0.35 : 1;
     hit := Focusable {
@@ -328,7 +328,7 @@ export component DeckEdit inherits Rectangle {
         y: root.top;
         width: root.pane-width - 24px;
         height: 44px;
-        text: Skin.upper(FolderView.title);
+        text: Skin.upper(FolderMark.title);
         color: FolderView.in-library ? Skin.muted : Skin.cursor;
     }
 
