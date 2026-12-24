@@ -93,22 +93,13 @@ export global Shell {
 }
 
 export component Ground inherits Rectangle {
-    background: @linear-gradient(180deg, Theme.ground 0%, Theme.ground-foot 100%);
-    clip: true;
-    Rectangle {
-        x: parent.width * 0.88 - self.width / 2;
-        y: parent.height * -0.1 - self.height / 2;
-        width: max(parent.width, parent.height) * 1.7;
-        height: self.width;
-        background: @radial-gradient(circle, Theme.glow 0%, Theme.glow.with-alpha(0) 62%);
-    }
-
+    background: Theme.ground;
     Image {
         width: 100%;
         height: 100%;
         source: @image-url("icons/ground.svg");
         image-fit: cover;
-        colorize: Theme.pattern;
+        opacity: 0.55;
     }
 }
 

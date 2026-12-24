@@ -29,9 +29,20 @@ pub fn picture(image: &image::RgbaImage) -> Image {
 /// A build's page as two columns of lines, under its counts.
 pub fn lines(data: &mut BuildData, counts: Vec<BuildCount>, left: Vec<BuildLine>, right: Vec<BuildLine>) {
     data.counts = list(counts);
-    data.left = list(left);
-    data.right = list(right);
+    data.left = list(sectioned(left));
+    data.right = list(sectioned(right));
     data.page = BuildPage::Lines;
+}
+
+/// A column's lines, each told how many titles are over it, not counting its
+/// own: there is a space over each title but the first.
+fn sectioned(mut lines: Vec<BuildLine>) -> Vec<BuildLine> {
+    let mut titles = 0;
+    for line in &mut lines {
+        titles += line.title as i32;
+        line.section = (titles - 1).max(0);
+    }
+    lines
 }
 
 /// A build's page as patch cards, under its counts.

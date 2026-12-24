@@ -76,11 +76,12 @@ impl CountsPage {
         let mut lines = vec![];
         let mut row = 0;
         self.dealt.clear();
-        for section in sections(lang, model) {
+        for (nth, section) in sections(lang, model).into_iter().enumerate() {
             lines.push(PlaceLine {
                 title: true,
                 text: section.title.into(),
                 row: row as i32,
+                section: nth as i32,
                 ..Default::default()
             });
             row += 1;
@@ -95,6 +96,7 @@ impl CountsPage {
                     place: self.dealt.len() as i32,
                     column: (at % columns) as i32,
                     row: (row + at / columns) as i32,
+                    section: nth as i32,
                     ..Default::default()
                 });
                 self.dealt.push(*chip);
