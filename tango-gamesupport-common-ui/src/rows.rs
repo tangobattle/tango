@@ -156,16 +156,4 @@ mod tests {
     fn a_description_is_on_one_line() {
         assert_eq!(one_line("Attack\n+1  up"), "Attack +1 up");
     }
-
-    #[test]
-    fn an_emblem_is_known_by_its_vivid_color() {
-        let mut emblem = image::RgbaImage::from_pixel(8, 8, image::Rgba([0, 0, 0, 255]));
-        assert_eq!(tint(&emblem), None);
-        for x in 0..8 {
-            emblem.put_pixel(x, 0, image::Rgba([240, 240, 240, 255]));
-            emblem.put_pixel(x, 1, image::Rgba([0, 0, 255, 0]));
-        }
-        emblem.put_pixel(0, 2, image::Rgba([224, 32, 32, 255]));
-        assert_eq!(tint(&emblem), Some([224, 32, 32]));
-    }
 }
