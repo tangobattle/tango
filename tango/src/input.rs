@@ -4,6 +4,7 @@ use crate::nav::Direction;
 use i_slint_backend_winit::winit::event::KeyEvent;
 use i_slint_backend_winit::winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 pub use tango_gamesupport_common_ui::edit::EditKey;
+use tayne::input::Moves;
 pub use tayne::Held;
 use web_time::Instant;
 
@@ -122,10 +123,7 @@ pub fn key(event: &KeyEvent, held: ModifiersState, on_field: bool) -> Option<Act
 /// key's is.
 pub struct Pads {
     pads: Option<anypad::Gamepads>,
-    /// The left stick of the pad last moved.
-    stick: (f32, f32),
-    held: Held<Direction>,
-    from_stick: bool,
+    moves: Moves,
 }
 
 impl Pads {
@@ -134,9 +132,7 @@ impl Pads {
             pads: anypad::Gamepads::new()
                 .inspect_err(|e| log::warn!("no gamepads: {e}"))
                 .ok(),
-            stick: (0.0, 0.0),
-            held: Held::default(),
-            from_stick: false,
+            moves: Moves::default(),
         }
     }
 
@@ -150,55 +146,18 @@ impl Pads {
         let mut out = vec![];
         let events = pads.poll();
         for event in &events {
-            match event.kind {
-                anypad::EventKind::Pressed(button) => match direction(button) {
-                    Some(dir) => {
-                        out.push(Action::Go(dir));
-                        self.held.start(dir, now);
-                        self.from_stick = false;
-                    }
-                    None => out.extend(pressed(button)),
-                },
-                anypad::EventKind::Released(button) => {
-                    if let Some(dir) = direction(button).filter(|_| !self.from_stick) {
-                        self.held.let_go(dir);
-                    }
-                }
-                anypad::EventKind::Moved(axis, value) => {
-                    match axis {
-                        anypad::Axis::LeftX => self.stick.0 = value,
-                        anypad::Axis::LeftY => self.stick.1 = value,
-                        _ => continue,
-                    }
-                    let dir = leaning(self.stick, self.from_stick && self.held.what().is_some());
-                    if dir.is_none() && self.from_stick {
-                        self.held.stop();
-                    }
-                    if let Some(dir) = dir.filter(|d| self.held.what() != Some(*d)) {
-                        out.push(Action::Go(dir));
-                        self.held.start(dir, now);
-                        self.from_stick = true;
-                    }
-                }
-                _ => {}
+            if let Some(dir) = self.moves.event(event, now) {
+                out.push(Action::Go(dir));
+            } else if let anypad::EventKind::Pressed(button) = event.kind {
+                out.extend(pressed(button));
             }
         }
-        out.extend(self.held.due(now).map(Action::Go));
+        out.extend(self.moves.due(now).map(Action::Go));
         if !listen {
-            self.held.stop();
+            self.moves.stop();
             return (vec![], vec![]);
         }
         (events, out)
-    }
-}
-
-fn direction(button: anypad::Button) -> Option<Direction> {
-    match button {
-        anypad::Button::DPadUp => Some(Direction::Up),
-        anypad::Button::DPadDown => Some(Direction::Down),
-        anypad::Button::DPadLeft => Some(Direction::Left),
-        anypad::Button::DPadRight => Some(Direction::Right),
-        _ => None,
     }
 }
 
@@ -213,34 +172,5 @@ fn pressed(button: anypad::Button) -> Option<Action> {
         anypad::Button::LeftShoulder => Some(Action::BuildTab(-1)),
         anypad::Button::RightShoulder => Some(Action::BuildTab(1)),
         _ => None,
-    }
-}
-
-/// The direction a stick leans in. It has to lean further to begin
-/// (`already` false) than to go on.
-fn leaning((x, y): (f32, f32), already: bool) -> Option<Direction> {
-    let enough = if already { 0.4 } else { 0.6 };
-    if x.abs().max(y.abs()) < enough {
-        return None;
-    }
-    Some(match (x.abs() > y.abs(), x > 0.0, y > 0.0) {
-        (true, true, _) => Direction::Right,
-        (true, false, _) => Direction::Left,
-        (false, _, true) => Direction::Down,
-        (false, _, false) => Direction::Up,
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_stick_leans_one_way_and_holds_it_a_little_longer() {
-        assert_eq!(leaning((0.5, 0.1), false), None);
-        assert_eq!(leaning((0.5, 0.1), true), Some(Direction::Right));
-        assert_eq!(leaning((-0.9, 0.5), false), Some(Direction::Left));
-        assert_eq!(leaning((0.2, 0.8), false), Some(Direction::Down));
-        assert_eq!(leaning((0.2, -0.8), false), Some(Direction::Up));
     }
 }

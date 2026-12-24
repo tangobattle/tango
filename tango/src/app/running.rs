@@ -2,12 +2,13 @@
 //! pads that play it (or move through it), and Tango's menu over it.
 
 use super::{with, App, Ask, Over, Pick};
-use crate::bindings::{self, Button, Held, PadButton, Physical};
+use crate::bindings::{self, Button};
 use crate::build_view;
 use crate::config::{DsPrimaryScreen, DsScreenStacking, OpponentView};
 use crate::nav::Key;
 use crate::session::{self, Kind, Presentation, Running};
 use crate::t;
+use anypad::Button as PadButton;
 use i_slint_backend_winit::winit;
 use slint::{ComponentHandle, Image, Model};
 use std::cell::Cell;
@@ -19,6 +20,7 @@ use tango_session::Priming;
 use tango_ui::Part;
 use tango_ui::{Control, PickRow, Screen, Shell};
 use tango_window::{Game, SetupSheet, Setups, Stat};
+use tayne::input::{Down, Input};
 use web_time::Instant;
 
 /// How long the word on reaching the menu stays as a game starts.
@@ -77,7 +79,7 @@ pub(super) struct Playing {
     pub(super) running: Running,
     /// Which of the games begun it is: a wake from one gone is let go.
     seq: u64,
-    held: Held,
+    held: Down,
     menu: bool,
     fast: bool,
     /// The pointer over a DS's touch screen: where (kept inside it), and
@@ -259,7 +261,7 @@ impl App {
         self.playing = Some(Playing {
             running,
             seq,
-            held: Held::default(),
+            held: Down::default(),
             menu: false,
             fast: false,
             hover: None,
@@ -327,9 +329,9 @@ impl App {
     /// What shows a match's builds on what is being used, the keyboard or a
     /// pad, by its name: none where nothing there does.
     pub(super) fn setups_key(&self) -> Option<String> {
-        let mut bound = self.config.host.input_mapping.setups();
-        let physical = bound.find(|p| matches!(p, Physical::Key(_)) != self.nav.pad())?;
-        Some(super::settings::physical_name(&self.config.language, physical))
+        let mut bound = bindings::setups(&self.config.host.input_mapping);
+        let input = bound.find(|p| p.is_key() != self.nav.pad())?;
+        Some(super::settings::input_name(&self.config.language, input))
     }
 
     /// What is running is a match.
@@ -339,11 +341,11 @@ impl App {
 
     /// What shows a match's builds was pressed on its menu: they show for as
     /// long as it is held, in the menu's place. Whether it was that.
-    fn peek_from_menu(&mut self, pressed: &Physical) -> bool {
+    fn peek_from_menu(&mut self, pressed: &Input) -> bool {
         let peeks = self.in_match()
             && self.menu_open()
             && !self.game_covered()
-            && self.config.host.input_mapping.setups().any(|p| p == pressed);
+            && bindings::setups(&self.config.host.input_mapping).any(|p| p == pressed);
         if peeks {
             self.close_menu();
         }
@@ -623,7 +625,7 @@ impl App {
         let pressed = event.state.is_pressed();
         let modified = self.modifiers.alt_key() || self.modifiers.control_key() || self.modifiers.super_key();
         if pressed && !event.repeat && !modified {
-            self.peek_from_menu(&Physical::Key(bindings::key_name(&event.physical_key)));
+            self.peek_from_menu(&Input::Key(bindings::key_name(&event.physical_key)));
         }
         let covered = self.game_covered();
         let Some(playing) = &mut self.playing else { return false };
@@ -684,7 +686,7 @@ impl App {
     pub(super) fn game_pads(&mut self, events: &[anypad::Event]) -> bool {
         for event in events {
             if let anypad::EventKind::Pressed(button) = event.kind {
-                self.peek_from_menu(&Physical::Button(PadButton::of(button)));
+                self.peek_from_menu(&Input::Button(button));
             }
         }
         let covered = self.game_covered();
@@ -702,14 +704,14 @@ impl App {
                 continue;
             };
             // Select and Start together, or the pad's own button: the menu.
-            let chord = match PadButton::of(button) {
-                PadButton::Start => playing.held.pad_button(PadButton::Select),
-                PadButton::Select => playing.held.pad_button(PadButton::Start),
-                PadButton::Mode => true,
+            let chord = match button {
+                PadButton::Start => playing.held.has(&Input::Button(PadButton::Back)),
+                PadButton::Back => playing.held.has(&Input::Button(PadButton::Start)),
+                PadButton::Guide => true,
                 _ => false,
             };
             // (B, as it closes whatever else is open.)
-            if playing.kept && button == anypad::Button::East {
+            if playing.kept && button == PadButton::East {
                 self.keep_setups(false);
                 return true;
             }
@@ -777,8 +779,9 @@ impl App {
         let mut playing_now = !playing.menu && !playing.on_bar && self.in_front;
         // (While a match's builds show, what is held scrolls them, and none
         // of it is the game's.)
-        let key =
-            playing_now && playing.running.kind == Kind::Fight && mapping.setups().any(|p| playing.held.is_active(p));
+        let key = playing_now
+            && playing.running.kind == Kind::Fight
+            && bindings::setups(mapping).any(|p| playing.held.has(p));
         let was = playing.peek || playing.kept;
         if !key {
             playing.spent = false;
@@ -788,7 +791,7 @@ impl App {
         }
         playing.peek = key && !playing.spent;
         let over = playing.peek || playing.kept;
-        let by = |button| (over && playing_now && mapping.held(button, &playing.held)) as i32;
+        let by = |button| (over && playing_now && mapping.is_held(button, &playing.held)) as i32;
         self.ui.global::<Setups>().set_by(by(Button::Down) - by(Button::Up));
         playing_now &= !over;
         crate::pad::show(
@@ -796,12 +799,13 @@ impl App {
             (!playing.menu && !playing.kept).then(|| playing.running.session().local_game().pvp.keys_mask()),
         );
         let keys = if playing_now {
-            mapping.joyflags(&playing.held) | crate::pad::held()
+            bindings::joyflags(mapping, &playing.held) | crate::pad::held()
         } else {
             0
         };
         // (A match runs at the pace both sides keep.)
-        let fast = playing_now && playing.running.kind != Kind::Fight && mapping.held(Button::SpeedUp, &playing.held);
+        let fast =
+            playing_now && playing.running.kind != Kind::Fight && mapping.is_held(Button::SpeedUp, &playing.held);
         let touch = match (playing_now && playing.touching, playing.hover) {
             (true, Some((at, _))) => Some(at),
             _ => None,
@@ -1180,7 +1184,7 @@ impl App {
         let Some((_, _, does)) = TRAINING_KEYS.iter().find(|(key, _, _)| *key == name) else {
             return false;
         };
-        if self.config.host.input_mapping.uses_key(name) {
+        if bindings::uses_key(&self.config.host.input_mapping, name) {
             return false;
         }
         // (Held, it goes on frame by frame; the rest are done once.)
@@ -1217,7 +1221,7 @@ impl App {
         ui.set_speed(format!("{}×", SPEEDS[playing.speed]).into());
         let key = |does: Does| {
             let (name, cap, _) = TRAINING_KEYS.iter().find(|(_, _, d)| *d == does)?;
-            (!self.config.host.input_mapping.uses_key(name)).then(|| (*cap).into())
+            (!bindings::uses_key(&self.config.host.input_mapping, name)).then(|| (*cap).into())
         };
         ui.set_training_keys(tango_window::TrainingKeys {
             play: key(Does::Press(Control::BarPlay)).unwrap_or_default(),
@@ -1301,11 +1305,10 @@ impl App {
             let anypad::EventKind::Pressed(button) = event.kind else {
                 continue;
             };
-            let button = PadButton::of(button);
             let chord = match button {
-                PadButton::Start => playing.held.pad_button(PadButton::Select),
-                PadButton::Select => playing.held.pad_button(PadButton::Start),
-                PadButton::Mode | PadButton::East => true,
+                PadButton::Start => playing.held.has(&Input::Button(PadButton::Back)),
+                PadButton::Back => playing.held.has(&Input::Button(PadButton::Start)),
+                PadButton::Guide | PadButton::East => true,
                 _ => false,
             };
             if chord {

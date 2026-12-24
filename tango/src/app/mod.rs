@@ -189,7 +189,7 @@ pub struct App {
     /// Whether a match's link panel is open.
     link_open: bool,
     /// What is held on the settings, for the bindings to show.
-    settings_held: crate::bindings::Held,
+    settings_held: tayne::input::Down,
 }
 
 impl App {

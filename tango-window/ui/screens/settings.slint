@@ -5,12 +5,13 @@
 
 import { Host, Theme, Tr } from "@tango_ui";
 import { Control, Focusable } from "@tango_ui";
-import { Button, Check, Field, GroupTitle, KeyCap, ListView, Picker, Row, RowBack, ScrollPage, Slider, Value } from "@tango_ui";
+import { Button, Check, Field, GroupTitle, ListView, Picker, Row, RowBack, ScrollPage, Slider, Value } from "@tango_ui";
+import { BindingCap, BindingRow } from "@tayne/bindings.slint";
 
 // One of the console's buttons and what presses it.
-export struct BindingRow {
+export struct Binding {
     name: string,
-    keys: [string],
+    caps: [BindingCap],
     // Something it's bound to is held now (to see a binding work).
     held: bool,
 }
@@ -37,7 +38,7 @@ export global SettingsView {
     in property <string> ds-stacking;
     in property <string> ds-primary;
     in property <int> volume;
-    in property <[BindingRow]> bindings;
+    in property <[Binding]> bindings;
     // The row asking for a key or a button, or -1.
     in property <int> capturing: -1;
     in property <string> matchmaking;
@@ -47,58 +48,6 @@ export global SettingsView {
     in property <string> version;
     in property <styled-text> credits;
     callback link(string);
-}
-
-// A console button's row: its name, and the keys and buttons that press
-// it; Enter asks what to do with them.
-component BindingLine inherits Rectangle {
-    in property <BindingRow> binding;
-    in property <int> index;
-    in property <bool> asking;
-    in property <length> column;
-    height: 44px;
-    RowBack {
-        chosen: root.binding.held;
-        hover: hit.has-hover;
-    }
-
-    hit := Focusable {
-        nav: Control.settings-binding;
-        nav-index: root.index;
-    }
-
-    Value {
-        x: 0;
-        width: root.column - 16px;
-        text: root.binding.name;
-    }
-
-    HorizontalLayout {
-        x: root.column;
-        width: parent.width - root.column;
-        spacing: 6px;
-        alignment: start;
-        if root.asking: Text {
-            text: Tr.t("settings-input-press-key");
-            color: Theme.gold;
-            font-size: 14px;
-            vertical-alignment: center;
-        }
-        if !root.asking && root.binding.keys.length == 0: Text {
-            text: "—";
-            color: Theme.dim;
-            vertical-alignment: center;
-        }
-        if !root.asking: HorizontalLayout {
-            spacing: 6px;
-            for key in root.binding.keys: VerticalLayout {
-                alignment: center;
-                KeyCap {
-                    text: key;
-                }
-            }
-        }
-    }
 }
 
 // A setting: its name, and its control beside it; on a phone, a control that
@@ -346,9 +295,13 @@ export component SettingsScreen inherits Rectangle {
             }
 
             GroupTitle { text: Tr.up("settings-section-input"); }
-            for line[i] in SettingsView.bindings: BindingLine {
-                binding: line;
-                index: i;
+            for line[i] in SettingsView.bindings: BindingRow {
+                nav: Control.settings-binding;
+                nav-index: i;
+                name: line.name;
+                caps: line.caps;
+                held: line.held;
+                ask: Tr.t("settings-input-press-key");
                 column: Theme.panes ? min(300px, rows.width * 0.42) : 130px;
                 asking: SettingsView.capturing == i;
             }

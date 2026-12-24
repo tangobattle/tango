@@ -1,7 +1,7 @@
 //! The settings page: what it shows, and what each of its controls does.
 
 use super::{report, App, Pick};
-use crate::bindings::{self, Button, Mapping, PadAxis, PadButton, Physical};
+use crate::bindings::{self, Button, Mapping};
 use crate::config::{AccentColor, DsPrimaryScreen, DsScreenStacking, RelayMode, ThemeMode, UI_SCALES};
 use crate::library::STORAGE;
 use crate::nav::Key;
@@ -9,7 +9,8 @@ use crate::t;
 use crate::video::Filter;
 use slint::ComponentHandle;
 use tango_ui::{Control, PickRow, Shell, Sign};
-use tango_window::{BindingRow, SettingsView};
+use tango_window::{Binding, BindingCap, SettingsView};
+use tayne::input::{key_cap, Bound, Dir, Input};
 use unic_langid::LanguageIdentifier;
 
 /// The page's sections, by the control the list jumps to in each.
@@ -146,14 +147,17 @@ impl App {
         let mapping = &self.config.host.input_mapping;
         let rows = Button::ALL
             .iter()
-            .map(|button| BindingRow {
-                held: mapping.held(*button, &self.settings_held),
+            .map(|button| Binding {
+                held: mapping.is_held(*button, &self.settings_held),
                 name: button_name(lang, *button).into(),
-                keys: crate::build_view::list(
+                caps: crate::build_view::list(
                     mapping
-                        .slot(*button)
+                        .of(*button)
                         .iter()
-                        .map(|p| physical_name(lang, p).into())
+                        .map(|input| BindingCap {
+                            text: input_name(lang, input).into(),
+                            ..Default::default()
+                        })
                         .collect(),
                 ),
             })
@@ -302,8 +306,8 @@ impl App {
                     enabled: true,
                     ..Default::default()
                 }];
-                rows.extend(self.config.host.input_mapping.slot(button).iter().map(|p| PickRow {
-                    text: physical_name(&lang, p).into(),
+                rows.extend(self.config.host.input_mapping.of(button).iter().map(|input| PickRow {
+                    text: input_name(&lang, input).into(),
                     lead: Sign::Remove,
                     enabled: true,
                     ..Default::default()
@@ -437,9 +441,7 @@ impl App {
                     self.show_hints();
                     return;
                 }
-                let slot = self.config.host.input_mapping.slot_mut(button);
-                if at - 1 < slot.len() {
-                    slot.remove(at - 1);
+                if self.config.host.input_mapping.remove(button, at - 1) {
                     self.changed_setting("input_mapping");
                 }
             }
@@ -543,7 +545,7 @@ impl App {
             self.stop_capture();
             return true;
         }
-        self.bind(Physical::Key(bindings::key_name(&event.physical_key)));
+        self.bind(Input::Key(bindings::key_name(&event.physical_key)));
         true
     }
 
@@ -552,31 +554,15 @@ impl App {
         if self.capturing.is_none() {
             return false;
         }
-        for event in events {
-            let physical = match event.kind {
-                anypad::EventKind::Pressed(button) => Physical::Button(PadButton::of(button)),
-                anypad::EventKind::Moved(axis, value) if value.abs() > 0.75 => Physical::Axis {
-                    axis: PadAxis::of(axis),
-                    dir: if value > 0.0 {
-                        bindings::Dir::Positive
-                    } else {
-                        bindings::Dir::Negative
-                    },
-                },
-                _ => continue,
-            };
-            self.bind(physical);
-            break;
+        if let Some(input) = events.iter().find_map(Input::meant) {
+            self.bind(input);
         }
         true
     }
 
-    fn bind(&mut self, physical: Physical) {
+    fn bind(&mut self, input: Input) {
         let Some(button) = self.capturing else { return };
-        let slot = self.config.host.input_mapping.slot_mut(button);
-        if !slot.contains(&physical) {
-            slot.push(physical);
-        }
+        self.config.host.input_mapping.add(button, input);
         self.stop_capture();
         self.changed_setting("input_mapping");
     }
@@ -693,56 +679,32 @@ fn button_name(lang: &LanguageIdentifier, button: Button) -> String {
 }
 
 /// A key's or a pad's input, as its cap says it.
-pub(super) fn physical_name(lang: &LanguageIdentifier, physical: &Physical) -> String {
-    match physical {
-        Physical::Key(name) => key_cap(name),
-        Physical::Button(button) => pad_button_name(lang, *button),
-        Physical::Axis { axis, dir } => {
+pub(super) fn input_name(lang: &LanguageIdentifier, input: &Input) -> String {
+    match input {
+        Input::Key(name) => key_cap(name),
+        Input::Button(button) => pad_button_name(lang, *button),
+        Input::Axis { axis, dir } => {
             let sign = match dir {
-                bindings::Dir::Positive => "+",
-                bindings::Dir::Negative => "−",
+                Dir::Positive => "+",
+                Dir::Negative => "−",
             };
             format!("{sign}{}", pad_axis_name(lang, *axis))
         }
     }
 }
 
-/// A key by what is printed on it, near enough: `KeyZ` is Z.
-fn key_cap(name: &str) -> String {
-    let arrow = match name {
-        "ArrowUp" => Some("↑"),
-        "ArrowDown" => Some("↓"),
-        "ArrowLeft" => Some("←"),
-        "ArrowRight" => Some("→"),
-        _ => None,
-    };
-    if let Some(arrow) = arrow {
-        return arrow.into();
-    }
-    for prefix in ["Key", "Digit"] {
-        if let Some(rest) = name.strip_prefix(prefix).filter(|r| r.len() == 1) {
-            return rest.into();
-        }
-    }
-    for (suffix, side) in [("Left", "L"), ("Right", "R")] {
-        if let Some(rest) = name.strip_suffix(suffix).filter(|r| !r.is_empty()) {
-            return format!("{side} {rest}");
-        }
-    }
-    name.into()
-}
-
-fn pad_button_name(lang: &LanguageIdentifier, button: PadButton) -> String {
+fn pad_button_name(lang: &LanguageIdentifier, button: anypad::Button) -> String {
+    use anypad::Button as PadButton;
     match button {
         PadButton::South => t!(lang, "input-gamepad-south"),
         PadButton::East => t!(lang, "input-gamepad-east"),
         PadButton::West => t!(lang, "input-gamepad-west"),
         PadButton::North => t!(lang, "input-gamepad-north"),
-        PadButton::Select => t!(lang, "input-gamepad-select"),
+        PadButton::Back => t!(lang, "input-gamepad-select"),
         PadButton::Start => t!(lang, "input-gamepad-start"),
-        PadButton::Mode => t!(lang, "input-gamepad-mode"),
-        PadButton::LeftThumb => t!(lang, "input-gamepad-left-thumb"),
-        PadButton::RightThumb => t!(lang, "input-gamepad-right-thumb"),
+        PadButton::Guide => t!(lang, "input-gamepad-mode"),
+        PadButton::LeftStick => t!(lang, "input-gamepad-left-thumb"),
+        PadButton::RightStick => t!(lang, "input-gamepad-right-thumb"),
         PadButton::LeftShoulder => t!(lang, "input-gamepad-left-shoulder"),
         PadButton::RightShoulder => t!(lang, "input-gamepad-right-shoulder"),
         PadButton::DPadUp => t!(lang, "input-gamepad-dpad-up"),
@@ -763,32 +725,19 @@ fn pad_button_name(lang: &LanguageIdentifier, button: PadButton) -> String {
     }
 }
 
-fn pad_axis_name(lang: &LanguageIdentifier, axis: PadAxis) -> String {
+fn pad_axis_name(lang: &LanguageIdentifier, axis: anypad::Axis) -> String {
+    use anypad::Axis;
     match axis {
-        PadAxis::LeftStickX => t!(lang, "input-gamepad-axis-left-stick-x"),
-        PadAxis::LeftStickY => t!(lang, "input-gamepad-axis-left-stick-y"),
-        PadAxis::RightStickX => t!(lang, "input-gamepad-axis-right-stick-x"),
-        PadAxis::RightStickY => t!(lang, "input-gamepad-axis-right-stick-y"),
-        PadAxis::TriggerLeft => t!(lang, "input-gamepad-axis-trigger-left"),
-        PadAxis::TriggerRight => t!(lang, "input-gamepad-axis-trigger-right"),
+        Axis::LeftX => t!(lang, "input-gamepad-axis-left-stick-x"),
+        Axis::LeftY => t!(lang, "input-gamepad-axis-left-stick-y"),
+        Axis::RightX => t!(lang, "input-gamepad-axis-right-stick-x"),
+        Axis::RightY => t!(lang, "input-gamepad-axis-right-stick-y"),
+        Axis::LeftTrigger => t!(lang, "input-gamepad-axis-trigger-left"),
+        Axis::RightTrigger => t!(lang, "input-gamepad-axis-trigger-right"),
     }
 }
 
 /// Who made Tango, from its credits, their links to follow.
 fn credits() -> slint::StyledText {
     crate::markdown::styled(include_str!("../../../CREDITS.md"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_keys_cap_says_what_is_printed_on_it() {
-        assert_eq!(key_cap("KeyZ"), "Z");
-        assert_eq!(key_cap("Digit1"), "1");
-        assert_eq!(key_cap("ArrowUp"), "↑");
-        assert_eq!(key_cap("ShiftLeft"), "L Shift");
-        assert_eq!(key_cap("Enter"), "Enter");
-    }
 }
