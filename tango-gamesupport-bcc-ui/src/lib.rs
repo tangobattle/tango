@@ -266,10 +266,6 @@ impl OwnTab for ProgramDeck<'_> {
 }
 
 impl OwnLists for ProgramDeck<'_> {
-    fn drawn(&self) -> bool {
-        true
-    }
-
     fn sorts(&self, lang: &LanguageIdentifier) -> Vec<String> {
         SORTS
             .iter()

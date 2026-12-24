@@ -436,10 +436,7 @@ impl Page for OwnPage {
 
     fn show(&mut self, ed: &Editor, view: &EditView) {
         let Some(own) = ed.game.own_lists() else { return };
-        view.set_page(match own.drawn() {
-            true => EditPage::Own,
-            false => EditPage::Lists,
-        });
+        view.set_page(EditPage::Own);
         view.set_drags(true);
         show_lists(view, own.lists(ed.lang, ed.sort, ed.search, &mut self.state));
     }

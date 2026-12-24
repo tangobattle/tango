@@ -6,7 +6,7 @@
 // (Each library this one draws on is imported here, in the file the library
 // is built from: see `tango-gamesupport-common-ui/ui/lib.slint`.)
 import { BuildControls } from "@tango_ui";
-import { BuildBody, BuildSurface, EditPages, EditSurface, SheetBody, SheetSurface } from "@tango_gamesupport_common_ui";
+import { BuildBody, BuildSurface, EditSurface, SheetBody, SheetSurface } from "@tango_gamesupport_common_ui";
 
 // Its build, read only: the pages that games share.
 export component SaveView inherits BuildSurface {
@@ -24,9 +24,7 @@ export component SaveSheet inherits SheetSurface {
 }
 
 // Its editor: the pages that games share.
-export component SaveEdit inherits EditSurface {
-    EditPages { }
-}
+export component SaveEdit inherits EditSurface { }
 
 // (The one component Slint makes Rust of: see
 // `tango-gamesupport-common-ui/ui/lib.slint`.)

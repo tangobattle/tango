@@ -153,15 +153,9 @@ pub trait OwnTab {
 }
 
 /// A game's own tab, edited on two lists ([`edit::OwnPage`]): what the save
-/// has, on the left, and what it could have, on the right.
+/// has, on the left, which the game's `SaveEdit` draws (`EditPage.own`), and
+/// what it could have, on the right.
 pub trait OwnLists {
-    /// Whether the editor's page for the tab is the game's own markup, on
-    /// `EditPage.own` (and the build view's, where [`OwnTab::show`] says
-    /// so). If not, it is the lists that games share.
-    fn drawn(&self) -> bool {
-        false
-    }
-
     /// What the list on the right can be sorted by, the first to begin with.
     fn sorts(&self, lang: &LanguageIdentifier) -> Vec<String>;
 

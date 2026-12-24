@@ -60,16 +60,14 @@ export struct RowActs {
 }
 
 export enum EditPage {
-    // A list of what is in it.
-    lists,
+    // The game's own: its `SaveEdit` has what shows it.
+    own,
     navicust,
     folder,
     patch-cards,
     auto-battle,
     party,
     navi,
-    // The game's own: its `SaveEdit` has what shows it.
-    own,
 }
 
 export global EditView {
@@ -970,28 +968,6 @@ export component DetailStrip inherits Pane {
 export global EditPanes {
     public pure function side(page: length) -> length {
         return min(440px, (page - 96px) * 0.372);
-    }
-}
-
-// A page of two lists: what is in it, and what the row the focus is on is.
-// (The other list, of what can go in it, is there on every page.)
-export component ListsPage inherits Rectangle {
-    HeldPane {
-        x: 32px;
-        width: EditPanes.side(root.width);
-        HeldList {
-            x: 6px;
-            y: parent.top;
-            width: parent.width - 12px;
-            height: parent.height - self.y - 10px;
-        }
-    }
-
-    DetailPane {
-        x: EditPanes.side(root.width) + 48px;
-        width: root.width - 2 * EditPanes.side(root.width) - 96px;
-        @children
-
     }
 }
 

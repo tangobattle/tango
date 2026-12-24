@@ -6,7 +6,7 @@ import { Heading, TabBar, Theme, Tr } from "@tango_ui";
 import { BuildControls, Control } from "@tango_ui";
 import { KeyCap, Picker } from "@tango_ui";
 import { BuildBody, BuildData, BuildHead } from "build.slint";
-import { ChoicePane, DetailStrip, EditPage, EditPanes, EditView, ListsPage, PhoneHeld } from "edit.slint";
+import { ChoicePane, DetailStrip, EditPage, EditPanes, EditView, PhoneHeld } from "edit.slint";
 import { AutoBattleTab } from "@tayne-battlenetwork/auto-battle.slint";
 import { FolderTab } from "@tayne-battlenetwork/folder.slint";
 import { NaviTab } from "@tayne-battlenetwork/navi.slint";
@@ -238,9 +238,4 @@ export component EditSurface inherits Rectangle {
         width: parent.width - 2 * Theme.margin;
         height: parent.height - self.y - 8px;
     }
-}
-
-// The pages that games share, for the room `EditSurface` has for a page.
-export component EditPages inherits Rectangle {
-    if !Theme.phone && EditView.page == EditPage.lists: ListsPage { }
 }
