@@ -8,8 +8,8 @@
 //! ([`OwnPage`]).
 
 use crate::rows::{emblem, emblem_tint, list, navi_name};
-use crate::{auto_battle_data, cards, folder, navicust};
-use crate::{AutoBattleView, FolderView, NavicustView, PatchCardsView};
+use crate::{auto_battle_data, cards, folder, navicust, party};
+use crate::{AutoBattleView, FolderView, NavicustView, PartyView, PatchCardsView};
 use crate::{Choices, Detail, EditPage, EditRow, EditView, GameUi, Lists, NaviPlate, Row, RowActs};
 use crate::{State, Tab, Then};
 use slint::{Model as _, ModelRc, VecModel};
@@ -65,6 +65,8 @@ pub struct Editor<'a> {
     pub patch_cards: PatchCardsView<'a>,
     /// And the auto battle data's.
     pub auto_battle: AutoBattleView<'a>,
+    /// The party's page.
+    pub party: PartyView<'a>,
 }
 
 impl Editor<'_> {
@@ -281,6 +283,7 @@ pub fn page(model: &SaveModel, game: &dyn GameUi, tab: Tab) -> Box<dyn Page> {
         Tab::PatchCards => Box::new(cards::edit::CardsPage::new(tab)),
         Tab::AutoBattleData => Box::<auto_battle_data::edit::CountsPage>::default(),
         Tab::Own if game.cards().is_some() => Box::new(cards::edit::CardsPage::new(tab)),
+        Tab::Own if game.party().is_some() => Box::<party::PartyPage>::default(),
         Tab::Own => Box::<OwnPage>::default(),
     }
 }
@@ -313,6 +316,7 @@ pub fn row_hints<P: Page + ?Sized>(page: &P, ed: &Editor) -> Vec<(Keys, String)>
         Control::EditRight,
         Control::Slot,
         Control::Card,
+        Control::Slots,
         Control::PlacesPlace,
         Control::LibRows,
     ];

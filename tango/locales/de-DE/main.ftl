@@ -543,10 +543,19 @@ save-tab-party = Party
 deck-mb = { $used }/{ $capacity }MB
 deck-mb-uncapped = { $used }MB
 deck-slot-in = Slot-in { $max }MB
+party-partners = Partner
+party-in-party = Schon dabei
+party-slots = { $count ->
+    [one] { $count } Platz
+   *[other] { $count } Plätze
+}
+party-needs-slots = { $count ->
+    [one] Braucht { $count } Platz
+   *[other] Braucht { $count } Plätze
+}
 bn5ds-leader = Anführer
 bn5ds-team-none = (keiner)
 bn5ds-chip-attack = Chip
-bn5ds-partycust-add = Programm hinzufügen
 bn5ds-partycust-empty = Keine Programme
 build-violation-partycust-gauge = { $used ->
     [one] Die Customizer-Leiste belegt 1 Block; das Limit beträgt { $limit }.

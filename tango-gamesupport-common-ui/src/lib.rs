@@ -25,11 +25,12 @@ mod auto_battle_data;
 pub mod cards;
 mod folder;
 mod navicust;
+pub mod party;
 
 // The library's types and globals: the window's are these.
 slint::include_modules!();
 
-use slint::{Color, Image};
+use slint::Image;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
 use tango_i18n::t;
 use tango_ui::PickRow;
@@ -102,6 +103,12 @@ pub trait GameUi {
     /// The game's patch cards, where they aren't the list BN5 and BN6 have:
     /// its own tab is edited on their page.
     fn cards(&self) -> Option<&dyn cards::edit::Cards> {
+        None
+    }
+
+    /// The game's party, if its saves have one: its own tab is edited on the
+    /// party's page.
+    fn party(&self) -> Option<&dyn party::Party> {
         None
     }
 
@@ -246,8 +253,6 @@ pub struct Detail {
     pub wrong: Vec<String>,
     pub image: Image,
     pub facts: Vec<(String, String)>,
-    /// A bar of blocks, those with no color empty.
-    pub gauge: Vec<Color>,
 }
 
 /// What Enter on a row, or a row let go on another, comes to.

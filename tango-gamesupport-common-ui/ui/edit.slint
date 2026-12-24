@@ -66,6 +66,7 @@ export enum EditPage {
     folder,
     patch-cards,
     auto-battle,
+    party,
     // The game's own: its `SaveEdit` has what shows it.
     own,
 }
@@ -136,9 +137,6 @@ export global EditView {
     in property <string> detail-wrong;
     in property <image> detail-image;
     in property <[FactLine]> detail-facts;
-    // A bar of blocks, for a page that draws one: each in its color, an
-    // empty one's see-through.
-    in property <[color]> detail-gauge;
 
     // The pointer came onto a row or a card (true), or left it: what it is
     // shows beside the lists while it is there.
@@ -907,19 +905,6 @@ export component DetailStrip inherits Pane {
                         font-size: 12px;
                         wrap: word-wrap;
                         overflow: elide;
-                    }
-
-                    if EditView.detail-gauge.length > 0 && EditView.detail-wrong == "" && EditView.detail-text == "": HorizontalLayout {
-                        y: 6px;
-                        height: 14px;
-                        spacing: 2px;
-                        alignment: start;
-                        for block in EditView.detail-gauge: Rectangle {
-                            width: 12px;
-                            background: block.alpha > 0 ? block : Theme.ring;
-                            border-width: block.alpha > 0 ? 0px : 1px;
-                            border-color: Theme.dead-line;
-                        }
                     }
                 }
 

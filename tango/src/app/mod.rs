@@ -2099,7 +2099,12 @@ fn wire(app: &Rc<RefCell<App>>) {
         with(&me, move |app| {
             if matches!(
                 id,
-                Control::Programs | Control::Slot | Control::Card | Control::PlacesPlace | Control::LibRows
+                Control::Programs
+                    | Control::Slot
+                    | Control::Slots
+                    | Control::Card
+                    | Control::PlacesPlace
+                    | Control::LibRows
             ) {
                 app.edit_hovered(id, index, on);
             }

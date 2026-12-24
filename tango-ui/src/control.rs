@@ -103,6 +103,8 @@ impl Control {
             | C::PlacesPlace
             | C::Card
             | C::Slot
+            | C::Slots
+            | C::Library
             | C::Turn
             | C::TurnBack => Part::Edit,
             C::Programs | C::ProgramsClose | C::ProgramsSearch => Part::Programs,

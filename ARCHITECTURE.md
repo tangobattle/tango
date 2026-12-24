@@ -85,13 +85,16 @@ save's writing: `app/edit.rs` is the editor around the pages, and
 `build_view.rs` passes a save to its game's view. `games.rs` asks each
 game's crate in turn whether a save is its game's.
 
-The editor pages of the folder, the patch cards, the auto battle data and the
-NaviCust are ones Tango shares with Nettai, from tayne's
+The editor pages of the folder, the patch cards, the auto battle data, the
+NaviCust and a party are ones Tango shares with Nettai, from tayne's
 `tayne-battlenetwork`: their markup (`@tayne-battlenetwork/folder.slint`,
-`patch-cards.slint`, `auto-battle.slint`, `navicust.slint`), and the
-NaviCust's shapes and pointer in Rust. Each tab's `edit.rs` fills its page's
-global (`FolderView` and so on) from the save and answers its controls. BN4's mod cards, which go in slots, are edited on the
-patch cards' page too: its crate says what they are (`cards::edit::Cards`). Their colors, layout and words are the app's, in `tango-ui/ui/tayne/battlenetwork.slint`.
+`patch-cards.slint`, `auto-battle.slint`, `navicust.slint`, `party.slint`), and
+the NaviCust's shapes and pointer in Rust. Each tab's `edit.rs` (the party's is
+`party.rs`) fills its page's global (`FolderView` and so on) from the save and
+answers its controls. BN4's mod cards, which go in slots, are edited on the
+patch cards' page too, and BN5 DS's party on the party's: their crates say what
+they are (`cards::edit::Cards`, `party::Party`). The pages' colors, layout and
+words are the app's, in `tango-ui/ui/tayne/battlenetwork.slint`.
 
 In Slint, each game's crate has a library (`ui/lib.slint`) that exports a
 `SaveView` and a `SaveEdit`: the game's build view and editor, made of the

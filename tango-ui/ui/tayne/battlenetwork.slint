@@ -78,6 +78,19 @@ export global Words {
     out property <[string]> auto-battle-sorts: [Tr.t("folder-sort-id"), Tr.t("folder-sort-name"), Tr.t("auto-battle-data-edit-used")];
     out property <string> used: Tr.t("auto-battle-data-edit-used");
     out property <string> used-second: Tr.t("auto-battle-data-edit-secondary");
+    // The party's; its sorts, by their places in its page's. (The navis are
+    // sorted as the programs are: they have no cost, so by it they stay in
+    // their order.)
+    out property <string> party: Tr.t("save-tab-party");
+    out property <string> partners: Tr.t("party-partners");
+    // (Never shown: no game here counts them.)
+    out property <string> navi-changes: "";
+    out property <string> search-navis: Tr.t("edit-search");
+    out property <[string]> party-program-sorts: [Tr.t("folder-sort-id"), Tr.t("folder-sort-name"), Tr.t("edit-cost")];
+    out property <[string]> party-navi-sorts: self.party-program-sorts;
+    out property <string> hp: Tr.t("navi-base-hp");
+    out property <string> attack: Tr.t("navi-buster-attack");
+    out property <string> element: Tr.t("folder-sort-element");
     // The NaviCust's.
     out property <string> navicust: Tr.t("navicust-edit-grid");
     out property <string> board: Tr.t("navicust-board");

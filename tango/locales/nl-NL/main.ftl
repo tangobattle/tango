@@ -543,10 +543,19 @@ save-tab-party = Team
 deck-mb = { $used }/{ $capacity }MB
 deck-mb-uncapped = { $used }MB
 deck-slot-in = Slot-in { $max }MB
+party-partners = Partners
+party-in-party = Al in het team
+party-slots = { $count ->
+    [one] { $count } plek
+   *[other] { $count } plekken
+}
+party-needs-slots = { $count ->
+    [one] Heeft { $count } plek nodig
+   *[other] Heeft { $count } plekken nodig
+}
 bn5ds-leader = Leider
 bn5ds-team-none = (geen)
 bn5ds-chip-attack = Chip
-bn5ds-partycust-add = Programma toevoegen
 bn5ds-partycust-empty = Geen programma's
 build-violation-partycust-gauge = { $used ->
     [one] De Customizer-meter gebruikt 1 blok; de limiet is { $limit }.

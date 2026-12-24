@@ -550,10 +550,21 @@ save-tab-party = Отряд
 deck-mb = { $used }/{ $capacity }MB
 deck-mb-uncapped = { $used }MB
 deck-slot-in = Слот-ин { $max }MB
+party-partners = Напарники
+party-in-party = Уже в отряде
+party-slots = { $count ->
+    [one] { $count } слот
+    [few] { $count } слота
+   *[other] { $count } слотов
+}
+party-needs-slots = { $count ->
+    [one] Нужен { $count } слот
+    [few] Нужно { $count } слота
+   *[other] Нужно { $count } слотов
+}
 bn5ds-leader = Лидер
 bn5ds-team-none = (нет)
 bn5ds-chip-attack = Чип
-bn5ds-partycust-add = Добавить программу
 bn5ds-partycust-empty = Нет программ
 build-violation-partycust-gauge = { $used ->
     [one] Шкала настройщика использует { $used } блок; предел — { $limit }.

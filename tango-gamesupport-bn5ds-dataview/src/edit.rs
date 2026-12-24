@@ -51,80 +51,26 @@ impl GameEdit for SetCross {
     }
 }
 
-/// Put a navi in a party slot, or empty it — the CHANGE the game's own
-/// PARTY STATUS card offers. The dropdown only lists navis this file
-/// recruited and not the other slot's, so no duplicate can be minted;
-/// the save layer re-syncs the mirror bits the load checks a team
-/// against, takes a departing member's programs back off, and packs the
-/// pair the way the game's own machine compacts it (so emptying the
-/// first slot moves the second up, loadout and all).
+/// Make the party `members`: each a navi, and the programs it carries, in
+/// their order. A navi that is in no more has its programs taken back off,
+/// and the slots the members don't reach are emptied; the save layer
+/// re-syncs the mirror bits the load checks a team against, and packs the
+/// pair the way the game's own machine compacts it.
+///
+/// The editor offers only navis this file recruited, none twice. Gauge and
+/// copy-limit errors block Save until the user corrects them.
 #[derive(Debug)]
-pub struct SetPartyNavi {
-    pub slot: usize,
-    pub navi: Option<usize>,
+pub struct SetParty {
+    pub members: Vec<(usize, Vec<usize>)>,
 }
 
-impl GameEdit for SetPartyNavi {
-    fn apply(&self, model: &mut tango_gamesupport_common_dataview::model::SaveModel) -> Invalidation {
-        if let Some(save) = model.save.as_any_mut().downcast_mut::<Save>() {
-            save.view_party_mut().set_navi(self.slot, self.navi);
-        }
-        Invalidation::default()
-    }
-}
-
-/// Put one more party program on a slot's member: the member's record takes
-/// the summed bonuses and the slot entry takes the program list. Only the fixed
-/// loadout length gates the offer; gauge and copy-limit errors block Save until
-/// the user corrects them.
-#[derive(Debug)]
-pub struct AddPartyProgram {
-    pub slot: usize,
-    pub program: usize,
-}
-
-impl GameEdit for AddPartyProgram {
+impl GameEdit for SetParty {
     fn apply(&self, model: &mut tango_gamesupport_common_dataview::model::SaveModel) -> Invalidation {
         let Some(assets) = model.assets.underlying_any().downcast_ref::<rom::Assets>() else {
             return Invalidation::default();
         };
         if let Some(save) = model.save.as_any_mut().downcast_mut::<Save>() {
-            save.view_party_mut().add_party_program(self.slot, assets, self.program);
-        }
-        Invalidation::default()
-    }
-}
-
-/// Take the program a member equips in position `at` back off.
-#[derive(Debug)]
-pub struct RemovePartyProgram {
-    pub slot: usize,
-    pub at: usize,
-}
-
-impl GameEdit for RemovePartyProgram {
-    fn apply(&self, model: &mut tango_gamesupport_common_dataview::model::SaveModel) -> Invalidation {
-        let Some(assets) = model.assets.underlying_any().downcast_ref::<rom::Assets>() else {
-            return Invalidation::default();
-        };
-        if let Some(save) = model.save.as_any_mut().downcast_mut::<Save>() {
-            save.view_party_mut().remove_party_program(self.slot, assets, self.at);
-        }
-        Invalidation::default()
-    }
-}
-
-/// A slot panel's clear-all: the slot empties, member and all. The save
-/// layer takes the departing navi's programs off with it and packs the
-/// pair, so clearing the first slot moves the second up into it the way
-/// the game's own machine compacts.
-#[derive(Debug)]
-pub struct ClearPartySlot(pub usize);
-
-impl GameEdit for ClearPartySlot {
-    fn apply(&self, model: &mut tango_gamesupport_common_dataview::model::SaveModel) -> Invalidation {
-        if let Some(save) = model.save.as_any_mut().downcast_mut::<Save>() {
-            save.view_party_mut().set_navi(self.0, None);
+            save.view_party_mut().set(&self.members, assets);
         }
         Invalidation::default()
     }

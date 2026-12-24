@@ -549,10 +549,19 @@ deck-slot-in = Slot-in { $max }MB
 # BN5DS: which of the cartridge's two teams a file plays, named by its
 # leader the way the cart's own file select names it. The navi comes off
 # the cart, so only the line around it is translated.
+party-partners = Partners
+party-in-party = In party
+party-slots = { $count ->
+    [one] { $count } slot
+   *[other] { $count } slots
+}
+party-needs-slots = { $count ->
+    [one] Needs { $count } slot
+   *[other] Needs { $count } slots
+}
 bn5ds-leader = Leader
 bn5ds-team-none = (none)
 bn5ds-chip-attack = Chip
-bn5ds-partycust-add = Add program
 bn5ds-partycust-empty = No programs
 build-violation-partycust-gauge = { $used ->
     [one] Customizer gauge uses 1 block; the limit is { $limit }.

@@ -1,23 +1,19 @@
 //! BN5 DS's party: the two navis a file brings along, and the programs each
-//! carries. In the editor, Enter on a slot's navi picks who it fields; a
-//! slot's last row takes the programs list's next one, which goes on that
-//! slot's navi. The cross the file brings, and which of the cartridge's
-//! files is played, are picked where other games pick their navi.
+//! carries, edited on the party's page ([`party::Party`]). The cross the file
+//! brings, and which of the cartridge's files is played, are picked where
+//! other games pick their navi.
 
 use tango_gamesupport_bn5ds_dataview::build::{partycust_violations, PartycustViolationKind};
-use tango_gamesupport_bn5ds_dataview::edit::{
-    AddPartyProgram, ClearPartySlot, PlayFile, RemovePartyProgram, SetCross, SetPartyNavi,
-};
+use tango_gamesupport_bn5ds_dataview::edit::{PlayFile, SetCross, SetParty};
 use tango_gamesupport_bn5ds_dataview::rom::{Assets, PartyProgramKind};
-use tango_gamesupport_bn5ds_dataview::save::{Cross, Save, NUM_TEAM_SLOTS};
+use tango_gamesupport_bn5ds_dataview::save::{Cross, Save, MAX_PARTY_PROGRAMS_EQUIPPED, NUM_TEAM_SLOTS};
 use tango_gamesupport_bn5ds_dataview::NUM_PARTY_PROGRAMS;
 use tango_gamesupport_common_dataview::model::edit::GameEdit;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
+use tango_gamesupport_common_ui::party::{self, Member, Navi, Program};
 use tango_gamesupport_common_ui::rows::{self, navi_name};
-use tango_gamesupport_common_ui::{
-    shared_tabs, words, Choices, Detail, GameUi, Identity, Lists, OwnLists, OwnTab, Row, State, Tab, Then,
-};
-use tango_gamesupport_common_ui::{BuildData, BuildLine, ChipCell, EditRow};
+use tango_gamesupport_common_ui::{shared_tabs, words, Choices, GameUi, Identity, OwnTab, Tab};
+use tango_gamesupport_common_ui::{BuildData, BuildLine, ChipCell, StatLine};
 use tango_i18n::t;
 use unic_langid::LanguageIdentifier;
 
@@ -40,25 +36,6 @@ struct Party<'a> {
     model: &'a SaveModel,
     save: &'a Save,
     cart: &'a Assets,
-}
-
-/// A row of the editor's left list.
-#[derive(Clone, Copy)]
-enum Left {
-    /// A slot's navi.
-    Member(usize),
-    /// A slot's program, by where it is in the slot's own list.
-    Program { slot: usize, at: usize, program: usize },
-    /// Under a slot's programs: where another goes.
-    End(usize),
-}
-
-impl Left {
-    fn slot(self) -> usize {
-        match self {
-            Left::Member(slot) | Left::Program { slot, .. } | Left::End(slot) => slot,
-        }
-    }
 }
 
 fn edit(edit: impl GameEdit + 'static) -> Edit {
@@ -118,14 +95,6 @@ impl Party<'_> {
             Some(PartyProgramKind::Special) | None => [0xfb, 0xfb, 0xfb],
         };
         slint::Color::from_rgb_u8(r, g, b)
-    }
-
-    /// A slot's navi, or that there's none.
-    fn member(&self, lang: &LanguageIdentifier, slot: usize) -> String {
-        match self.save.view_party().navi(slot) {
-            Some(navi) => navi_name(self.model, navi),
-            None => t!(lang, "bn5ds-team-none"),
-        }
     }
 
     /// The numbers a navi's PARTY STATUS card shows (the record keeps
@@ -197,101 +166,6 @@ impl Party<'_> {
         }));
         lines
     }
-
-    /// What each row of the editor's left list is.
-    fn left(&self) -> Vec<Left> {
-        let party = self.save.view_party();
-        let mut out = vec![];
-        for slot in 0..NUM_TEAM_SLOTS {
-            out.push(Left::Member(slot));
-            if party.navi(slot).is_some() {
-                let programs = party.programs(slot, self.cart).into_iter().enumerate();
-                out.extend(programs.map(|(at, program)| Left::Program { slot, at, program }));
-                out.push(Left::End(slot));
-            }
-        }
-        out
-    }
-
-    /// What a row dragged onto row `onto` of the left list would put on that
-    /// row's navi, if it has room: the slot, the program, and the row under
-    /// the slot's programs. The other slot's program goes over to it.
-    fn taken(&self, from: Row, onto: usize, state: &State) -> Option<(usize, usize, usize)> {
-        let left = self.left();
-        let slot = left.get(onto).or(left.last())?.slot();
-        let program = match from {
-            Row::Right(at) => *state.offered.get(at)?,
-            Row::Left(at) => match *left.get(at)? {
-                Left::Program {
-                    slot: from, program, ..
-                } if from != slot => program,
-                _ => return None,
-            },
-        };
-        let end = left.iter().position(|row| matches!(row, Left::End(s) if *s == slot))?;
-        let fits = self.save.view_party().can_add_party_program(slot, self.cart, program);
-        fits.then_some((slot, program, end))
-    }
-
-    /// Who a slot can field: nobody, or a navi the file recruited that the
-    /// other slot doesn't.
-    fn members(&self, lang: &LanguageIdentifier, slot: usize) -> Choices {
-        let party = self.save.view_party();
-        let now = party.navi(slot);
-        let held: Vec<usize> = (0..NUM_TEAM_SLOTS)
-            .filter(|&other| other != slot)
-            .filter_map(|other| party.navi(other))
-            .collect();
-        let free = party.choices().into_iter().filter(|navi| !held.contains(navi));
-        let members: Vec<Option<usize>> = std::iter::once(None).chain(free.map(Some)).collect();
-        let emblems = members.iter().map(|navi| rows::emblem(self.model, (*navi)?));
-        Choices::new(members.iter().map(|&navi| {
-            let name = match navi {
-                Some(navi) => navi_name(self.model, navi),
-                None => t!(lang, "bn5ds-team-none"),
-            };
-            (name, navi == now, edit(SetPartyNavi { slot, navi }))
-        }))
-        .pictured(emblems)
-    }
-
-    fn program_detail(&self, lang: &LanguageIdentifier, program: usize) -> Detail {
-        let text = self.cart.party_program(program).and_then(|p| p.description());
-        Detail {
-            name: self.program_name(program),
-            text: text.map(|d| rows::one_line(&d)).unwrap_or_default(),
-            facts: vec![(
-                t!(lang, "edit-cost"),
-                self.cost(program).unwrap_or_default().to_string(),
-            )],
-            ..Default::default()
-        }
-    }
-
-    fn member_detail(&self, lang: &LanguageIdentifier, slot: usize) -> Detail {
-        let party = self.save.view_party();
-        let mut detail = Detail {
-            name: self.member(lang, slot),
-            ..Default::default()
-        };
-        if let Some(navi) = party.navi(slot) {
-            let (cost, capacity) = self.gauge(slot);
-            detail.image = rows::emblem(self.model, navi).unwrap_or_default();
-            detail.facts = self.stats(lang, navi);
-            detail
-                .facts
-                .push((t!(lang, "edit-cost"), format!("{cost} / {capacity}")));
-            // The gauge its programs fill, as the CUSTOM panel draws it.
-            for program in party.programs(slot, self.cart) {
-                let blocks = self.cost(program).unwrap_or_default() as usize;
-                detail.gauge.extend(std::iter::repeat_n(self.color(program), blocks));
-            }
-            // (As the game's panel, it holds what can be carried; more is
-            // the member's row's red.)
-            detail.gauge.resize(capacity as usize, slint::Color::default());
-        }
-        detail
-    }
 }
 
 impl GameUi for Party<'_> {
@@ -308,7 +182,7 @@ impl GameUi for Party<'_> {
         Some(self)
     }
 
-    fn own_lists(&self) -> Option<&dyn OwnLists> {
+    fn party(&self) -> Option<&dyn party::Party> {
         Some(self)
     }
 
@@ -391,161 +265,87 @@ impl OwnTab for Party<'_> {
     }
 }
 
-impl OwnLists for Party<'_> {
-    fn drawn(&self) -> bool {
-        true
+impl party::Party for Party<'_> {
+    fn room(&self) -> usize {
+        NUM_TEAM_SLOTS
     }
 
-    fn sorts(&self, lang: &LanguageIdentifier) -> Vec<String> {
-        vec![t!(lang, "folder-sort-id"), t!(lang, "folder-sort-name")]
+    fn program_room(&self) -> usize {
+        MAX_PARTY_PROGRAMS_EQUIPPED
     }
 
-    fn lists(&self, lang: &LanguageIdentifier, sort: usize, search: &str, state: &mut State) -> Lists {
+    fn members(&self) -> Vec<Member> {
         let party = self.save.view_party();
-        let chosen = state.slot.unwrap_or(0).min(NUM_TEAM_SLOTS - 1);
-        let bad = partycust_violations(self.save, self.cart);
-        let program_row = |program: usize| EditRow {
-            swatch: self.color(program),
-            name: self.program_name(program).into(),
-            side: self.cost(program).unwrap_or_default().to_string().into(),
-            ..Default::default()
-        };
-        let left = self.left().into_iter().map(|row| match row {
-            Left::Member(slot) => {
-                let navi = party.navi(slot);
-                let (cost, capacity) = self.gauge(slot);
-                EditRow {
-                    title: true,
-                    place: (slot + 1).to_string().into(),
-                    icon: navi.and_then(|n| rows::emblem(self.model, n)).unwrap_or_default(),
-                    name: self.member(lang, slot).into(),
-                    side: navi.map(|_| format!("{cost} / {capacity}")).unwrap_or_default().into(),
-                    bad: cost > capacity,
-                    picked: navi.is_some() && chosen == slot,
-                    ..Default::default()
-                }
-            }
-            Left::Program { slot, at, program } => EditRow {
-                bad: bad.iter().any(|v| v.slot == slot && v.at == at),
-                ..program_row(program)
-            },
-            Left::End(_) => EditRow {
-                name: format!("+ {}", t!(lang, "bn5ds-partycust-add")).into(),
-                off: true,
-                ..Default::default()
-            },
+        let members = (0..NUM_TEAM_SLOTS).filter_map(|slot| {
+            Some(Member {
+                navi: party.navi(slot)?,
+                programs: party.programs(slot, self.cart),
+            })
         });
+        members.collect()
+    }
 
-        // The programs the slot chosen can take.
-        let search = search.to_lowercase();
-        let mut programs: Vec<(usize, String)> = (0..NUM_PARTY_PROGRAMS)
-            .filter(|&program| self.cart.party_program(program).is_some())
-            .map(|program| (program, self.program_name(program)))
-            .filter(|(_, name)| search.is_empty() || name.to_lowercase().contains(&search))
-            .collect();
-        if sort == 1 {
-            programs.sort_by(|a, b| a.1.cmp(&b.1));
-        }
-        let right = programs.iter().map(|(program, _)| EditRow {
-            off: !party.can_add_party_program(chosen, self.cart, *program),
-            ..program_row(*program)
-        });
-        state.offered = programs.iter().map(|(program, _)| *program).collect();
-        Lists {
-            left: left.collect(),
-            left_title: self.title(lang),
-            right: right.collect(),
-            right_title: t!(lang, "edit-programs"),
-            ..Default::default()
+    /// (Those the file recruited.)
+    fn navis(&self) -> Vec<usize> {
+        self.save.view_party().choices()
+    }
+
+    fn programs(&self) -> Vec<usize> {
+        let there = |program: &usize| self.cart.party_program(*program).is_some();
+        (0..NUM_PARTY_PROGRAMS).filter(there).collect()
+    }
+
+    fn navi(&self, lang: &LanguageIdentifier, id: usize) -> Navi {
+        let bonus = self.save.partycust_bonus(id);
+        let bonuses = [bonus.max_hp, bonus.attack.into(), bonus.chip_attack];
+        let stats = self.stats(lang, id).into_iter().zip(bonuses);
+        Navi {
+            name: navi_name(self.model, id),
+            face: rows::emblem(self.model, id).unwrap_or_default(),
+            stats: stats
+                .map(|((label, value), bonus)| StatLine {
+                    label: label.into(),
+                    value: value.into(),
+                    added: match bonus {
+                        0 => Default::default(),
+                        bonus => format!("+{bonus}").into(),
+                    },
+                })
+                .collect(),
         }
     }
 
-    fn detail(&self, lang: &LanguageIdentifier, row: Row, state: &State) -> Detail {
-        let left = match row {
-            Row::Left(at) => self.left().get(at).copied(),
-            Row::Right(at) => {
-                let program = state.offered.get(at);
-                return program.map(|p| self.program_detail(lang, *p)).unwrap_or_default();
+    fn program(&self, id: usize) -> Program {
+        let text = self.cart.party_program(id).and_then(|p| p.description());
+        Program {
+            name: self.program_name(id),
+            cost: self.cost(id).unwrap_or_default().into(),
+            color: self.color(id),
+            text: text.map(|d| rows::one_line(&d)).unwrap_or_default(),
+        }
+    }
+
+    fn gauge(&self, id: usize) -> usize {
+        self.cart.partycust_capacity(id).into()
+    }
+
+    fn wrong(&self, lang: &LanguageIdentifier, member: usize, at: Option<usize>) -> Vec<String> {
+        // (The game packs its members into the first slots.)
+        let bad = partycust_violations(self.save, self.cart).into_iter();
+        let bad = bad.filter(|v| v.slot == member && at.is_none_or(|at| v.at == at));
+        bad.map(|v| match at {
+            Some(_) => reason(lang, self.cost(v.program), v.kind),
+            None => {
+                let program = self.program_name(v.program);
+                words::said(lang, &program, reason(lang, self.cost(v.program), v.kind))
             }
-        };
-        match left {
-            Some(Left::Program { slot, at, program }) => {
-                let mut detail = self.program_detail(lang, program);
-                let bad = partycust_violations(self.save, self.cart).into_iter();
-                let bad = bad.filter(|v| v.slot == slot && v.at == at);
-                let cost = self.cost(program).unwrap_or_default();
-                detail.wrong = bad.map(|v| reason(lang, Some(cost), v.kind)).collect();
-                detail
-            }
-            Some(Left::Member(slot) | Left::End(slot)) => self.member_detail(lang, slot),
-            None => Detail::default(),
-        }
+        })
+        .collect()
     }
 
-    fn enter(&self, lang: &LanguageIdentifier, row: Row, state: &mut State) -> Then {
-        match row {
-            Row::Left(at) => match self.left().get(at) {
-                Some(Left::Member(slot)) => Then::Pick(self.members(lang, *slot)),
-                Some(left) => {
-                    state.slot = Some(left.slot());
-                    Then::Right(0)
-                }
-                None => Then::Nothing,
-            },
-            Row::Right(at) => match state.offered.get(at) {
-                Some(&program) => {
-                    let slot = state.slot.unwrap_or(0);
-                    Then::Edit(vec![edit(AddPartyProgram { slot, program })], None)
-                }
-                None => Then::Nothing,
-            },
-        }
-    }
-
-    fn lands(&self, from: Row, onto: usize, state: &State) -> Option<usize> {
-        self.taken(from, onto, state).map(|(_, _, end)| end)
-    }
-
-    fn dropped(&self, _lang: &LanguageIdentifier, from: Row, onto: usize, state: &mut State) -> Then {
-        let Some((slot, program, end)) = self.taken(from, onto, state) else {
-            return Then::Nothing;
-        };
-        state.slot = Some(slot);
-        let mut edits = vec![];
-        let mut row = end;
-        if let Row::Left(at) = from {
-            edits.extend(self.remove(at));
-            // (What was under it is a row further up.)
-            row -= (at < end) as usize;
-        }
-        edits.push(edit(AddPartyProgram { slot, program }));
-        Then::Edit(edits, Some(row))
-    }
-
-    fn remove(&self, at: usize) -> Option<Edit> {
-        match *self.left().get(at)? {
-            Left::Program { slot, at, .. } => Some(edit(RemovePartyProgram { slot, at })),
-            Left::Member(slot) => {
-                self.save.view_party().navi(slot)?;
-                Some(edit(ClearPartySlot(slot)))
-            }
-            Left::End(_) => None,
-        }
-    }
-
-    fn clear(&self, state: &mut State) -> Edit {
-        edit(ClearPartySlot(state.slot.unwrap_or(0)))
-    }
-
-    fn slot_at(&self, at: usize) -> Option<usize> {
-        self.left().get(at).map(|left| left.slot())
-    }
-
-    fn enter_hint(&self, lang: &LanguageIdentifier, row: Row, _state: &State) -> String {
-        match row {
-            Row::Left(at) if matches!(self.left().get(at), Some(Left::Member(_))) => t!(lang, "hint-choose"),
-            Row::Left(_) => t!(lang, "hint-add"),
-            Row::Right(_) => t!(lang, "hint-put-in"),
-        }
+    fn set(&self, members: Vec<Member>) -> Edit {
+        edit(SetParty {
+            members: members.into_iter().map(|m| (m.navi, m.programs)).collect(),
+        })
     }
 }

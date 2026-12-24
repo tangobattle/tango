@@ -16,7 +16,7 @@ use slint::ComponentHandle;
 use tango_gamesupport_common_dataview::model::{self, Edit, NaviEdit, SaveModel};
 use tango_gamesupport_common_ui::edit::{self as pages, Do, EditKey, Editor, Hints, Keys, Landing, Page, Spot};
 use tango_gamesupport_common_ui::{rules, view, Choices, EditPage, EditView, GameUi, RowAct, RowDrag, Tab};
-use tango_gamesupport_common_ui::{AutoBattleView, FolderView, NavicustView, PatchCardsView};
+use tango_gamesupport_common_ui::{AutoBattleView, FolderView, NavicustView, PartyView, PatchCardsView};
 use tango_library::storage::Storage as _;
 use tango_ui::{Control, Drag, FactLine, Hint, PadButton, Part, PickRow, Screen, Shell, Theme};
 use tayne_battlenetwork::navicust::{cell_under, Pointer};
@@ -140,6 +140,7 @@ impl App {
             folder: self.ui.global(),
             patch_cards: self.ui.global(),
             auto_battle: self.ui.global(),
+            party: self.ui.global(),
         };
         Some(ask(editing.pages.get(editing.page)?.as_ref(), &ed))
     }
@@ -166,6 +167,7 @@ impl App {
             folder: self.ui.global(),
             patch_cards: self.ui.global(),
             auto_battle: self.ui.global(),
+            party: self.ui.global(),
         };
         Some(tell(editing.pages.get_mut(editing.page)?.as_mut(), &ed))
     }
@@ -268,6 +270,7 @@ impl App {
             folder: self.ui.global(),
             patch_cards: self.ui.global(),
             auto_battle: self.ui.global(),
+            party: self.ui.global(),
         };
         let Some(page) = editing.pages.get_mut(editing.page) else {
             return;
@@ -341,7 +344,6 @@ impl App {
             value: value.into(),
         });
         view.set_detail_facts(list(facts.collect()));
-        view.set_detail_gauge(list(detail.gauge));
     }
 
     /// A control of the editor's.
@@ -515,7 +517,9 @@ impl App {
             let registry = self.nav.registry();
             let registry = registry.borrow();
             let (held, library, search) = match id {
-                Control::Slot | Control::Card | Control::LibRows => (main, Control::LibRows, Control::LibSearch),
+                Control::Slot | Control::Slots | Control::Card | Control::LibRows => {
+                    (main, Control::LibRows, Control::LibSearch)
+                }
                 _ => (Control::EditLeft, Control::EditRight, Control::EditSearch),
             };
             if id != library && (registry.over(library, at) || registry.over(search, at)) {
@@ -531,6 +535,8 @@ impl App {
 
     /// A row being dragged is at `at`: where it would go is shown.
     pub(super) fn row_over(&mut self, id: Control, from: usize, at: (f32, f32)) {
+        // (Said again by the page, if it can't go in where it is now.)
+        self.ui.global::<PartyView>().set_drag_why(Default::default());
         let landing = self.landing(id, from, at);
         let (to, opens) = match landing {
             Some(Drop::To(Landing::Between(to))) => (to as i32, true),
@@ -538,7 +544,7 @@ impl App {
             Some(Drop::Out) | None => (-1, false),
         };
         let removing = matches!(landing, Some(Drop::Out));
-        if matches!(id, Control::Slot | Control::Card | Control::LibRows) {
+        if matches!(id, Control::Slot | Control::Slots | Control::Card | Control::LibRows) {
             let into = self.ask_page(|page, ed| page.main(ed.upright));
             let drag = self.ui.global::<Drag>();
             drag.set_to(to);
@@ -643,6 +649,7 @@ impl App {
         self.ui.global::<FolderView>().get_sheet()
             || self.ui.global::<PatchCardsView>().get_sheet()
             || self.ui.global::<AutoBattleView>().get_sheet()
+            || self.ui.global::<PartyView>().get_sheet()
     }
 
     /// The library opened on its sheet, the focus on `on`; or shut.
@@ -660,6 +667,7 @@ impl App {
         self.ui
             .global::<AutoBattleView>()
             .set_sheet(opens(EditPage::AutoBattle));
+        self.ui.global::<PartyView>().set_sheet(opens(EditPage::Party));
         match on {
             Some(on) => self.nav.open(Part::Library, on),
             None => self.nav.close(Part::Library),

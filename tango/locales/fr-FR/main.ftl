@@ -543,10 +543,19 @@ save-tab-party = Équipe
 deck-mb = { $used }/{ $capacity }MB
 deck-mb-uncapped = { $used }MB
 deck-slot-in = Slot-in { $max }MB
+party-partners = Partenaires
+party-in-party = Déjà dans l'équipe
+party-slots = { $count ->
+    [one] { $count } emplacement
+   *[other] { $count } emplacements
+}
+party-needs-slots = { $count ->
+    [one] Nécessite { $count } emplacement
+   *[other] Nécessite { $count } emplacements
+}
 bn5ds-leader = Chef
 bn5ds-team-none = (aucun)
 bn5ds-chip-attack = Chip
-bn5ds-partycust-add = Ajouter un programme
 bn5ds-partycust-empty = Aucun programme
 build-violation-partycust-gauge = { $used ->
     [one] La jauge du personnalisateur utilise 1 bloc ; la limite est de { $limit }.

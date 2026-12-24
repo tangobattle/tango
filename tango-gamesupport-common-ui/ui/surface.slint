@@ -10,12 +10,13 @@ import { ChoicePane, DetailStrip, EditPage, EditPanes, EditView, ListsPage, Navi
 import { AutoBattleTab } from "@tayne-battlenetwork/auto-battle.slint";
 import { FolderTab } from "@tayne-battlenetwork/folder.slint";
 import { NavicustTab } from "@tayne-battlenetwork/navicust.slint";
+import { PartyTab } from "@tayne-battlenetwork/party.slint";
 import { PatchCardsTab } from "@tayne-battlenetwork/patch-cards.slint";
 
 // Whether the page shown is whole, what can go in it with it, whatever the
 // window: those Tango shares with Nettai.
 global Whole {
-    out property <bool> page: EditView.page == EditPage.navicust || EditView.page == EditPage.folder || EditView.page == EditPage.patch-cards || EditView.page == EditPage.auto-battle;
+    out property <bool> page: EditView.page == EditPage.navicust || EditView.page == EditPage.folder || EditView.page == EditPage.patch-cards || EditView.page == EditPage.auto-battle || EditView.page == EditPage.party;
 }
 
 // A save's build, read only: its head, and under it the page the game puts
@@ -216,6 +217,12 @@ export component EditSurface inherits Rectangle {
         height: parent.height - self.y - 8px;
     }
     if EditView.page == EditPage.auto-battle: AutoBattleTab {
+        x: Theme.margin;
+        y: Theme.phone ? 94px : 118px;
+        width: parent.width - 2 * Theme.margin;
+        height: parent.height - self.y - 8px;
+    }
+    if EditView.page == EditPage.party: PartyTab {
         x: Theme.margin;
         y: Theme.phone ? 94px : 118px;
         width: parent.width - 2 * Theme.margin;

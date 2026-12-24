@@ -543,10 +543,19 @@ save-tab-party = Equipe
 deck-mb = { $used }/{ $capacity }MB
 deck-mb-uncapped = { $used }MB
 deck-slot-in = Slot-in { $max }MB
+party-partners = Parceiros
+party-in-party = Já na equipe
+party-slots = { $count ->
+    [one] { $count } espaço
+   *[other] { $count } espaços
+}
+party-needs-slots = { $count ->
+    [one] Precisa de { $count } espaço
+   *[other] Precisa de { $count } espaços
+}
 bn5ds-leader = Líder
 bn5ds-team-none = (nenhum)
 bn5ds-chip-attack = Chip
-bn5ds-partycust-add = Adicionar programa
 bn5ds-partycust-empty = Sem programas
 build-violation-partycust-gauge = { $used ->
     [one] O medidor do Customizador usa 1 bloco; o limite é { $limit }.

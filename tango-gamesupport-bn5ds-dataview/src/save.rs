@@ -569,6 +569,18 @@ impl<S: std::ops::DerefMut<Target = Save>> PartyView<S> {
         true
     }
 
+    /// Make the party exactly `members`, each a navi and its programs. All
+    /// that were in it leave first, so that two can trade places.
+    pub fn set(&mut self, members: &[(usize, Vec<usize>)], assets: &crate::rom::Assets) {
+        for slot in (0..NUM_TEAM_SLOTS).rev() {
+            self.set_navi(slot, None);
+        }
+        for (slot, (navi, programs)) in members.iter().take(NUM_TEAM_SLOTS).enumerate() {
+            self.set_navi(slot, Some(*navi));
+            self.set_party_programs(slot, programs.iter().copied(), assets);
+        }
+    }
+
     /// Dress slot `slot` in exactly `programs`, the way a session that
     /// ended on the panel's `RUN!` leaves it. `false` (no write) for a
     /// slot with no member, and for a set longer than the fixed loadout entry.
@@ -591,22 +603,6 @@ impl<S: std::ops::DerefMut<Target = Save>> PartyView<S> {
         let mut programs = self.programs(slot, assets);
         programs.push(program);
         self.save.set_party_programs(slot, programs, assets)
-    }
-
-    /// Take the program in position `at` back off. `false` (no write)
-    /// past what the slot has equipped.
-    pub fn remove_party_program(&mut self, slot: usize, assets: &crate::rom::Assets, at: usize) -> bool {
-        let mut programs = self.programs(slot, assets);
-        if at >= programs.len() {
-            return false;
-        }
-        programs.remove(at);
-        self.save.set_party_programs(slot, programs, assets)
-    }
-
-    /// Take everything off slot `slot`, the customizer's own clear.
-    pub fn clear_party_programs(&mut self, slot: usize, assets: &crate::rom::Assets) -> bool {
-        self.save.set_party_programs(slot, [], assets)
     }
 }
 
@@ -2332,6 +2328,31 @@ mod tests {
         );
         assert_eq!(save.view_party().cost(0, &assets), 70);
         assert!(!save.view_party().can_add_party_program(0, &assets, 11));
+    }
+
+    /// Two members trade places with their programs, and one that leaves is
+    /// stripped of theirs.
+    #[test]
+    fn a_party_is_written_whole() {
+        let assets = party_program_cart();
+        let mut save = SaveSet::parse(&plausible()).unwrap().current();
+        let (one, other) = ((8, vec![10]), (11, vec![3, 0]));
+        for party in [[one.clone(), other.clone()], [other.clone(), one.clone()]] {
+            save.view_party_mut().set(&party, &assets);
+            for (slot, (navi, programs)) in party.iter().enumerate() {
+                assert_eq!(save.view_party().navi(slot), Some(*navi));
+                assert_eq!(save.view_party().programs(slot, &assets), *programs);
+            }
+            assert_eq!(save.partycust_bonus(8).max_hp, 50);
+        }
+
+        save.view_party_mut().set(&[other], &assets);
+        assert_eq!(save.view_party().navi(0), Some(11));
+        assert_eq!(save.view_party().navi(1), None);
+        assert_eq!(save.partycust_bonus(8), PartycustBonus::default());
+        save.view_party_mut().set(&[], &assets);
+        assert_eq!(save.view_party().navi(0), None);
+        assert_eq!(save.partycust_bonus(11), PartycustBonus::default());
     }
 
     /// Changing a member takes its programs back off, and packing the
