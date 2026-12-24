@@ -21,8 +21,10 @@ export {
     ChipKind, ChipMark, ChipCell, ChipDetail, StatLine, VersionTag, LibraryRow,
 } from "@tayne-battlenetwork/parts.slint";
 
+// (`FolderDrag` isn't listed: a global made here would read this library's own
+// copy of the globals it draws on, and never the drag the window has.)
 export {
-    FolderCountKind, FolderCount, FolderNames, FolderView, FolderDrag,
+    FolderCountKind, FolderCount, FolderNames, FolderView,
 } from "@tayne-battlenetwork/folder.slint";
 
 export {
