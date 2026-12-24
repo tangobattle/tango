@@ -137,6 +137,7 @@ mod on_screen {
                         return Said::Nothing;
                     };
                     let holds = pad.spots[spot].pressed(x, y);
+                    tayne::device::tap();
                     pad.fingers.retain(|f| f.spot != spot);
                     pad.fingers.push(Finger {
                         id: touch.id,
@@ -148,7 +149,11 @@ mod on_screen {
                     let Some(finger) = pad.fingers.iter_mut().find(|f| f.id == touch.id) else {
                         return Said::Nothing;
                     };
-                    finger.holds = pad.spots[finger.spot].pressed(x, y);
+                    let was = std::mem::replace(&mut finger.holds, pad.spots[finger.spot].pressed(x, y));
+                    // (It slid onto another button.)
+                    if finger.holds & !was != 0 {
+                        tayne::device::tap();
+                    }
                 }
                 TouchPhase::Ended | TouchPhase::Cancelled => {
                     let Some(at) = pad.fingers.iter().position(|f| f.id == touch.id) else {

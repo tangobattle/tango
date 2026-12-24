@@ -65,7 +65,7 @@ slint = { workspace = true, features = ["unstable-fontique-012"] }
 # for Android. The version `slint` itself takes.
 i-slint-backend-winit = { version = "=1.19.1", default-features = false }
 tango-patch.workspace = true
-tayne = { workspace = true, features = ["input", "pictures"] }
+tayne = { workspace = true, features = ["device", "input", "pictures"] }
 tayne-battlenetwork.workspace = true
 thiserror.workspace = true
 # Channels only, everywhere; the runtime isn't a page's (below).
@@ -100,22 +100,18 @@ minidumper = "0.8"
 libc = "0.2"
 arrayvec = "0.7"
 
-# iOS (`ios/build.sh`): the window's scene (src/phone/ios.rs).
+# iOS (`ios/build.sh`): links opened (src/phone/ios.rs).
 [target.'cfg(target_os = "ios")'.dependencies]
 # (Slint draws with Skia there, on Metal, and builds only told so.)
 i-slint-backend-winit = { version = "=1.19.1", default-features = false, features = ["renderer-skia"] }
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSEnumerator", "NSObject", "NSSet", "NSString", "NSURL"] }
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "UIApplication", "UIOpenURLContext", "UIResponder", "UIScene", "UISceneDefinitions", "UISceneOptions", "UISceneSession", "UIView", "UIWindow", "UIWindowScene"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDictionary", "NSString", "NSURL"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "UIApplication", "UIResponder"] }
 
-# Android (`android/build.sh`): the activity, whose event loop winit's is,
-# and Java's side of it, through JNI (src/phone/android.rs).
+# Android (`android/build.sh`): its Java, through JNI (src/phone/android.rs).
 [target.'cfg(target_os = "android")'.dependencies]
-# (Slint's selector offers no winit there: the app sets the backend itself.)
 i-slint-backend-winit = { version = "=1.19.1", default-features = false, features = ["renderer-femtovg"] }
 jni = "0.22"
-ndk-context = "0.1"
-winit = { version = "0.30", default-features = false, features = ["rwh_06", "android-game-activity"] }
 
 # The browser build (`web/build.sh`): the page's own APIs for what the
 # desktop has crates for.

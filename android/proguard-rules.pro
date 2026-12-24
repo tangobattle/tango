@@ -3,5 +3,5 @@
 -keep class net.n1gp.tango.** { *; }
 -keep class anypad.Gamepads { *; }
 -keep class kickup.Kickup { *; }
--keep class tayne.Files { *; }
+-keep class tayne.** { *; }
 -keep class com.google.androidgamesdk.** { *; }

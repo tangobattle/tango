@@ -73,7 +73,7 @@
 					<key>UISceneConfigurationName</key>
 					<string>Default Configuration</string>
 					<key>UISceneDelegateClassName</key>
-					<string>TangoSceneDelegate</string>
+					<string>SlintWindowSceneDelegate</string>
 				</dict>
 			</array>
 		</dict>

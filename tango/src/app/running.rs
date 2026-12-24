@@ -77,6 +77,8 @@ const TRAINING_KEYS: [(&str, &str, Does); 6] = [
 /// A game being played.
 pub(super) struct Playing {
     pub(super) running: Running,
+    /// (A pad or a replay leaves the keys and the screen alone.)
+    _awake: tayne::device::Awake,
     /// Which of the games begun it is: a wake from one gone is let go.
     seq: u64,
     held: Down,
@@ -253,13 +255,12 @@ impl App {
         // (Nor is there a key to say where the pad on the screen has a
         // button for it; and that pad has the room training's bar takes.)
         let touch = crate::pad::wanted();
-        #[cfg(phone)]
-        crate::phone::keep_awake(true);
         ui.set_tip(matches!(running.kind, Kind::Solo | Kind::Fight) && !touch);
         ui.set_training_bar(running.kind == Kind::Training && !touch);
         ui.set_touch(touch);
         self.playing = Some(Playing {
             running,
+            _awake: tayne::device::Awake::new("a game is running"),
             seq,
             held: Down::default(),
             menu: false,
@@ -382,8 +383,6 @@ impl App {
         }
         let Some(playing) = self.playing.take() else { return };
         crate::pad::show(&self.ui, None);
-        #[cfg(phone)]
-        crate::phone::keep_awake(false);
         self.ui.global::<Shell>().set_in_game(false);
         self.fight.setups = Default::default();
         // (The next match's show from their tops.)
