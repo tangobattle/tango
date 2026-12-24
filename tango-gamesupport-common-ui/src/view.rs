@@ -51,7 +51,7 @@ pub fn data(lang: &LanguageIdentifier, model: &SaveModel, game: &dyn GameUi, tab
         (Some(Tab::PatchCards), _) => cards::show(&mut data, lang, model),
         (Some(Tab::Navicust), _) => navicust::show(&mut data, lang, model),
         (Some(Tab::Own), Some(own)) => own.show(lang, &mut data),
-        (Some(Tab::Own) | None, _) => {
+        (Some(Tab::Own | Tab::Navi) | None, _) => {
             data.counts = Default::default();
             data.empty = t!(lang, "save-empty").into();
             data.page = BuildPage::None;
@@ -78,6 +78,8 @@ pub fn copied_text(
     grouped: bool,
 ) -> Option<(String, Option<String>)> {
     Some(match *game.tabs().get(tab)? {
+        // (Only edited.)
+        Tab::Navi => return None,
         Tab::Navicust => (navicust::text(lang, model), None),
         Tab::Folder => (
             folder::text(lang, model, grouped),

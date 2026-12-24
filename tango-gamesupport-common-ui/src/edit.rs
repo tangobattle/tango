@@ -7,10 +7,10 @@
 //! edited on the two lists its [`OwnLists`](crate::OwnLists) fills
 //! ([`OwnPage`]).
 
-use crate::rows::{emblem, emblem_tint, list, navi_name};
-use crate::{auto_battle_data, cards, folder, navicust, party};
-use crate::{AutoBattleView, FolderView, NavicustView, PartyView, PatchCardsView};
-use crate::{Choices, Detail, EditPage, EditRow, EditView, GameUi, Lists, NaviPlate, Row, RowActs};
+use crate::rows::list;
+use crate::{auto_battle_data, cards, folder, navi, navicust, party};
+use crate::{AutoBattleView, FolderView, NaviView, NavicustView, PartyView, PatchCardsView};
+use crate::{Choices, Detail, EditPage, EditRow, EditView, GameUi, Lists, Row, RowActs};
 use crate::{State, Tab, Then};
 use slint::{Model as _, ModelRc, VecModel};
 use tango_gamesupport_common_dataview::model::{self, Edit, SaveModel};
@@ -67,6 +67,8 @@ pub struct Editor<'a> {
     pub auto_battle: AutoBattleView<'a>,
     /// The party's page.
     pub party: PartyView<'a>,
+    /// The navi's page.
+    pub navi: NaviView<'a>,
 }
 
 impl Editor<'_> {
@@ -262,22 +264,26 @@ pub trait Page {
     }
 }
 
-/// Of `tabs`, those `model`'s save can be edited on.
+/// Of `tabs`, those `model`'s save can be edited on; before them, the navi's,
+/// if it can be changed.
 pub fn editable(model: &mut SaveModel, tabs: Vec<Tab>) -> Vec<Tab> {
     let can = model::probe_editability(model.save.as_mut());
     let editable = |tab: &Tab| match tab {
+        Tab::Navi => can.navi,
         Tab::Navicust => can.navicust,
         Tab::Folder => can.folder,
         Tab::PatchCards => can.patch_cards,
         Tab::AutoBattleData => can.auto_battle_data,
         Tab::Own => true,
     };
-    tabs.into_iter().filter(editable).collect()
+    let navi = navi::there(model).then_some(Tab::Navi);
+    navi.into_iter().chain(tabs).filter(editable).collect()
 }
 
 /// The page `tab` is edited on.
 pub fn page(model: &SaveModel, game: &dyn GameUi, tab: Tab) -> Box<dyn Page> {
     match tab {
+        Tab::Navi => Box::new(navi::NaviPage),
         Tab::Navicust => Box::<navicust::edit::NavicustPage>::default(),
         Tab::Folder => Box::new(folder::edit::FolderPage::new(model)),
         Tab::PatchCards => Box::new(cards::edit::CardsPage::new(tab)),
@@ -518,43 +524,4 @@ impl Page for OwnPage {
         self.state = State::default();
         vec![]
     }
-}
-
-// ---- The navi ----
-
-/// A navi, by its emblem.
-pub fn navi_plate(model: &SaveModel, id: usize) -> NaviPlate {
-    NaviPlate {
-        name: navi_name(model, id).into(),
-        emblem: emblem(model, id).unwrap_or_default(),
-        tint: emblem_tint(model, id),
-        ..Default::default()
-    }
-}
-
-/// The navis a save's can be changed to, by their emblems, in the rows the
-/// game's own order has (on a phone, as many as go in a row); the navi of
-/// each plate; and the plate of the one it has now.
-pub fn navi_plates(model: &SaveModel, phone: bool) -> (Vec<ModelRc<NaviPlate>>, Vec<usize>, usize) {
-    let current = model.save.view_navi().map(|n| n.navi());
-    let mut ids = vec![];
-    let all = model.assets.navi_order().concat();
-    let order = match phone {
-        true => all.chunks(4).collect(),
-        false => model.assets.navi_order().to_vec(),
-    };
-    let rows = order.iter().map(|row| {
-        let plates = row.iter().map(|&id| {
-            ids.push(id);
-            NaviPlate {
-                index: ids.len() as i32 - 1,
-                on: Some(id) == current,
-                ..navi_plate(model, id)
-            }
-        });
-        list(plates.collect())
-    });
-    let rows = rows.collect();
-    let on = ids.iter().position(|&id| Some(id) == current).unwrap_or(0);
-    (rows, ids, on)
 }

@@ -13,10 +13,10 @@ use crate::library::STORAGE;
 use crate::nav::{Direction, Key};
 use crate::{games, t};
 use slint::ComponentHandle;
-use tango_gamesupport_common_dataview::model::{self, Edit, NaviEdit, SaveModel};
+use tango_gamesupport_common_dataview::model::{self, Edit, SaveModel};
 use tango_gamesupport_common_ui::edit::{self as pages, Do, EditKey, Editor, Hints, Keys, Landing, Page, Spot};
 use tango_gamesupport_common_ui::{rules, view, Choices, EditPage, EditView, GameUi, RowAct, RowDrag, Tab};
-use tango_gamesupport_common_ui::{AutoBattleView, FolderView, NavicustView, PartyView, PatchCardsView};
+use tango_gamesupport_common_ui::{AutoBattleView, FolderView, NaviView, NavicustView, PartyView, PatchCardsView};
 use tango_library::storage::Storage as _;
 use tango_ui::{Control, Drag, FactLine, Hint, PadButton, Part, PickRow, Screen, Shell, Theme};
 use tayne_battlenetwork::navicust::{cell_under, Pointer};
@@ -141,6 +141,7 @@ impl App {
             patch_cards: self.ui.global(),
             auto_battle: self.ui.global(),
             party: self.ui.global(),
+            navi: self.ui.global(),
         };
         Some(ask(editing.pages.get(editing.page)?.as_ref(), &ed))
     }
@@ -168,6 +169,7 @@ impl App {
             patch_cards: self.ui.global(),
             auto_battle: self.ui.global(),
             party: self.ui.global(),
+            navi: self.ui.global(),
         };
         Some(tell(editing.pages.get_mut(editing.page)?.as_mut(), &ed))
     }
@@ -235,18 +237,10 @@ impl App {
         });
         view.set_tabs(list(tabs.collect()));
         view.set_tab(editing.page as i32);
-        view.set_navi_plate(Default::default());
-        match game.navis() {
-            Some(navis) => {
-                view.set_can_navi(true);
-                view.set_navi(navis.now().into());
-            }
-            None => {
-                let navi = model.save.view_navi().map(|n| n.navi());
-                view.set_can_navi(model.editability.navi && !model.assets.navi_order().is_empty());
-                view.set_navi_plate(navi.map(|navi| pages::navi_plate(model, navi)).unwrap_or_default());
-            }
-        }
+        // (Any other navi is chosen on a tab of its own.)
+        let navis = game.navis();
+        view.set_can_navi(navis.is_some());
+        view.set_navi(navis.map(|navis| navis.now()).unwrap_or_default().into());
         let files = game.files(&lang);
         view.set_can_file(files.as_ref().is_some_and(|files| files.rows.len() > 1));
         view.set_file(files.map(|files| files.now()).unwrap_or_default().into());
@@ -271,6 +265,7 @@ impl App {
             patch_cards: self.ui.global(),
             auto_battle: self.ui.global(),
             party: self.ui.global(),
+            navi: self.ui.global(),
         };
         let Some(page) = editing.pages.get_mut(editing.page) else {
             return;
@@ -365,7 +360,7 @@ impl App {
                 self.edit_back();
             }
             Control::ProgramsClose => self.open_programs(false),
-            Control::LibClose => self.open_library(None),
+            Control::LibClose | Control::SheetClose => self.open_library(None),
             Control::LibSort => {
                 self.pick_sort();
                 return;
@@ -650,6 +645,7 @@ impl App {
             || self.ui.global::<PatchCardsView>().get_sheet()
             || self.ui.global::<AutoBattleView>().get_sheet()
             || self.ui.global::<PartyView>().get_sheet()
+            || self.ui.global::<NaviView>().get_sheet()
     }
 
     /// The library opened on its sheet, the focus on `on`; or shut.
@@ -668,6 +664,7 @@ impl App {
             .global::<AutoBattleView>()
             .set_sheet(opens(EditPage::AutoBattle));
         self.ui.global::<PartyView>().set_sheet(opens(EditPage::Party));
+        self.ui.global::<NaviView>().set_sheet(opens(EditPage::Navi));
         match on {
             Some(on) => self.nav.open(Part::Library, on),
             None => self.nav.close(Part::Library),
@@ -714,17 +711,12 @@ impl App {
 
     // ---- The navi ----
 
+    /// What a game's own navis are picked from.
     fn pick_navi(&mut self) {
-        let Some(model) = &self.library.model else { return };
-        if let Some(navis) = games::of(model).and_then(|game| game.navis()) {
+        let game = self.library.model.as_ref().and_then(games::of);
+        if let Some(navis) = game.and_then(|game| game.navis()) {
             self.pick_one_of(navis);
-            return;
         }
-        let (rows, ids, on) = pages::navi_plates(model, self.on_phone());
-        let view = self.ui.global::<EditView>();
-        view.set_navis(list(rows));
-        view.set_choosing_navi(true);
-        self.open_over(Pick::Navi(ids), Key::new(Control::PickNavi, on as i32));
     }
 
     /// Which of the save's files is played.
@@ -743,11 +735,6 @@ impl App {
 
     pub(super) fn picked_edit(&mut self, edit: Edit) {
         self.apply(edit);
-        self.show_edit();
-    }
-
-    pub(super) fn picked_navi(&mut self, id: usize) {
-        self.apply(Edit::Navi(NaviEdit::SetNavi(id)));
         self.show_edit();
     }
 

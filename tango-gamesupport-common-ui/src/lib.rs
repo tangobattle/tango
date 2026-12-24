@@ -24,6 +24,7 @@ pub mod words;
 mod auto_battle_data;
 pub mod cards;
 mod folder;
+mod navi;
 mod navicust;
 pub mod party;
 
@@ -39,6 +40,8 @@ use unic_langid::LanguageIdentifier;
 /// A tab of a save's: a part of its build, shown and edited on its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tab {
+    /// Who it plays. (Only edited: it is under the save's name to look at.)
+    Navi,
     Navicust,
     Folder,
     PatchCards,
@@ -51,6 +54,7 @@ impl Tab {
     /// Its name, as `game` has it.
     pub fn title(self, lang: &LanguageIdentifier, game: &dyn GameUi) -> String {
         match self {
+            Tab::Navi => t!(lang, "edit-navi"),
             Tab::Navicust => t!(lang, "save-tab-navicust"),
             Tab::Folder => t!(lang, "save-tab-folder"),
             Tab::PatchCards => t!(lang, "save-tab-patch-cards"),

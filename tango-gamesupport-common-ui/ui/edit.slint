@@ -67,18 +67,9 @@ export enum EditPage {
     patch-cards,
     auto-battle,
     party,
+    navi,
     // The game's own: its `SaveEdit` has what shows it.
     own,
-}
-
-// A navi to choose from, by its emblem.
-export struct NaviPlate {
-    index: int,
-    name: string,
-    emblem: image,
-    // The color the emblem is known by.
-    tint: color,
-    on: bool,
 }
 
 export global EditView {
@@ -91,12 +82,6 @@ export global EditView {
     in property <string> face: "Noto Sans";
     in property <string> navi;
     in property <bool> can-navi;
-    // The save's navi by its emblem, where that is how one is chosen (its
-    // name is empty where a list is).
-    in property <NaviPlate> navi-plate;
-    // The navis there are, while one is being chosen, in the game's rows.
-    in property <bool> choosing-navi;
-    in property <[[NaviPlate]]> navis;
     // BN5 DS: which of the cartridge's files is played.
     in property <string> file;
     in property <bool> can-file;
@@ -1108,179 +1093,5 @@ export component ChoicePane inherits Pane {
     // A row let go here is taken out.
     if RowDrag.removing: RemoveTarget {
         text: Tr.up("hint-remove");
-    }
-}
-
-// The save's navi: a button, for the panel it is changed in.
-export component NaviButton inherits Rectangle {
-    in property <NaviPlate> navi: EditView.navi-plate;
-    accessible-role: button;
-    accessible-label: Tr.t("edit-navi");
-    accessible-value: root.navi.name;
-    Cut {
-        width: 100%;
-        height: 100%;
-        cut: 9px;
-        background: hit.has-hover ? Theme.raised-hover : Theme.raised;
-        line: Theme.control;
-    }
-
-    hit := Focusable {
-        nav: Control.edit-navi;
-    }
-
-    Rectangle {
-        x: 12px;
-        width: 26px;
-        height: 26px;
-        border-radius: 13px;
-        background: root.navi.tint.mix(Theme.panel, 0.4);
-        border-width: 1px;
-        border-color: root.navi.tint.with-alpha(0.7);
-        Image {
-            width: 15px;
-            height: 15px;
-            source: root.navi.emblem;
-            image-rendering: pixelated;
-        }
-    }
-
-    Text {
-        x: 48px;
-        width: parent.width - 48px - 38px;
-        height: 100%;
-        text: root.navi.name;
-        color: Theme.text;
-        font-family: EditView.face;
-        font-size: 14px;
-        font-weight: 700;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-
-    ArrowDown {
-        x: parent.width - self.width - 14px;
-    }
-}
-
-// One of the navis to choose from.
-component Plate inherits Rectangle {
-    in property <NaviPlate> navi;
-    property <bool> near: hit.has-hover || (hit.focused && Nav.shown);
-    accessible-role: button;
-    accessible-label: root.navi.name;
-    Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: 6px;
-        width: 72px;
-        height: 72px;
-        border-radius: 36px;
-        background: root.navi.tint.mix(Theme.panel, root.navi.on ? 0.4 : root.near ? 0.28 : 0.14);
-        border-width: root.navi.on ? 2px : 1px;
-        border-color: root.navi.on ? Theme.gold : root.navi.tint.with-alpha(root.near ? 0.7 : 0.35);
-        // (Three times its size, so its pixels stay even.)
-        Image {
-            width: 45px;
-            height: 45px;
-            source: root.navi.emblem;
-            image-rendering: pixelated;
-            opacity: root.navi.on || root.near ? 1 : 0.65;
-        }
-    }
-
-    Text {
-        x: 0;
-        y: 84px;
-        width: parent.width;
-        height: 18px;
-        text: root.navi.name;
-        color: root.navi.on ? Theme.gold : root.near ? Theme.text : Theme.soft;
-        font-family: EditView.face;
-        font-size: 12px;
-        font-weight: 700;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-
-    hit := Focusable {
-        nav: Control.pick-navi;
-        nav-index: root.navi.index;
-    }
-}
-
-// The navis to choose from, in the rows they come in.
-component NaviRows inherits Rectangle {
-    in property <length> plate: 104px;
-    height: EditView.navis.length * 116px;
-    for row[r] in EditView.navis: Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: r * 116px;
-        width: row.length * root.plate;
-        height: 108px;
-        for navi[i] in row: Plate {
-            x: i * root.plate;
-            y: 0;
-            width: root.plate;
-            height: 108px;
-            navi: navi;
-        }
-    }
-}
-
-// They, over the editor. (On a phone, in its place, scrolling.)
-export component NaviLayer inherits Shade {
-    TouchArea {
-        clicked => {
-            Nav.activate(Control.pick-close, 0);
-        }
-    }
-
-    Rectangle {
-        width: Theme.phone ? parent.width : 900px;
-        height: Theme.phone ? parent.height : 112px + EditView.navis.length * 116px;
-        background: Theme.phone ? Theme.panel : transparent;
-        // (A click on the panel isn't one beside it.)
-        TouchArea { }
-
-        if !Theme.phone: Cut {
-            width: 100%;
-            height: 100%;
-            cut: 18px;
-        }
-
-        Heading {
-            x: Theme.margin;
-            y: Theme.phone ? 12px : 26px;
-            width: parent.width - 104px - 3 * Theme.margin;
-            height: 40px;
-            text: Tr.up("edit-navis");
-            vertical-alignment: center;
-        }
-
-        Button {
-            x: parent.width - self.width - Theme.margin;
-            y: Theme.phone ? 12px : 26px;
-            least: 104px;
-            text: Tr.up("playback-close");
-            nav: Control.pick-close;
-        }
-
-        if !Theme.phone: NaviRows {
-            y: 84px;
-        }
-        if Theme.phone: page := ScrollPage {
-            x: 8px;
-            y: 64px;
-            width: parent.width - 16px;
-            height: parent.height - self.y;
-            nav: Control.pick-navi;
-            content-height: EditView.navis.length * 116px + 8px;
-            NaviRows {
-                y: 0;
-                width: page.view-width;
-                plate: 92px;
-            }
-        }
     }
 }

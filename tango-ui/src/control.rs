@@ -68,7 +68,7 @@ impl Control {
             | C::Fight => Part::Play,
             C::Saves | C::SavesClose | C::SavesNew => Part::Saves,
             C::GamesClose | C::GamesTile => Part::Games,
-            C::PickClose | C::PickNavi | C::PickRows => Part::Pick,
+            C::PickClose | C::PickRows => Part::Pick,
             C::DialogCancel | C::DialogConfirm | C::DialogField => Part::Dialog,
             C::LobbyBlind
             | C::LobbyColumn
@@ -87,6 +87,12 @@ impl Control {
             | C::EditFile
             | C::EditLeft
             | C::EditNavi
+            | C::Navi
+            | C::NaviPick
+            | C::Choice
+            | C::Form
+            | C::FormsAll
+            | C::FormsNone
             | C::EditRight
             | C::EditSave
             | C::EditSearch
@@ -114,6 +120,8 @@ impl Control {
             | C::LibRegular
             | C::LibRemove
             | C::LibRows
+            | C::SheetClose
+            | C::SheetNavi
             | C::LibSearch
             | C::LibSort
             | C::LibSecond
@@ -214,7 +222,7 @@ impl Control {
     /// there is that page now: a page there only sometimes scrolls).
     pub fn page(self) -> Option<Control> {
         match self {
-            Control::GamesTile | Control::PickNavi => Some(self),
+            Control::GamesTile | Control::Navi | Control::SheetNavi => Some(self),
             Control::LobbyBlind
             | Control::LobbyCopy
             | Control::LobbyDelay

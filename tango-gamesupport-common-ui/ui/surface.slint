@@ -6,9 +6,10 @@ import { Heading, TabBar, Theme, Tr } from "@tango_ui";
 import { BuildControls, Control } from "@tango_ui";
 import { KeyCap, Picker } from "@tango_ui";
 import { BuildBody, BuildData, BuildHead } from "build.slint";
-import { ChoicePane, DetailStrip, EditPage, EditPanes, EditView, ListsPage, NaviButton, PhoneHeld } from "edit.slint";
+import { ChoicePane, DetailStrip, EditPage, EditPanes, EditView, ListsPage, PhoneHeld } from "edit.slint";
 import { AutoBattleTab } from "@tayne-battlenetwork/auto-battle.slint";
 import { FolderTab } from "@tayne-battlenetwork/folder.slint";
+import { NaviTab } from "@tayne-battlenetwork/navi.slint";
 import { NavicustTab } from "@tayne-battlenetwork/navicust.slint";
 import { PartyTab } from "@tayne-battlenetwork/party.slint";
 import { PatchCardsTab } from "@tayne-battlenetwork/patch-cards.slint";
@@ -16,7 +17,7 @@ import { PatchCardsTab } from "@tayne-battlenetwork/patch-cards.slint";
 // Whether the page shown is whole, what can go in it with it, whatever the
 // window: those Tango shares with Nettai.
 global Whole {
-    out property <bool> page: EditView.page == EditPage.navicust || EditView.page == EditPage.folder || EditView.page == EditPage.patch-cards || EditView.page == EditPage.auto-battle || EditView.page == EditPage.party;
+    out property <bool> page: EditView.page == EditPage.navicust || EditView.page == EditPage.folder || EditView.page == EditPage.patch-cards || EditView.page == EditPage.auto-battle || EditView.page == EditPage.party || EditView.page == EditPage.navi;
 }
 
 // A save's build, read only: its head, and under it the page the game puts
@@ -81,13 +82,7 @@ component WideHead inherits Rectangle {
         nav: Control.edit-file;
     }
 
-    if EditView.can-navi && EditView.navi-plate.name != "": NaviButton {
-        x: parent.width - 32px - 300px;
-        y: 18px;
-        width: 300px;
-        height: 40px;
-    }
-    if EditView.can-navi && EditView.navi-plate.name == "": Picker {
+    if EditView.can-navi: Picker {
         x: parent.width - 32px - 300px;
         y: 18px;
         width: 300px;
@@ -151,10 +146,7 @@ component PhoneSurface inherits Rectangle {
             text: EditView.file;
             nav: Control.edit-file;
         }
-        if EditView.can-navi && EditView.navi-plate.name != "": NaviButton {
-            width: 170px;
-        }
-        if EditView.can-navi && EditView.navi-plate.name == "": Picker {
+        if EditView.can-navi: Picker {
             width: EditView.can-file ? 130px : 170px;
             label: Tr.t("edit-navi");
             text: EditView.navi;
@@ -210,6 +202,12 @@ export component EditSurface inherits Rectangle {
         }
     }
 
+    if EditView.page == EditPage.navi: NaviTab {
+        x: Theme.margin;
+        y: Theme.phone ? 94px : 118px;
+        width: parent.width - 2 * Theme.margin;
+        height: parent.height - self.y - 8px;
+    }
     if EditView.page == EditPage.navicust: NavicustTab {
         x: Theme.margin;
         y: Theme.phone ? 94px : 118px;

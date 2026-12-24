@@ -78,6 +78,15 @@ export global Words {
     out property <[string]> auto-battle-sorts: [Tr.t("folder-sort-id"), Tr.t("folder-sort-name"), Tr.t("auto-battle-data-edit-used")];
     out property <string> used: Tr.t("auto-battle-data-edit-used");
     out property <string> used-second: Tr.t("auto-battle-data-edit-secondary");
+    // The navi's.
+    out property <string> navi: Tr.t("edit-navi");
+    // (Never shown: nothing says a navi is another than the game's own.)
+    public pure function navi-note(own: string) -> string {
+        return "";
+    }
+    // (Never shown: no game here has the forms they pick.)
+    out property <string> all: "";
+    out property <string> none-of: "";
     // The party's; its sorts, by their places in its page's. (The navis are
     // sorted as the programs are: they have no cost, so by it they stay in
     // their order.)

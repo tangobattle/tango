@@ -31,7 +31,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
-use tango_gamesupport_common_ui::{Build, Copied, EditView};
+use tango_gamesupport_common_ui::{Build, Copied};
 use tango_library::patch::{Download, Downloads};
 use tango_library::rom::GameRef;
 use tango_library::{game, save};
@@ -84,7 +84,6 @@ enum Pick {
     ReplayWhen,
     /// A render's scale: 0 as it is, else 1 to 10.
     RenderScale,
-    Navi(Vec<usize>),
     /// In the editor, what each row changes.
     Edit(Vec<tango_gamesupport_common_dataview::model::Edit>),
 }
@@ -1231,7 +1230,6 @@ impl App {
         let play = self.ui.global::<PlayView>();
         play.set_choosing(false);
         play.set_choosing_save(false);
-        self.ui.global::<EditView>().set_choosing_navi(false);
         let shell = self.ui.global::<Shell>();
         shell.set_picking(false);
         shell.set_asking(false);
@@ -1315,7 +1313,7 @@ impl App {
             Control::Patch => self.pick_patch(),
             Control::PatchVersion => self.pick_version(),
             Control::PatchFetch => self.patch_fetch(),
-            Control::PickRows | Control::PickNavi => self.picked(at),
+            Control::PickRows => self.picked(at),
             Control::DialogConfirm => self.confirm(),
             Control::BuildTab => self.show_tab(at),
             Control::BuildGroup => {
@@ -1665,7 +1663,6 @@ impl App {
             ReplayWhen,
             RenderScale,
             Sort,
-            Navi(usize),
             Edit(tango_gamesupport_common_dataview::model::Edit),
         }
         let then = match pick {
@@ -1678,7 +1675,6 @@ impl App {
             Pick::ReplayGame(families) => families.get(at).cloned().map(Then::ReplayGame),
             Pick::ReplayWhen => Some(Then::ReplayWhen),
             Pick::RenderScale => Some(Then::RenderScale),
-            Pick::Navi(ids) => ids.get(at).copied().map(Then::Navi),
             Pick::Edit(edits) => edits.get(at).cloned().map(Then::Edit),
             Pick::Sort => Some(Then::Sort),
             _ => None,
@@ -1704,7 +1700,6 @@ impl App {
             Then::ReplayWhen => self.pick_replay_when(at),
             Then::RenderScale => self.pick_render_scale(at),
             Then::Sort => self.picked_sort(at),
-            Then::Navi(id) => self.picked_navi(id),
             Then::Edit(edit) => self.picked_edit(edit),
             Then::Menu(act) => match act {
                 SaveAct::Training => self.play(Kind::Training),
