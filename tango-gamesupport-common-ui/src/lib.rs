@@ -153,7 +153,7 @@ pub trait OwnTab {
 }
 
 /// A game's own tab, edited on two lists ([`edit::OwnPage`]): what the save
-/// has, on the left, which the game's `SaveEdit` draws (`EditPage.own`), and
+/// has, on the left, which the game's `SaveEdit` draws (`EditorTab.none`), and
 /// what it could have, on the right.
 pub trait OwnLists {
     /// What the list on the right can be sorted by, the first to begin with.

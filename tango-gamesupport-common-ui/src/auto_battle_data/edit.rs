@@ -8,7 +8,7 @@ use super::sections;
 use crate::edit::{matches, no_acts, refresh, Do, EditKey, Editor, Hints, Keys, Page};
 use crate::folder::edit::{describe, library_row};
 use crate::rows::{chip_cell, chip_name};
-use crate::{Detail, EditPage, EditView, LibraryRow, PlaceLine, RowActs, Tab};
+use crate::{Detail, EditView, EditorTab, LibraryRow, PlaceLine, RowActs, Tab};
 use tango_gamesupport_common_dataview::model::{AutoBattleDataEdit, Edit, SaveModel};
 use tango_gamesupport_common_dataview::rom::ChipClass;
 use tango_i18n::t;
@@ -231,7 +231,7 @@ impl Page for CountsPage {
     }
 
     fn show(&mut self, ed: &Editor, view: &EditView) {
-        view.set_page(EditPage::AutoBattle);
+        view.set_page(EditorTab::AutoBattle);
         let page = &ed.auto_battle;
         page.set_counted(true);
         page.set_used_nav(Control::LibUsed);

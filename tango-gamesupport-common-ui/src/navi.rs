@@ -5,7 +5,7 @@
 
 use crate::edit::{refresh, Do, EditKey, Editor, Page};
 use crate::rows::{emblem, list, navi_name};
-use crate::{view, Detail, EditPage, EditView, NaviCard, StatLine, Tab};
+use crate::{view, Detail, EditView, EditorTab, NaviCard, StatLine, Tab};
 use tango_gamesupport_common_dataview::model::edit::NaviEdit;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
 use tango_i18n::t;
@@ -47,7 +47,7 @@ impl Page for NaviPage {
     }
 
     fn show(&mut self, ed: &Editor, edit: &EditView) {
-        edit.set_page(EditPage::Navi);
+        edit.set_page(EditorTab::Navi);
         let (model, view) = (ed.model, &ed.navi);
         let now = current(model);
         let cards = navis(model).into_iter().map(|id| NaviCard {

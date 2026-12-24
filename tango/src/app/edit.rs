@@ -15,8 +15,8 @@ use crate::{games, t};
 use slint::ComponentHandle;
 use tango_gamesupport_common_dataview::model::{self, Edit, SaveModel};
 use tango_gamesupport_common_ui::edit::{self as pages, Do, EditKey, Editor, Hints, Keys, Landing, Page, Spot};
-use tango_gamesupport_common_ui::{rules, view, Choices, EditPage, EditView, GameUi, RowAct, RowDrag, Tab};
-use tango_gamesupport_common_ui::{AutoBattleView, FolderView, NaviView, NavicustView, PartyView, PatchCardsView};
+use tango_gamesupport_common_ui::{rules, view, Choices, EditView, EditorTab, GameUi, RowAct, RowDrag, SheetView, Tab};
+use tango_gamesupport_common_ui::{NavicustView, PartyView};
 use tango_library::storage::Storage as _;
 use tango_ui::{Control, Drag, FactLine, Hint, PadButton, Part, PickRow, Screen, Shell, Theme};
 use tayne_battlenetwork::navicust::{cell_under, Pointer};
@@ -140,6 +140,7 @@ impl App {
             folder: self.ui.global(),
             patch_cards: self.ui.global(),
             auto_battle: self.ui.global(),
+            sheet: self.ui.global(),
             party: self.ui.global(),
             navi: self.ui.global(),
         };
@@ -168,6 +169,7 @@ impl App {
             folder: self.ui.global(),
             patch_cards: self.ui.global(),
             auto_battle: self.ui.global(),
+            sheet: self.ui.global(),
             party: self.ui.global(),
             navi: self.ui.global(),
         };
@@ -264,6 +266,7 @@ impl App {
             folder: self.ui.global(),
             patch_cards: self.ui.global(),
             auto_battle: self.ui.global(),
+            sheet: self.ui.global(),
             party: self.ui.global(),
             navi: self.ui.global(),
         };
@@ -402,6 +405,8 @@ impl App {
         self.open_programs(false);
         self.open_library(None);
         let upright = self.upright();
+        // (Chosen in the bar, the tabs keep the focus: Down goes into the page.)
+        let in_bar = self.nav.focused().is_some_and(|key| key.id == Control::EditTab);
         let Some(editing) = &mut self.editing else { return };
         editing.page = at;
         editing.sort = 0;
@@ -409,7 +414,10 @@ impl App {
         editing.search.clear();
         editing.message.clear();
         let main = editing.pages[at].main(upright);
-        self.nav.focus(main, 0);
+        match in_bar {
+            true => self.nav.focus(Control::EditTab, at as i32),
+            false => self.nav.focus(main, 0),
+        }
     }
 
     /// Q or W: the editor's page before or after.
@@ -592,7 +600,7 @@ impl App {
         if self.editing.is_none() {
             return false;
         }
-        if self.ui.global::<NavicustView>().get_sheet() {
+        if self.sheet() == EditorTab::Navicust {
             self.open_programs(false);
             return true;
         }
@@ -628,11 +636,10 @@ impl App {
 
     /// The NaviCust's programs opened on their sheet, or shut.
     fn open_programs(&mut self, open: bool) {
-        let view = self.ui.global::<NavicustView>();
-        if view.get_sheet() == open {
+        if (self.sheet() == EditorTab::Navicust) == open {
             return;
         }
-        view.set_sheet(open);
+        self.show_sheet(if open { EditorTab::Navicust } else { EditorTab::None });
         match open {
             true => self.nav.open(Part::Programs, Key::new(Control::Programs, 0)),
             false => self.nav.close(Part::Programs),
@@ -640,12 +647,17 @@ impl App {
         self.show_hints();
     }
 
+    /// The page whose sheet is open.
+    fn sheet(&self) -> EditorTab {
+        self.ui.global::<SheetView>().get_open()
+    }
+
+    fn show_sheet(&self, of: EditorTab) {
+        self.ui.global::<SheetView>().set_open(of);
+    }
+
     fn library_open(&self) -> bool {
-        self.ui.global::<FolderView>().get_sheet()
-            || self.ui.global::<PatchCardsView>().get_sheet()
-            || self.ui.global::<AutoBattleView>().get_sheet()
-            || self.ui.global::<PartyView>().get_sheet()
-            || self.ui.global::<NaviView>().get_sheet()
+        !matches!(self.sheet(), EditorTab::None | EditorTab::Navicust)
     }
 
     /// The library opened on its sheet, the focus on `on`; or shut.
@@ -653,18 +665,10 @@ impl App {
         if self.library_open() == on.is_some() {
             return;
         }
-        // (Each page has a sheet of its own.)
-        let page = self.ui.global::<EditView>().get_page();
-        let opens = |its| on.is_some() && page == its;
-        self.ui.global::<FolderView>().set_sheet(opens(EditPage::Folder));
-        self.ui
-            .global::<PatchCardsView>()
-            .set_sheet(opens(EditPage::PatchCards));
-        self.ui
-            .global::<AutoBattleView>()
-            .set_sheet(opens(EditPage::AutoBattle));
-        self.ui.global::<PartyView>().set_sheet(opens(EditPage::Party));
-        self.ui.global::<NaviView>().set_sheet(opens(EditPage::Navi));
+        self.show_sheet(match on {
+            Some(_) => self.ui.global::<EditView>().get_page(),
+            None => EditorTab::None,
+        });
         match on {
             Some(on) => self.nav.open(Part::Library, on),
             None => self.nav.close(Part::Library),

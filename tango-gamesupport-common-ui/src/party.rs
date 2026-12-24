@@ -8,7 +8,7 @@
 
 use crate::edit::{acts_of, matches, no_acts, refresh, Do, EditKey, Editor, Landing, Page};
 use crate::rows::list;
-use crate::{rules, Detail, EditPage, EditView, RowActs, Tab};
+use crate::{rules, Detail, EditView, EditorTab, RowActs, Tab};
 use crate::{PartyDetail, PartyRow, PartySlot, PartySlotKind, StatLine};
 use slint::{Color, Image};
 use tango_gamesupport_common_dataview::model::Edit;
@@ -523,7 +523,7 @@ impl Page for PartyPage {
     }
 
     fn show(&mut self, ed: &Editor, view: &EditView) {
-        view.set_page(EditPage::Party);
+        view.set_page(EditorTab::Party);
         let Some(now) = Now::of(ed) else { return };
         self.show_slots(ed, &now);
         self.show_library(ed, &now);

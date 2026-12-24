@@ -6,7 +6,7 @@
 // (Each library this one draws on is imported here, in the file the library
 // is built from: see `tango-gamesupport-common-ui/ui/lib.slint`.)
 import { BuildControls, Theme } from "@tango_ui";
-import { BuildPage, BuildSurface, EditPage, EditSurface, EditView, SheetSurface } from "@tango_gamesupport_common_ui";
+import { BuildPage, BuildSurface, EditorTab, EditSurface, EditView, SheetSurface } from "@tango_gamesupport_common_ui";
 import { DeckBuild, DeckEdit, DeckLines } from "deck.slint";
 
 // Its build, read only: the program deck.
@@ -26,7 +26,7 @@ export component SaveSheet inherits SheetSurface {
 
 // Its editor: the program deck. (A phone has the list of it.)
 export component SaveEdit inherits EditSurface {
-    if !Theme.phone && EditView.page == EditPage.own: DeckEdit { }
+    if !Theme.phone && EditView.page == EditorTab.none: DeckEdit { }
 }
 
 // (The one component Slint makes Rust of: see

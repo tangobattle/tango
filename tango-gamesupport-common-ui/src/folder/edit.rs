@@ -7,7 +7,7 @@
 use super::{counts, limits, memories};
 use crate::edit::{acts_of, matches, refresh, Do, EditKey, Editor, Hints, Keys, Landing, Page};
 use crate::rows::{chip_cell, list, one_line, picture};
-use crate::{rules, Detail, EditPage, EditView, RowActs, Tab};
+use crate::{rules, Detail, EditView, EditorTab, RowActs, Tab};
 use crate::{ChipCell, ChipDetail, ChipMark, LibraryRow};
 use std::collections::HashMap;
 use tango_gamesupport_common_dataview::build::{BuildViolationKind, FolderSelections, FolderUsage};
@@ -428,7 +428,7 @@ impl Page for FolderPage {
 
     fn show(&mut self, ed: &Editor, view: &EditView) {
         self.follow_tags(ed.model);
-        view.set_page(EditPage::Folder);
+        view.set_page(EditorTab::Folder);
         self.show_folder(ed);
         self.show_library(ed);
     }

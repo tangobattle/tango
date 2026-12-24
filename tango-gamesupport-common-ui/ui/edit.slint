@@ -2,6 +2,7 @@
 // which each game's `SaveEdit` is made of (on `EditSurface`, in
 // `surface.slint`).
 
+import { EditorTab } from "@tayne-battlenetwork/editor.slint";
 import { Theme, Tr } from "@tango_ui";
 import { Control, Nav, Focusable } from "@tango_ui";
 import { Icon, Sign } from "@tango_ui";
@@ -59,22 +60,12 @@ export struct RowActs {
     is-on: bool,
 }
 
-export enum EditPage {
-    // The game's own: its `SaveEdit` has what shows it.
-    own,
-    navicust,
-    folder,
-    patch-cards,
-    auto-battle,
-    party,
-    navi,
-}
-
 export global EditView {
     in property <string> title;
     in property <[Tab]> tabs;
     in property <int> tab;
-    in property <EditPage> page;
+    // (None of the shared ones: the game's own, which its `SaveEdit` shows.)
+    in property <EditorTab> page;
     // The game whose library's `SaveEdit` edits the save (`GameUi::key`).
     in property <string> game;
     in property <string> face: "Noto Sans";

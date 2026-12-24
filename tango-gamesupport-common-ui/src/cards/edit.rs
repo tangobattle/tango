@@ -10,7 +10,7 @@ use super::name;
 use crate::edit::{acts_of, matches, no_acts, refresh, Do, EditKey, Editor, Hints, Landing, Page};
 use crate::folder::edit::moving_hints;
 use crate::rows::list;
-use crate::{rules, Detail, EditPage, EditView, RowActs, Tab};
+use crate::{rules, Detail, EditView, EditorTab, RowActs, Tab};
 use crate::{EffectKind, EffectLine, PatchCardCounts, PatchCardDetail, PatchCardLine, PatchCardRow};
 use slint::ModelRc;
 use tango_gamesupport_common_dataview::build;
@@ -301,7 +301,7 @@ impl CardsPage {
             self.land(ed, to);
         }
         // (Not from under a phone's sheet, which has the buttons for it.)
-        let focus = (!ed.patch_cards.get_sheet()).then(|| Do::Focus(Key::new(Control::Card, to as i32)));
+        let focus = (ed.sheet.get_open() == EditorTab::None).then(|| Do::Focus(Key::new(Control::Card, to as i32)));
         edit.map(Do::Edit).into_iter().chain(focus).collect()
     }
 
@@ -524,7 +524,7 @@ impl Page for CardsPage {
     }
 
     fn show(&mut self, ed: &Editor, view: &EditView) {
-        view.set_page(EditPage::PatchCards);
+        view.set_page(EditorTab::PatchCards);
         with(ed, |cards| {
             self.show_held(ed, cards);
             self.show_library(ed, cards);

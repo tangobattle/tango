@@ -10,7 +10,7 @@
 use super::{colors, Grid};
 use crate::edit::{matches, Do, EditKey, Editor, Hints, Keys, Page, Spot};
 use crate::rows::{color, list, one_line};
-use crate::{BoardCell, CellKind, ColorSlot, Crossing, Detail, EditPage, EditView, PieceCell};
+use crate::{BoardCell, CellKind, ColorSlot, Crossing, Detail, EditView, EditorTab, PieceCell};
 use crate::{ProgramColor, ProgramDetail, ProgramRow, ProgramState, Tab};
 use std::collections::{HashMap, HashSet};
 use tango_gamesupport_common_dataview::model::{rules, Edit, NavicustEdit, SaveModel};
@@ -585,7 +585,7 @@ impl Page for NavicustPage {
     }
 
     fn show(&mut self, ed: &Editor, view: &EditView) {
-        view.set_page(EditPage::Navicust);
+        view.set_page(EditorTab::Navicust);
         // (Tango doesn't work out what a NaviCust does.)
         ed.navicust.set_has_effects(false);
         let Some(grid) = Grid::of(ed.model) else { return };

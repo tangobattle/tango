@@ -10,7 +10,7 @@
 use crate::rows::list;
 use crate::{auto_battle_data, cards, folder, navi, navicust, party};
 use crate::{AutoBattleView, FolderView, NaviView, NavicustView, PartyView, PatchCardsView};
-use crate::{Choices, Detail, EditPage, EditRow, EditView, GameUi, Lists, Row, RowActs};
+use crate::{Choices, Detail, EditRow, EditView, EditorTab, GameUi, Lists, Row, RowActs, SheetView};
 use crate::{State, Tab, Then};
 use slint::{Model as _, ModelRc, VecModel};
 use tango_gamesupport_common_dataview::model::{self, Edit, SaveModel};
@@ -57,6 +57,8 @@ pub struct Editor<'a> {
     pub keys: bool,
     /// On a phone, the list of what can go in is the one showing.
     pub adding: bool,
+    /// The page whose sheet is open.
+    pub sheet: SheetView<'a>,
     /// What the NaviCust's page shows.
     pub navicust: NavicustView<'a>,
     /// And the folder's.
@@ -436,7 +438,7 @@ impl Page for OwnPage {
 
     fn show(&mut self, ed: &Editor, view: &EditView) {
         let Some(own) = ed.game.own_lists() else { return };
-        view.set_page(EditPage::Own);
+        view.set_page(EditorTab::None);
         view.set_drags(true);
         show_lists(view, own.lists(ed.lang, ed.sort, ed.search, &mut self.state));
     }
