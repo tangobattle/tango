@@ -1,101 +1,55 @@
-// The controls and shapes the screens are made of. A control takes its
-// text already translated (`Tr.t`), and sizes itself to it: a translation
-// is often longer than the English.
+// What the screens are made of: tayne's widgets, which Tango shares with
+// Nettai, and what of Tango's own goes round them (its signs, a game's small
+// picture). A control takes its text already translated (`Tr.t`), and sizes
+// itself to it: a translation is often longer than the English.
 
-import { Host, Theme, Tr } from "theme.slint";
-import { Control, Nav, NavKind, Focusable } from "nav.slint";
-import { Icon, Keys, Sign } from "sign.slint";
-import { Cut } from "@tayne/shapes.slint";
+import { Theme, Tr } from "theme.slint";
+import { Control, Focusable } from "nav.slint";
+import { Icon, Sign } from "sign.slint";
+import { ArrowDown, Cut } from "@tayne/shapes.slint";
+import { Fact, Heading, Label, Message, Note, Value } from "@tayne/text.slint";
 import { Field } from "@tayne/field.slint";
-import { ListView, ScrollPage } from "@tayne/scroll.slint";
-import { Button as PlainButton, ButtonKind, KeyCap as PlainKeyCap, Select, Slider, Stepper } from "@tayne/controls.slint";
+import { ListView, RowTouch, ScrollPage } from "@tayne/scroll.slint";
+import { Button as PlainButton, ButtonKind, CheckBox, IconButton, KeyCap, Select, Slider, Stepper } from "@tayne/controls.slint";
+import { MenuItem, Row as PlainRow, RowBack } from "@tayne/rows.slint";
+import { Tab, TabBar } from "@tayne/tabs.slint";
+import { Bar, GroupTitle, PanelBack, ReadyMark, Rule } from "@tayne/panels.slint";
+import { Bars, Connection, LinkPanel, LinkRow } from "@tayne/link.slint";
+import { InputKey, SeekAct, SeekBar, SeekPart } from "@tayne/seek.slint";
+import { DropGap, Lifted, RemoveTarget } from "@tayne/dragged.slint";
 
-export { ButtonKind, Cut, Field, ListView, ScrollPage, Slider, Stepper }
-
-// ---- Shapes ----------------------------------------------------------
-
-export component Caret inherits Path {
-    width: 12px;
-    height: 7px;
-    stroke: Theme.muted;
-    stroke-width: 2px;
-    viewbox-width: 12;
-    viewbox-height: 7;
-    commands: "M 1 1 L 6 6 L 11 1";
+export {
+    ArrowDown, Cut, Heading, Label, Message, Note, Value, Field, ListView,
+    RowTouch, ScrollPage, ButtonKind, CheckBox, IconButton, KeyCap, Slider, Stepper,
+    MenuItem, RowBack, Tab, TabBar, Bar, GroupTitle, PanelBack, ReadyMark,
+    Rule, Bars, Connection, LinkPanel, LinkRow, InputKey, SeekAct, SeekBar,
+    SeekPart, DropGap, Lifted, RemoveTarget,
 }
 
-// ---- Text ------------------------------------------------------------
-
-// A line of what something is: what is said, and what it is.
-export struct Fact {
+// What is said of something, and what it is.
+export struct FactLine {
     label: string,
     value: string,
 }
 
 // Such lines, the labels in a column.
 export component Facts inherits VerticalLayout {
-    in property <[Fact]> facts;
+    in property <[FactLine]> facts;
     in property <length> label-width: 160px;
     spacing: 4px;
-    for fact in root.facts: HorizontalLayout {
-        spacing: 12px;
-        Text {
-            width: root.label-width;
-            text: fact.label;
-            color: Theme.muted;
-            font-family: Theme.display;
-            font-size: 12px;
-            font-weight: 600;
-            letter-spacing: Theme.tracked ? 1.5px : 0px;
-            vertical-alignment: top;
-        }
-        Text {
-            text: fact.value;
-            color: Theme.soft;
-            font-size: 13px;
-            wrap: word-wrap;
-        }
+    for fact in root.facts: Fact {
+        label: fact.label;
+        value: fact.value;
+        label-width: root.label-width;
+        wraps: true;
     }
 }
-
-export component Title inherits Text {
-    color: Theme.text;
-    font-family: Theme.display;
-    font-size: 22px;
-    font-weight: 700;
-    overflow: elide;
-}
-
-export component Label inherits Text {
-    color: Theme.muted;
-    font-family: Theme.display;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: Theme.tracked ? 1.5px : 0px;
-    vertical-alignment: center;
-}
-
-// A key, or a pad's button, as the hints show it.
-export component KeyCap inherits PlainKeyCap {
-    property <Sign> sign: Keys.sign(root.text);
-    drawn: root.sign != Sign.none ? 10px : 0px;
-    if root.sign != Sign.none: Icon {
-        sign: root.sign;
-        ink: Theme.text;
-        size: 12px;
-    }
-}
-
-// ---- Controls --------------------------------------------------------
 
 // A button, with a sign before its text (or, without any, alone), and one
 // after it: whether what it opens is.
 export component Button inherits PlainButton {
-    in property <length> font-size: 14px;
     in property <Sign> lead;
     in property <Sign> sign;
-    face: root.font-size;
-    notch: root.height > 44px ? 12px : 9px;
     before: root.lead == Sign.none ? 0px : root.text == "" ? 14px : 20px;
     after: root.sign != Sign.none ? 20px : 0px;
     if root.lead != Sign.none: Icon {
@@ -113,72 +67,6 @@ export component Button inherits PlainButton {
     }
 }
 
-// An arrow of a control that steps a value with left and right: a click
-// on it steps the value its way (`by`, -1 or 1).
-export component StepArrow inherits Rectangle {
-    in property <Control> nav;
-    in property <int> by;
-    in property <bool> lit;
-    in property <bool> enabled: true;
-    min-width: 24px;
-    accessible-role: button;
-    accessible-label: root.by < 0 ? "-" : "+";
-    hit := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: MouseCursor.pointer;
-        pointer-event(e) => {
-            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
-                Nav.point(root.nav, 0);
-            }
-        }
-        clicked => {
-            Nav.step(root.nav, 0, root.by);
-        }
-    }
-
-    Icon {
-        sign: root.by < 0 ? Sign.back : Sign.forth;
-        ink: !root.enabled ? Theme.dead-line : root.lit || hit.has-hover ? Theme.gold : Theme.muted;
-    }
-}
-
-// A button of one drawn sign.
-export component IconButton inherits Rectangle {
-    in property <image> icon;
-    in property <string> label;
-    in property <Control> nav;
-    in property <int> nav-index;
-    in property <bool> on;
-    in property <bool> boxed;
-    in property <bool> enabled: true;
-    in property <length> icon-size: 22px;
-    out property <bool> hovered: hit.has-hover;
-    out property <bool> focused: hit.focused;
-    width: 44px;
-    height: 44px;
-    accessible-role: button;
-    accessible-label: root.label;
-    if root.boxed: Cut {
-        width: 100%;
-        height: 100%;
-        cut: 9px;
-        background: !root.enabled ? Theme.dead : hit.has-hover ? Theme.raised-hover : Theme.raised;
-        line: root.enabled ? Theme.control : Theme.dead-line;
-    }
-    Image {
-        width: root.icon-size;
-        height: root.icon-size;
-        source: root.icon;
-        colorize: root.on ? Theme.gold : !root.enabled ? Theme.dim : hit.has-hover ? Theme.text : root.boxed ? Theme.text : Theme.muted;
-    }
-
-    hit := Focusable {
-        nav: root.nav;
-        nav-index: root.nav-index;
-        enabled: root.enabled;
-    }
-}
-
 // On a phone, over what was chosen in a list: what it is, and the way back to
 // the list.
 export component BackTitle inherits Rectangle {
@@ -186,18 +74,19 @@ export component BackTitle inherits Rectangle {
     height: 44px;
     IconButton {
         x: -10px;
-        icon: @image-url("icons/arrow-left.svg");
+        picture: @image-url("icons/arrow-left.svg");
+        face: 22px;
+        kind: ButtonKind.ghost;
         label: Tr.t("hint-back");
         nav: Control.back;
     }
 
-    Title {
+    Heading {
         x: 38px;
         width: parent.width - self.x;
         height: parent.height;
         text: root.text;
-        font-size: 18px;
-        vertical-alignment: center;
+        letter-spacing: 0px;
     }
 }
 
@@ -240,6 +129,7 @@ export component Picker inherits Select {
     }
 }
 
+// A check with what it switches beside it.
 export component Check inherits Rectangle {
     in property <string> text;
     in property <bool> checked;
@@ -264,22 +154,8 @@ export component Check inherits Rectangle {
         spacing: 8px;
         VerticalLayout {
             alignment: center;
-            Rectangle {
-                width: 14px;
-                height: 14px;
-                border-width: 1px;
-                border-color: root.checked ? Theme.action : hit.has-hover ? Theme.text : Theme.muted;
-                background: root.checked ? Theme.action : transparent;
-                Path {
-                    visible: root.checked;
-                    width: 8px;
-                    height: 6px;
-                    viewbox-width: 8;
-                    viewbox-height: 6;
-                    stroke: Theme.action-ink;
-                    stroke-width: 2px;
-                    commands: "M 0.5 3 L 3 5.5 L 7.5 0.5";
-                }
+            CheckBox {
+                on: root.checked;
             }
         }
 
@@ -293,137 +169,27 @@ export component Check inherits Rectangle {
     }
 }
 
-// One tab of a row of them: a word, gold and underlined while its page is
-// the one shown.
-export component Tab inherits Rectangle {
-    in property <string> text;
-    in property <bool> on;
-    in property <Control> nav;
-    in property <int> nav-index;
-    in property <length> font-size: 13px;
-    in property <length> pad: 12px;
-    in property <length> bar: 2px;
-    // Something in it breaks the game's rules.
-    in property <bool> bad;
-    // Something is going on in it.
-    in property <bool> live;
-    property <length> after: root.live ? 18px : 0px;
-    height: 32px;
-    min-width: word.preferred-width + root.after + 2 * root.pad;
-    preferred-width: self.min-width;
-    horizontal-stretch: 0;
-    accessible-role: tab;
-    accessible-label: root.text;
-    if root.live: Icon {
-        x: parent.width - root.pad - self.width;
-        sign: Sign.on;
-        ink: Theme.action;
-        size: 12px;
-    }
-
-    word := Text {
-        x: 0;
-        width: parent.width - root.after;
-        text: root.text;
-        color: root.bad ? Theme.bad : root.on ? Theme.gold : hit.has-hover ? Theme.text : Theme.muted;
-        font-family: Theme.display;
-        font-size: root.font-size;
-        font-weight: 700;
-        letter-spacing: Theme.tracked ? root.font-size * 0.09 : 0px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-
-    Rectangle {
-        y: parent.height - self.height;
-        height: root.bar;
-        background: root.on ? Theme.gold : transparent;
-    }
-
-    hit := Focusable {
-        nav: root.nav;
-        nav-index: root.nav-index;
-    }
-}
-
-// A row of a list: gold with a bar at its left while it is the chosen one.
-export component Row inherits Rectangle {
-    in property <string> text;
-    in property <string> side;
-    // Before the text, and at the row's end.
+// A row of a list, with a game's picture or a sign before its text, and a
+// sign at its end.
+export component Row inherits PlainRow {
     in property <image> icon;
     in property <Sign> lead;
     in property <Sign> sign;
-    in property <bool> on;
-    in property <bool> enabled: true;
-    in property <Control> nav;
-    in property <int> nav-index;
-    in property <length> font-size: 16px;
-    in property <string> face: Theme.body;
-    background: root.on ? Theme.gold-tint : hit.has-hover ? Theme.hover : transparent;
-    accessible-role: list-item;
-    accessible-label: root.text;
-    Rectangle {
-        x: 0;
-        width: 3px;
-        background: root.on ? Theme.gold : transparent;
+    before: (root.lead != Sign.none ? 26px : 0px) + (root.icon.width > 0 ? root.icon.width * 1px + 12px : 0px);
+    after: root.sign != Sign.none ? 26px : 0px;
+    if root.lead != Sign.none: Icon {
+        x: 12px;
+        sign: root.lead;
+        ink: root.ink;
     }
-
-    hit := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
-        clicked => {
-            Nav.activate(root.nav, root.nav-index);
-        }
-        pointer-event(e) => {
-            if e.kind == PointerEventKind.down {
-                Nav.point(root.nav, root.nav-index);
-            }
-        }
+    if root.icon.width > 0: Pixels {
+        x: 12px + (root.lead != Sign.none ? 26px : 0px);
+        width: root.icon.width * 1px;
+        source: root.icon;
     }
-
-    HorizontalLayout {
-        padding-left: 17px;
-        padding-right: 14px;
-        spacing: 12px;
-        if root.lead != Sign.none: Icon {
-            sign: root.lead;
-            ink: name.color;
-        }
-
-        if root.icon.width > 0: Pixels {
-            source: root.icon;
-        }
-        Rectangle {
-            horizontal-stretch: 1;
-            name := Text {
-                // (A long name takes the two lines a tall row has room for;
-                // a longer one is cut at their end.)
-                property <bool> lines: root.height > 3 * root.font-size;
-                y: (parent.height - self.height) / 2;
-                width: parent.width;
-                height: min(self.preferred-height, self.lines ? 3 * root.font-size : parent.height);
-                text: root.text;
-                color: !root.enabled ? Theme.dim : root.on ? Theme.gold : Theme.text;
-                font-family: root.face;
-                font-size: root.font-size;
-                font-weight: 700;
-                wrap: self.lines ? TextWrap.word-wrap : TextWrap.no-wrap;
-                overflow: elide;
-            }
-        }
-
-        if root.side != "": Text {
-            horizontal-stretch: 0;
-            text: root.side;
-            color: Theme.muted;
-            font-size: 13px;
-            vertical-alignment: center;
-        }
-
-        if root.sign != Sign.none: Icon {
-            sign: root.sign;
-            ink: Theme.muted;
-        }
+    if root.sign != Sign.none: Icon {
+        x: parent.width - 12px - self.width;
+        sign: root.sign;
+        ink: Theme.muted;
     }
 }

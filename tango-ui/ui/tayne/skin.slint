@@ -4,6 +4,12 @@
 import { Host, Theme } from "../theme.slint";
 
 export global Skin {
+    // The ground at the window's top and at its foot; the bars on it, and the
+    // shade under what opens over a screen.
+    out property <color> ground: Theme.ground;
+    out property <color> ground-foot: Theme.ground;
+    out property <color> bar: Theme.bar;
+    out property <color> shade: Theme.shade;
     // Surfaces and lines.
     out property <color> panel: Theme.panel;
     out property <color> inset: Theme.inset;
@@ -24,12 +30,24 @@ export global Skin {
     out property <color> action: Theme.action;
     out property <color> action-hover: Theme.action-hover;
     out property <color> action-ink: Theme.action-ink;
+    // What is good, what isn't quite, and an error.
+    out property <color> good: Theme.action;
+    out property <color> warn: Theme.gold;
     out property <color> bad: Theme.bad;
-    // The display face, its two weights, and a button's tracking in it.
+    // The two players: this side's red, and the other's blue.
+    out property <color> p1: Theme.you-line;
+    out property <color> p2: Theme.them-line;
+    out property <color> p1-tint: Theme.you-deep;
+    out property <color> p2-tint: Theme.them-deep;
+    // The display face, its two weights, and the tracking in it: a button's,
+    // a label's, a title's, a tab's.
     out property <string> display: Theme.display;
     out property <int> display-bold: 700;
     out property <int> display-semibold: 600;
     out property <length> button-tracking: Theme.tracked ? 1.2px : 0px;
+    out property <length> label-tracking: Theme.tracked ? 1.5px : 0px;
+    out property <length> title-tracking: Theme.tracked ? 2.6px : 0px;
+    out property <length> tab-tracking: Theme.tracked ? 1px : 0px;
     // The faces.
     out property <string> body: Theme.body;
     out property <string> mono: Theme.body;
@@ -47,8 +65,19 @@ export global Skin {
 
     // Fingers scroll: the bar takes no press.
     out property <bool> touch-only: Host.mobile;
-    // A small control takes a press past its box.
-    out property <bool> reaches: false;
+    // A phone's sizes: a small control takes a press past its box, and tabs
+    // are closer. `upright`: held so.
+    out property <bool> handheld: Theme.phone;
+    out property <bool> upright: Theme.phone && !Theme.split;
+    // A list's row.
+    out property <length> row: 44px;
     // The page lays an input of its own over the field being edited.
     out property <bool> web-input: false;
+
+    // Every text says whether it is cut (`Audit`).
+    out property <bool> audit: false;
+    // Words in capitals.
+    pure public function upper(text: string) -> string {
+        return text.to-uppercase();
+    }
 }

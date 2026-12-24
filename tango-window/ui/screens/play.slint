@@ -3,11 +3,11 @@
 
 import { Host, Theme, Tr } from "@tango_ui";
 import { Control, Nav, Focusable } from "@tango_ui";
-import { Icon, Sign } from "@tango_ui";
-import { Button, ButtonKind, Caret, Cut, Field, IconButton, KeyCap, Label, ListView, Picker, Row, ScrollPage, Tab, Title } from "@tango_ui";
+import { Sign } from "@tango_ui";
+import { ArrowDown, Button, ButtonKind, Cut, Field, Heading, IconButton, KeyCap, Label, ListView, PanelBack, Picker, Row, ScrollPage, Shade, TabBar } from "@tango_ui";
 import { BuildView } from "../build.slint";
 import { LobbyActions, LobbyColumn, LobbyView } from "lobby.slint";
-import { Cover, Sheet } from "@tango_ui";
+import { Sheet } from "@tango_ui";
 
 export struct SaveRow {
     name: string,
@@ -185,7 +185,7 @@ component Tile inherits Rectangle {
     }
 }
 
-export component Chooser inherits Cover {
+export component Chooser inherits Shade {
     TouchArea {
         clicked => {
             Nav.activate(Control.games-close, 0);
@@ -210,14 +210,13 @@ export component Chooser inherits Cover {
             cut: Theme.phone ? 0px : 18px;
         }
 
-        Title {
+        Heading {
             x: parent.edge;
             y: Theme.phone ? 14px : 26px;
             width: close.x - self.x - 12px;
             height: 40px;
             text: Tr.up("play-choose-game");
             font-size: Theme.phone ? 18px : 22px;
-            letter-spacing: Theme.tracked ? 2.6px : 0px;
             vertical-alignment: center;
         }
 
@@ -286,8 +285,9 @@ component Missing inherits VerticalLayout {
     alignment: center;
     spacing: 10px;
     padding: Theme.phone ? 8px : 40px;
-    Title {
+    Heading {
         text: root.title;
+        letter-spacing: 0px;
         horizontal-alignment: center;
         wrap: word-wrap;
         overflow: clip;
@@ -381,10 +381,7 @@ component Who inherits HorizontalLayout {
 }
 
 component SetupPanel inherits Rectangle {
-    Cut {
-        width: 100%;
-        height: 100%;
-    }
+    PanelBack { }
 
     if PlayView.state != PlayState.ready: Missing { }
     if PlayView.state == PlayState.ready: Rectangle {
@@ -392,12 +389,13 @@ component SetupPanel inherits Rectangle {
         y: 18px;
         width: parent.width - 40px;
         height: parent.height - 36px;
-        Title {
+        Heading {
             x: 0;
             y: 0;
             width: parent.width - edit.width - 72px;
             height: 28px;
             text: PlayView.name;
+            letter-spacing: 0px;
             vertical-alignment: center;
         }
 
@@ -425,9 +423,7 @@ component SetupPanel inherits Rectangle {
             x: parent.width - self.width;
             y: 4px;
             height: 40px;
-            boxed: true;
-            icon-size: 18px;
-            icon: @image-url("../icons/more.svg");
+            picture: @image-url("../icons/more.svg");
             label: Tr.t("save-actions");
             nav: Control.save-menu;
         }
@@ -468,8 +464,8 @@ component SetupPanel inherits Rectangle {
             }
 
             if PlayView.patch-fetch > 0: Button {
+                compact: true;
                 height: 40px;
-                font-size: 12px;
                 kind: PlayView.patch-fetch == 2 ? ButtonKind.main : ButtonKind.plain;
                 text: PlayView.patch-fetch == 1 ? Tr.up("patches-cancel") : Tr.up("patches-retry");
                 nav: Control.patch-fetch;
@@ -574,7 +570,7 @@ component GameButton inherits Rectangle {
 
         caret := VerticalLayout {
             alignment: center;
-            Caret { }
+            ArrowDown { }
         }
     }
 }
@@ -640,7 +636,7 @@ component WidePlay inherits Rectangle {
             height: saves.row-height;
             text: save.name;
             side: save.version;
-            on: i == PlayView.save;
+            chosen: i == PlayView.save;
             enabled: save.owned && save.runs;
             nav: Control.saves;
             nav-index: i;
@@ -658,7 +654,7 @@ component WidePlay inherits Rectangle {
         x: 32px;
         y: parent.height - 88px;
         width: root.first;
-        height: 52px;
+        big: true;
         lead: Sign.add;
         text: Tr.up("save-new");
         enabled: PlayView.can-create;
@@ -689,11 +685,10 @@ component WidePlay inherits Rectangle {
         }
 
         Button {
-            height: 52px;
-            pad: root.close ? 12px : 18px;
+            big: true;
+            pad: root.close ? 12px : 16px;
             least: root.close ? 150px : 180px;
             kind: ButtonKind.main;
-            font-size: 20px;
             text: Tr.up("play-fight");
             enabled: PlayView.can-fight;
             nav: Control.fight;
@@ -756,7 +751,7 @@ component SaveButton inherits Rectangle {
         }
     }
 
-    Caret {
+    ArrowDown {
         x: parent.width - self.width - 14px;
     }
 }
@@ -790,9 +785,7 @@ component PhoneSaveActions inherits HorizontalLayout {
 
     IconButton {
         height: root.tall;
-        boxed: true;
-        icon-size: 18px;
-        icon: @image-url("../icons/more.svg");
+        picture: @image-url("../icons/more.svg");
         label: Tr.t("save-actions");
         nav: Control.save-menu;
     }
@@ -823,7 +816,7 @@ component PhonePatch inherits HorizontalLayout {
 }
 
 component PatchFetch inherits Button {
-    font-size: 12px;
+    compact: true;
     kind: PlayView.patch-fetch == 2 ? ButtonKind.main : ButtonKind.plain;
     text: PlayView.patch-fetch == 1 ? Tr.up("patches-cancel") : Tr.up("patches-retry");
     nav: Control.patch-fetch;
@@ -843,10 +836,9 @@ component PhoneFight inherits HorizontalLayout {
     }
 
     Button {
-        height: 52px;
+        big: true;
         least: 140px;
         kind: ButtonKind.main;
-        font-size: 20px;
         text: Tr.up("play-fight");
         enabled: PlayView.can-fight;
         nav: Control.fight;
@@ -886,16 +878,13 @@ component PhonePlay inherits Rectangle {
     VerticalLayout {
         padding: 16px;
         spacing: 10px;
-        if root.lobby: HorizontalLayout {
-            height: 40px;
-            for name[i] in [Tr.up("lobby-match"), Tr.up("session-self")]: Tab {
-                height: 40px;
-                horizontal-stretch: 1;
-                text: name;
-                on: LobbyView.page == i;
-                nav: Control.lobby-page;
-                nav-index: i;
-            }
+        if root.lobby: TabBar {
+            nav: Control.lobby-page;
+            tabs: [
+                { text: Tr.up("lobby-match"), enabled: true },
+                { text: Tr.up("session-self"), enabled: true },
+            ];
+            chosen: LobbyView.page;
         }
         if root.lobby && LobbyView.page == 0: LobbyColumn {
             vertical-stretch: 1;
@@ -955,7 +944,7 @@ component SplitPlay inherits Rectangle {
                 height: saves.row-height;
                 text: save.name;
                 side: save.version;
-                on: i == PlayView.save;
+                chosen: i == PlayView.save;
                 enabled: save.owned && save.runs;
                 nav: Control.saves;
                 nav-index: i;
@@ -992,9 +981,10 @@ component SplitPlay inherits Rectangle {
         if PlayView.state == PlayState.ready: HorizontalLayout {
             height: 40px;
             spacing: 12px;
-            Title {
+            Heading {
                 horizontal-stretch: 1;
                 text: PlayView.name;
+                letter-spacing: 0px;
                 font-size: 18px;
                 vertical-alignment: center;
             }
@@ -1041,8 +1031,8 @@ export component SavesSheet inherits Sheet {
     saves := ListView {
         x: 8px;
         y: 0;
-        width: parent.width - 16px;
-        height: parent.height - 84px;
+        width: root.width - 16px;
+        height: root.room - 84px;
         nav: Control.saves;
         count: PlayView.saves.length;
         for save[i] in PlayView.saves: Row {
@@ -1051,7 +1041,7 @@ export component SavesSheet inherits Sheet {
             height: saves.row-height;
             text: save.name;
             side: save.version;
-            on: i == PlayView.save;
+            chosen: i == PlayView.save;
             enabled: save.owned && save.runs;
             nav: Control.saves;
             nav-index: i;
@@ -1060,9 +1050,9 @@ export component SavesSheet inherits Sheet {
 
     Button {
         x: 16px;
-        y: parent.height - 68px;
-        width: parent.width - 32px;
-        height: 52px;
+        y: root.room - 68px;
+        width: root.width - 32px;
+        big: true;
         lead: Sign.add;
         text: Tr.up("save-new");
         enabled: PlayView.can-create;

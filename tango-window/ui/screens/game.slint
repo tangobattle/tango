@@ -5,13 +5,10 @@
 
 import { Theme, Tr } from "@tango_ui";
 import { Control, Focusable, Nav, NavKind } from "@tango_ui";
-import { Cover, Icon, Sign } from "@tango_ui";
-import { Button, ButtonKind, Cut, IconButton, KeyCap, Label, StepArrow, Tab, Title } from "@tango_ui";
+import { Icon, Sign } from "@tango_ui";
+import { Button, ButtonKind, Connection, IconButton, InputKey, KeyCap, Label, LinkPanel, LinkRow, MenuFrame, MenuItem, SeekAct, SeekBar, Shell, Stepper } from "@tango_ui";
 import { Setups, SetupsLayer } from "setups.slint";
 
-// A measure of a match as it goes: its name, its value said, how it is
-// doing (0 nothing to say, 1 well, 2 so-so, 3 badly), and its recent
-// values as a line (SVG path commands on a 180 by 24 box).
 // A match's link, as its corner and its panel show it: how good it is (1
 // to 4 bars, 0 none yet), the round trip and its unsteadiness (-1 none
 // yet), the clocks' skew and this side's lead, the deepest the last
@@ -156,8 +153,6 @@ export global Game {
     callback link-toggle();
     // The menu opens from a click (on its button, or on the tip).
     callback open-menu();
-    callback delay(int);
-    callback suggest();
 
     // The opponent's build breaks its game's rules: a card says so, a
     // line each, until put away. `warning` is 0 put away, 1 show or hide
@@ -172,29 +167,6 @@ export global Game {
     // The pointer on a replay's bar, at `at` along it (0 to 1): `kind`
     // is 0 resting there, 1 pressed, 2 dragged, 3 let go, 4 gone off it.
     callback scrub(int, float);
-}
-
-// A button of a console, lit while it is held.
-component PadKey inherits Rectangle {
-    in property <bool> lit;
-    in property <string> text;
-    in property <Sign> sign;
-    border-width: 1px;
-    border-color: root.lit ? Theme.gold : Theme.key-line;
-    background: root.lit ? Theme.gold : Theme.inset;
-    if root.sign != Sign.none: Icon {
-        sign: root.sign;
-        ink: root.lit ? Theme.gold-ink : Theme.muted;
-        size: 10px;
-    }
-    Text {
-        text: root.text;
-        color: root.lit ? Theme.gold-ink : Theme.muted;
-        font-size: 10px;
-        font-weight: 700;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
 }
 
 // A thing to click on a match's strip.
@@ -241,22 +213,22 @@ component PadView inherits Rectangle {
     background: Theme.shade;
     border-width: 1px;
     border-color: Theme.line;
-    PadKey { x: 10px; y: 10px; width: 56px; height: 16px; border-radius: 8px; text: "L"; lit: root.keys[9]; }
-    PadKey { x: parent.width - 66px; y: 10px; width: 56px; height: 16px; border-radius: 8px; text: "R"; lit: root.keys[8]; }
-    if root.ds: PadKey { x: (parent.width - 48px) / 2; y: 10px; width: 48px; height: 16px; border-radius: 8px; text: "MIC"; lit: root.keys[12]; }
-    PadKey { x: 38px; y: 36px; width: 24px; height: 24px; sign: Sign.pad-up; lit: root.keys[6]; }
-    PadKey { x: 14px; y: 60px; width: 24px; height: 24px; sign: Sign.pad-left; lit: root.keys[5]; }
-    PadKey { x: 38px; y: 60px; width: 24px; height: 24px; }
-    PadKey { x: 62px; y: 60px; width: 24px; height: 24px; sign: Sign.pad-right; lit: root.keys[4]; }
-    PadKey { x: 38px; y: 84px; width: 24px; height: 24px; sign: Sign.pad-down; lit: root.keys[7]; }
-    if !root.ds: PadKey { x: 128px - root.less; y: 66px; width: 30px; height: 30px; border-radius: 15px; text: "B"; lit: root.keys[1]; }
-    if !root.ds: PadKey { x: 166px - root.less; y: 46px; width: 30px; height: 30px; border-radius: 15px; text: "A"; lit: root.keys[0]; }
-    if root.ds: PadKey { x: 150px - root.less; y: 34px; width: 26px; height: 26px; border-radius: 13px; text: "X"; lit: root.keys[10]; }
-    if root.ds: PadKey { x: 124px - root.less; y: 58px; width: 26px; height: 26px; border-radius: 13px; text: "Y"; lit: root.keys[11]; }
-    if root.ds: PadKey { x: 176px - root.less; y: 58px; width: 26px; height: 26px; border-radius: 13px; text: "A"; lit: root.keys[0]; }
-    if root.ds: PadKey { x: 150px - root.less; y: 82px; width: 26px; height: 26px; border-radius: 13px; text: "B"; lit: root.keys[1]; }
-    PadKey { x: 56px - root.less / 2; y: 114px; width: 48px; height: 12px; border-radius: 6px; lit: root.keys[2]; }
-    PadKey { x: 112px - root.less / 2; y: 114px; width: 48px; height: 12px; border-radius: 6px; lit: root.keys[3]; }
+    InputKey { x: 10px; y: 10px; width: 56px; height: 16px; round: 8px; text: "L"; lit: root.keys[9]; }
+    InputKey { x: parent.width - 66px; y: 10px; width: 56px; height: 16px; round: 8px; text: "R"; lit: root.keys[8]; }
+    if root.ds: InputKey { x: (parent.width - 48px) / 2; y: 10px; width: 48px; height: 16px; round: 8px; text: "MIC"; lit: root.keys[12]; }
+    InputKey { x: 38px; y: 36px; width: 24px; height: 24px; text: "▲"; lit: root.keys[6]; }
+    InputKey { x: 14px; y: 60px; width: 24px; height: 24px; text: "◀"; lit: root.keys[5]; }
+    InputKey { x: 38px; y: 60px; width: 24px; height: 24px; }
+    InputKey { x: 62px; y: 60px; width: 24px; height: 24px; text: "▶"; lit: root.keys[4]; }
+    InputKey { x: 38px; y: 84px; width: 24px; height: 24px; text: "▼"; lit: root.keys[7]; }
+    if !root.ds: InputKey { x: 128px - root.less; y: 66px; width: 30px; height: 30px; round: 15px; text: "B"; lit: root.keys[1]; }
+    if !root.ds: InputKey { x: 166px - root.less; y: 46px; width: 30px; height: 30px; round: 15px; text: "A"; lit: root.keys[0]; }
+    if root.ds: InputKey { x: 150px - root.less; y: 34px; width: 26px; height: 26px; round: 13px; text: "X"; lit: root.keys[10]; }
+    if root.ds: InputKey { x: 124px - root.less; y: 58px; width: 26px; height: 26px; round: 13px; text: "Y"; lit: root.keys[11]; }
+    if root.ds: InputKey { x: 176px - root.less; y: 58px; width: 26px; height: 26px; round: 13px; text: "A"; lit: root.keys[0]; }
+    if root.ds: InputKey { x: 150px - root.less; y: 82px; width: 26px; height: 26px; round: 13px; text: "B"; lit: root.keys[1]; }
+    InputKey { x: 56px - root.less / 2; y: 114px; width: 48px; height: 12px; round: 6px; lit: root.keys[2]; }
+    InputKey { x: 112px - root.less / 2; y: 114px; width: 48px; height: 12px; round: 6px; lit: root.keys[3]; }
     Text { x: 56px - root.less / 2; y: 126px; width: 48px; text: "SELECT"; color: Theme.dim; font-size: 8px; horizontal-alignment: center; }
     Text { x: 112px - root.less / 2; y: 126px; width: 48px; text: "START"; color: Theme.dim; font-size: 8px; horizontal-alignment: center; }
     Text {
@@ -271,11 +243,6 @@ component PadView inherits Rectangle {
     }
 }
 
-component MenuItem inherits Button {
-    height: Theme.split ? 40px : 52px;
-    font-size: Theme.split ? 14px : 16px;
-}
-
 // One of the controls on a replay's bar, drawn as a sign. What it is (and
 // its key) is said on the bar while the pointer or the focus is on it.
 component BarButton inherits IconButton {
@@ -285,7 +252,7 @@ component BarButton inherits IconButton {
     property <bool> pointed: root.hovered || (Game.on-bar && root.focused);
     width: 36px;
     height: 34px;
-    icon-size: 18px;
+    kind: ButtonKind.ghost;
     changed pointed => {
         if root.pointed {
             root.caption = root.said;
@@ -317,10 +284,10 @@ component BarGap inherits Rectangle {
 component BarTime inherits HorizontalLayout {
     in-out property <string> caption;
     BarButton {
-        icon: Game.paused ? @image-url("../icons/play.svg") : @image-url("../icons/pause.svg");
+        picture: Game.paused ? @image-url("../icons/play.svg") : @image-url("../icons/pause.svg");
         label: Game.paused ? Tr.t("playback-play") : Tr.t("playback-pause");
         key: Tr.t("replay-key-space");
-        on: true;
+        lit: true;
         caption <=> root.caption;
         nav: Control.bar-play;
     }
@@ -339,24 +306,12 @@ component BarTime inherits HorizontalLayout {
 
     BarGap { }
 
-    StepArrow {
+    Stepper {
+        height: 34px;
         nav: Control.bar-speed;
-        by: -1;
-    }
-
-    Text {
-        width: 44px;
-        text: Game.speed;
-        color: Theme.soft;
-        font-size: 14px;
-        font-weight: 700;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-
-    StepArrow {
-        nav: Control.bar-speed;
-        by: 1;
+        value: Game.speed;
+        value-width: 44px;
+        focusable: false;
     }
 }
 
@@ -364,36 +319,36 @@ component BarTime inherits HorizontalLayout {
 component BarLooks inherits HorizontalLayout {
     in-out property <string> caption;
     BarButton {
-        icon: @image-url("../icons/swap.svg");
+        picture: @image-url("../icons/swap.svg");
         label: Tr.t("training-swap");
         key: "Tab";
-        on: Game.swapped;
+        lit: Game.swapped;
         caption <=> root.caption;
         nav: Control.bar-swap;
     }
 
     BarButton {
-        icon: @image-url("../icons/views.svg");
+        picture: @image-url("../icons/views.svg");
         label: Tr.t("training-opponent-view") + ": " + Game.opponent-view;
         key: "V";
-        on: Game.other-shown;
+        lit: Game.other-shown;
         caption <=> root.caption;
         nav: Control.bar-view;
     }
 
     BarButton {
-        icon: @image-url("../icons/pad.svg");
+        picture: @image-url("../icons/pad.svg");
         label: Tr.t("playback-input-display");
-        on: Game.inputs;
+        lit: Game.inputs;
         caption <=> root.caption;
         nav: Control.bar-inputs;
     }
 
     BarButton {
-        icon: @image-url("../icons/gauge.svg");
+        picture: @image-url("../icons/gauge.svg");
         label: Tr.t("playback-speed-custom-screen");
         key: "C";
-        on: Game.speedup;
+        lit: Game.speedup;
         caption <=> root.caption;
         nav: Control.bar-speedup;
     }
@@ -414,25 +369,25 @@ component BarClip inherits HorizontalLayout {
     }
 
     BarButton {
-        icon: @image-url("../icons/clip-in.svg");
+        picture: @image-url("../icons/clip-in.svg");
         label: Tr.t("playback-clip-start");
         key: "[";
-        on: Game.clip-in >= 0;
+        lit: Game.clip-in >= 0;
         caption <=> root.caption;
         nav: Control.bar-clip-in;
     }
 
     BarButton {
-        icon: @image-url("../icons/clip-out.svg");
+        picture: @image-url("../icons/clip-out.svg");
         label: Tr.t("playback-clip-end");
         key: "]";
-        on: Game.clip-out >= 0;
+        lit: Game.clip-out >= 0;
         caption <=> root.caption;
         nav: Control.bar-clip-out;
     }
 
     BarButton {
-        icon: @image-url("../icons/film.svg");
+        picture: @image-url("../icons/film.svg");
         label: Tr.t("playback-clip-export");
         key: "E";
         enabled: Game.clip-in >= 0 && Game.clip-out >= 0;
@@ -441,7 +396,7 @@ component BarClip inherits HorizontalLayout {
     }
 
     BarButton {
-        icon: @image-url("../icons/close.svg");
+        picture: @image-url("../icons/close.svg");
         label: Tr.t("playback-clip-clear");
         key: "X";
         enabled: Game.clip-in >= 0 || Game.clip-out >= 0;
@@ -454,22 +409,22 @@ component BarClip inherits HorizontalLayout {
 component BarNext inherits HorizontalLayout {
     in-out property <string> caption;
     if Game.up-next != "": BarButton {
-        icon: @image-url("../icons/next.svg");
+        picture: @image-url("../icons/next.svg");
         label: Game.up-next;
         key: "N";
         caption <=> root.caption;
         nav: Control.bar-next;
     }
     if Game.up-next != "": BarButton {
-        icon: @image-url("../icons/queue.svg");
+        picture: @image-url("../icons/queue.svg");
         label: Tr.t("playback-queue-autoplay");
-        on: Game.autoplay;
+        lit: Game.autoplay;
         caption <=> root.caption;
         nav: Control.bar-autoplay;
     }
     if Game.up-next != "": BarGap { }
     BarButton {
-        icon: @image-url("../icons/menu.svg");
+        picture: @image-url("../icons/menu.svg");
         label: Tr.t("hint-menu");
         key: "Esc";
         caption <=> root.caption;
@@ -597,24 +552,12 @@ component TrainingBar inherits Rectangle {
                 text: Game.training-keys.slower;
             }
         }
-        StepArrow {
+        Stepper {
+            height: parent.height;
             nav: Control.bar-speed;
-            by: -1;
-        }
-
-        Text {
-            width: 44px;
-            text: Game.speed;
-            color: Game.speed == "1×" ? Theme.soft : Theme.gold;
-            font-size: 14px;
-            font-weight: 700;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-
-        StepArrow {
-            nav: Control.bar-speed;
-            by: 1;
+            value: Game.speed;
+            value-width: 44px;
+            focusable: false;
         }
 
         if Game.training-keys.faster != "" && !Nav.pad && !Theme.phone: VerticalLayout {
@@ -670,184 +613,37 @@ component TrainingBar inherits Rectangle {
     }
 }
 
-// How good a link is: four bars, lit up to `level` (0 none), green, gold
-// or red.
-component Bars inherits Rectangle {
-    in property <int> level;
-    property <color> tone: root.level >= 3 ? Theme.action : root.level == 2 ? Theme.gold : Theme.bad;
-    width: 22px;
-    height: 14px;
-    for bar[i] in 4: Rectangle {
-        x: i * 6px;
-        y: root.height - self.height;
-        width: 4px;
-        height: 5px + i * 3px;
-        background: root.level > i ? root.tone : Theme.dead-line;
-    }
-}
-
 // A match's link in a corner, for the whole match: its bars and the round
 // trip. A click opens the panel over it, and another closes it.
-component Connection inherits Rectangle {
-    width: 132px;
-    height: 30px;
-    background: Theme.shade;
-    border-width: 1px;
-    border-color: Game.link-open || hit.has-hover ? Theme.gold : Theme.line;
-    Bars {
-        x: 12px;
-        y: (parent.height - self.height) / 2;
-        level: Game.link.level;
-    }
-
-    Text {
-        x: 42px;
-        width: parent.width - self.x - 12px;
-        text: Game.link.ping < 0 ? "–" : Game.link.ping + " ms";
-        color: Theme.text;
-        font-family: "Noto Sans Mono";
-        font-size: 13px;
-        font-weight: 700;
-        horizontal-alignment: right;
-        vertical-alignment: center;
-    }
-
-    hit := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            Game.link-toggle();
-        }
+component Corner inherits Connection {
+    level: Game.link.level;
+    text: Game.link.ping < 0 ? "–" : Game.link.ping + " ms";
+    open: Game.link-open;
+    toggled => {
+        Game.link-toggle();
     }
 }
 
-// One of the panel's figures: its name at the left and its value at the
-// right, in fixed-width digits, in a tone where it says the link does badly.
-component LinkRow inherits Rectangle {
-    in property <string> label;
-    in property <string> value;
-    in property <color> tone: Theme.text;
-    in property <Sign> sign;
-    height: 20px;
-    if root.sign != Sign.none: Icon {
-        x: figure.x - self.width - 5px;
-        sign: root.sign;
-        ink: root.tone;
-        size: 11px;
-    }
-
-    Label {
-        x: 0;
-        width: max(0px, parent.width - figure.width - (root.sign != Sign.none ? 24px : 8px));
-        height: parent.height;
-        text: root.label;
-        font-size: 10px;
-        overflow: elide;
-    }
-
-    figure := Text {
-        x: parent.width - self.width;
-        width: min(self.preferred-width, parent.width * 0.6);
-        height: parent.height;
-        text: root.value;
-        color: root.tone;
-        font-family: "Noto Sans Mono";
-        font-size: 12px;
-        font-weight: 700;
-        horizontal-alignment: right;
-        vertical-alignment: center;
-    }
-}
-
-// The link's panel, over its corner while open, live: the round trip's last
-// ten seconds as a graph; then the link (the round trip and how unsteady it
-// is, the clocks' skew, this side's lead) beside the match (its frame delay,
-// to change, the deepest the rollbacks went, how fast it runs, whose seat);
-// and a delay suggested from the ping. The match goes on under it: it takes
-// no keys.
-component LinkPanel inherits Rectangle {
+// The link's panel, over its corner while open, live: under the graph the link
+// (the round trip and how unsteady it is, the clocks' skew, this side's lead)
+// beside the match (the deepest the rollbacks went, how fast it runs, whose
+// seat); and its frame delay, to change, with one suggested from the ping.
+component LinkFacts inherits LinkPanel {
     property <LinkFigures> f: Game.link;
-    property <length> column: (self.width - 24px - 16px) / 2;
-    property <length> top: 98px;
-    // The round trip's tone, as the bars'.
-    property <color> tone: root.f.level >= 3 ? Theme.action : root.f.level == 2 ? Theme.gold : Theme.bad;
-    property <color> good: Theme.text;
-    height: root.top + 4 * 20px + 12px + 36px;
-    Cut {
-        cut: 12px;
-        background: Theme.panel;
-    }
-
-    // (Clicks on it aren't the game's.)
-    TouchArea { }
-
-    Label {
-        x: 12px;
-        y: 10px;
-        width: parent.width - 24px - 34px;
-        height: 20px;
-        text: Tr.up("link-connection");
-        color: Theme.text;
-    }
-
-    Bars {
-        x: parent.width - 12px - self.width;
-        y: 13px;
-        level: root.f.level;
-    }
-
-    // The graph: the round trip at its top, and a line across at half of it.
-    Rectangle {
-        x: 12px;
-        y: 38px;
-        width: parent.width - 24px;
-        height: 52px;
-        background: Theme.inset;
-        Rectangle {
-            x: 0;
-            y: parent.height / 2;
-            height: 1px;
-            background: Theme.line;
-        }
-
-        Path {
-            width: parent.width;
-            height: parent.height;
-            commands: root.f.graph-area;
-            fill: root.tone.with-alpha(0.18);
-            viewbox-width: 99;
-            viewbox-height: 100;
-            fit: fill;
-        }
-
-        Path {
-            width: parent.width;
-            height: parent.height;
-            commands: root.f.graph;
-            stroke: root.tone;
-            stroke-width: 1.5px;
-            viewbox-width: 99;
-            viewbox-height: 100;
-            fit: fill;
-        }
-
-        Text {
-            x: 4px;
-            y: 2px;
-            text: root.f.graph-top + " ms";
-            color: Theme.muted;
-            font-family: "Noto Sans Mono";
-            font-size: 10px;
-        }
-    }
-
+    title: Tr.up("link-connection");
+    level: root.f.level;
+    graph: root.f.graph;
+    graph-area: root.f.graph-area;
+    graph-top: root.f.graph-top + " ms";
+    figures: 4 * 20px + 46px + (Game.can-suggest ? (Theme.phone ? 46px : 38px) : 0px);
     // The link.
     LinkRow {
         x: 12px;
-        y: root.top;
+        y: root.top + 0px;
         width: root.column;
         label: Tr.up("link-round-trip");
         value: root.f.ping < 0 ? "–" : root.f.ping + " ms";
-        tone: root.f.level >= 3 ? root.good : root.tone;
+        tone: root.f.level >= 3 ? Theme.text : root.tone;
     }
 
     LinkRow {
@@ -864,7 +660,7 @@ component LinkPanel inherits Rectangle {
         width: root.column;
         label: Tr.up("session-stat-skew");
         value: root.f.skew > 0 ? "+" + root.f.skew : "" + root.f.skew;
-        tone: abs(root.f.skew) <= 3 ? root.good : abs(root.f.skew) <= 7 ? Theme.gold : Theme.bad;
+        tone: root.judge(abs(root.f.skew), 3, 7);
     }
 
     LinkRow {
@@ -873,92 +669,66 @@ component LinkPanel inherits Rectangle {
         width: root.column;
         label: Tr.up("session-stat-lead");
         value: root.f.lead > 0 ? "+" + root.f.lead : "" + root.f.lead;
-        tone: abs(root.f.lead) <= 8 ? root.good : abs(root.f.lead) <= 16 ? Theme.gold : Theme.bad;
+        tone: root.judge(abs(root.f.lead), 8, 16);
     }
 
     // The match.
-    Rectangle {
-        x: parent.width - 12px - root.column;
-        y: root.top;
-        width: root.column;
-        height: 20px;
-        Label {
-            x: 0;
-            width: parent.width - 66px;
-            height: parent.height;
-            text: Tr.up("settings-netplay-frame-delay");
-            font-size: 10px;
-            overflow: elide;
-        }
-
-        HorizontalLayout {
-            x: parent.width - 64px;
-            width: 64px;
-            StripButton {
-                sign: Sign.back;
-                clicked => { Game.delay(-1); }
-            }
-
-            Text {
-                min-width: 16px;
-                text: Game.frame-delay;
-                color: Theme.text;
-                font-family: "Noto Sans Mono";
-                font-size: 12px;
-                font-weight: 700;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-
-            StripButton {
-                sign: Sign.forth;
-                clicked => { Game.delay(1); }
-            }
-        }
-    }
-
     LinkRow {
-        x: parent.width - 12px - root.column;
-        y: root.top + 20px;
+        x: root.width - 12px - root.column;
+        y: root.top + 0px;
         width: root.column;
         label: Tr.up("link-rollback");
         value: root.f.depth;
-        tone: root.f.depth <= 2 ? root.good : root.f.depth <= 5 ? Theme.gold : Theme.bad;
+        tone: root.judge(root.f.depth, 2, 5);
     }
 
     LinkRow {
-        x: parent.width - 12px - root.column;
-        y: root.top + 40px;
+        x: root.width - 12px - root.column;
+        y: root.top + 20px;
         width: root.column;
         label: Tr.up("link-speed");
         value: root.f.tps;
-        tone: root.f.tps-tone <= 1 ? root.good : root.f.tps-tone == 2 ? Theme.gold : Theme.bad;
+        tone: root.judge(root.f.tps-tone, 1, 2);
     }
 
     LinkRow {
-        x: parent.width - 12px - root.column;
-        y: root.top + 60px;
+        x: root.width - 12px - root.column;
+        y: root.top + 40px;
         width: root.column;
         label: Tr.up("link-seat");
         value: root.f.seat;
-        sign: Sign.on;
-        tone: root.f.seat-red ? Theme.you-line : Theme.them-line;
+        tone: root.f.seat-red ? Theme.you-label : Theme.them-label;
+    }
+
+    HorizontalLayout {
+        x: 12px;
+        y: root.top + 4 * 20px + 10px;
+        width: root.width - 24px;
+        height: 36px;
+        spacing: 10px;
+        Label {
+            horizontal-stretch: 1;
+            text: Tr.up("settings-netplay-frame-delay");
+        }
+
+        Stepper {
+            nav: Control.menu-delay;
+            value: Game.frame-delay;
+            value-width: 28px;
+            focusable: false;
+        }
     }
 
     if Game.can-suggest: Button {
-        x: 12px;
-        y: root.top + 4 * 20px + 6px;
-        width: parent.width - 24px;
-        height: 30px;
-        font-size: 11px;
+        compact: true;
+        x: root.width - 12px - self.width;
+        y: root.top + 4 * 20px + 10px + 36px + 6px;
         text: Tr.up("lobby-frame-delay-suggest");
         nav: Control.link-suggest;
     }
 }
 
 export component GameScreen inherits Rectangle {
-    property <length> menu-width: min(480px, root.width - 24px);
-    property <length> item: root.menu-width - (Theme.split ? 32px : Theme.phone ? 40px : 56px);
     property <length> bar-height: Theme.phone ? 124px : 84px;
     property <length> pad-width: min(212px, (root.width - 40px) / 2);
     // Where a match's link is: in the corner of the room the game has (above
@@ -1220,11 +990,11 @@ export component GameScreen inherits Rectangle {
     }
 
     // A match's link; its panel over it, or under.
-    if Game.fight && Game.link-shown: Connection {
+    if Game.fight && Game.link-shown: Corner {
         x: parent.width - self.width - root.link-right;
         y: root.link-y;
     }
-    if Game.fight && Game.link-shown && Game.link-open: LinkPanel {
+    if Game.fight && Game.link-shown && Game.link-open: LinkFacts {
         width: 360px;
         x: parent.width - self.width - root.link-right;
         y: Game.touch ? root.link-y + 38px : max(8px, root.link-y - self.height - 8px);
@@ -1273,129 +1043,24 @@ export component GameScreen inherits Rectangle {
             background: Theme.line;
         }
 
-        Rectangle {
+        SeekBar {
+            property <bool> wide: Game.thumb.width >= Game.thumb.height;
             x: 24px;
             y: 8px;
             width: parent.width - 48px;
-            height: 24px;
-            bar := Rectangle {
-                y: (parent.height - self.height) / 2;
-                height: 6px;
-                background: Theme.inset;
-                border-width: 1px;
-                border-color: Theme.dead-line;
-                Rectangle {
-                    x: 0;
-                    width: parent.width * clamp(Game.ready, 0, 1);
-                    background: Theme.raised-hover;
-                }
-
-                Rectangle {
-                    x: 0;
-                    width: parent.width * clamp(Game.position, 0, 1);
-                    background: Theme.gold;
-                }
-
-                for mark in Game.marks: Rectangle {
-                    x: parent.width * mark - 1px;
-                    y: -3px;
-                    width: 2px;
-                    height: 12px;
-                    background: Theme.soft;
-                }
-
-                // (The clip: its span, from one end to the other or the bar's.)
-                if Game.clip-in >= 0 || Game.clip-out >= 0: Rectangle {
-                    x: parent.width * max(Game.clip-in, 0);
-                    y: -6px;
-                    width: parent.width * ((Game.clip-out >= 0 ? Game.clip-out : 1) - max(Game.clip-in, 0));
-                    height: 18px;
-                    background: Theme.gold-tint;
-                    border-width: 1px;
-                    border-color: Theme.gold-glow;
-                }
-                if Game.clip-in >= 0: Rectangle {
-                    x: parent.width * Game.clip-in - 1px;
-                    y: -8px;
-                    width: 3px;
-                    height: 22px;
-                    background: Theme.gold;
-                }
-                if Game.clip-out >= 0: Rectangle {
-                    x: parent.width * Game.clip-out - 1px;
-                    y: -8px;
-                    width: 3px;
-                    height: 22px;
-                    background: Theme.gold;
-                }
-
-                if Game.hover >= 0: Rectangle {
-                    x: parent.width * Game.hover - 1px;
-                    y: -5px;
-                    width: 2px;
-                    height: 16px;
-                    background: Theme.text;
-                }
-
-                TouchArea {
-                    y: -12px;
-                    height: parent.height + 24px;
-                    mouse-cursor: pointer;
-                    pointer-event(e) => {
-                        if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
-                            Game.scrub(1, clamp(self.mouse-x / self.width, 0, 1));
-                        } else if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
-                            Game.scrub(3, clamp(self.mouse-x / self.width, 0, 1));
-                        }
-                    }
-                    moved => {
-                        Game.scrub(2, clamp(self.mouse-x / self.width, 0, 1));
-                    }
-                    changed mouse-x => {
-                        if self.has-hover && !self.pressed {
-                            Game.scrub(0, clamp(self.mouse-x / self.width, 0, 1));
-                        }
-                    }
-                    changed has-hover => {
-                        if !self.has-hover {
-                            Game.scrub(4, 0);
-                        }
-                    }
-                }
-
-                // The picture where the pointer rests, and its time.
-                if Game.hover >= 0: Rectangle {
-                    property <bool> wide: Game.thumb.width >= Game.thumb.height;
-                    property <length> shot-width: self.wide ? 180px : 120px * Game.thumb.width / max(1, Game.thumb.height);
-                    property <length> shot-height: self.wide ? 180px * Game.thumb.height / max(1, Game.thumb.width) : 120px;
-                    width: self.shot-width + 8px;
-                    height: self.shot-height + 28px;
-                    x: clamp(parent.width * Game.hover - self.width / 2, -40px, parent.width - self.width + 40px);
-                    y: -self.height - 22px;
-                    background: Theme.shade;
-                    border-width: 1px;
-                    border-color: Theme.line;
-                    Image {
-                        x: 4px;
-                        y: 4px;
-                        width: parent.shot-width;
-                        height: parent.shot-height;
-                        source: Game.thumb;
-                        image-rendering: pixelated;
-                    }
-
-                    Text {
-                        y: parent.shot-height + 6px;
-                        height: 20px;
-                        width: parent.width;
-                        text: Game.hover-time;
-                        color: Theme.gold;
-                        font-size: 12px;
-                        font-weight: 700;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                }
+            position: Game.position;
+            ready: Game.ready;
+            marks: Game.marks;
+            range-start: Game.clip-in;
+            range-end: Game.clip-out;
+            thumb-shown: Game.hover >= 0;
+            previews: Game.hover >= 0;
+            thumb: Game.thumb;
+            thumb-time: Game.hover-time;
+            thumb-width: self.wide ? 180px : 120px * Game.thumb.width / max(1, Game.thumb.height);
+            thumb-height: self.wide ? 180px * Game.thumb.height / max(1, Game.thumb.width) : 120px;
+            used(part, act, at) => {
+                Game.scrub(act == SeekAct.hover ? 0 : act == SeekAct.press ? 1 : act == SeekAct.drag ? 2 : act == SeekAct.release ? 3 : 4, at);
             }
         }
 
@@ -1581,108 +1246,69 @@ export component GameScreen inherits Rectangle {
         }
     }
 
-    if Game.menu: Cover {
-        TouchArea { }
-
-        Cut {
-            x: panel.x;
-            y: panel.y;
-            width: panel.width;
-            height: panel.height;
-            cut: 18px;
-            line: Theme.line;
-        }
-
-        panel := VerticalLayout {
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            width: root.menu-width;
+    if Game.menu: menu := MenuFrame {
+        title: Game.replay ? Tr.up("tab-replays") : Game.fight ? Tr.up("play-fight") : Game.training ? Tr.up("play-training") : Tr.up("play-solo");
+        note: Game.title;
+        compact: Theme.split;
+        margin: Theme.margin;
+        panel-width: 400px;
+        content-height: items.preferred-height;
+        hints: Theme.hints > 0px ? Shell.hints : [];
+        foot: Theme.hints;
+        items := VerticalLayout {
+            width: menu.inner-width;
             height: self.preferred-height;
-            // (Six items fit in the least height a UI scale leaves.)
-            padding: Theme.split ? 16px : Theme.phone ? 20px : 28px;
-            spacing: Theme.split ? 6px : 12px;
-            Label {
-                text: Game.replay ? Tr.up("tab-replays") : Game.fight ? Tr.up("play-fight") : Game.training ? Tr.up("play-training") : Tr.up("play-solo");
-            }
-
-            Title {
-                text: Game.title;
-                font-size: Theme.split ? 18px : 22px;
-                wrap: word-wrap;
-                overflow: clip;
-            }
-
-            Rectangle {
-                height: Theme.split ? 0px : 6px;
-            }
-
             MenuItem {
-                least: root.item;
                 text: Tr.up("session-resume");
-                kind: ButtonKind.main;
                 nav: Control.menu-resume;
             }
 
             // (Where they aren't on its bar.)
             if Game.training && !Game.training-bar: MenuItem {
-                least: root.item;
                 text: Tr.up("training-swap");
                 nav: Control.menu-swap;
             }
             if Game.training && !Game.training-bar: MenuItem {
-                least: root.item;
                 text: Tr.t("training-opponent-view").to-uppercase() + ": " + Game.opponent-view.to-uppercase();
                 nav: Control.menu-view;
             }
             if Game.fight: MenuItem {
-                least: root.item;
                 text: Tr.up("input-key-setups");
                 nav: Control.menu-setups;
             }
             if Game.fight: MenuItem {
-                least: root.item;
                 text: Tr.up("link-connection");
-                sign: Game.link-open ? Sign.on : Sign.off;
                 nav: Control.menu-link;
+                after: 32px;
+                Icon {
+                    x: parent.width - self.width - 16px;
+                    sign: Game.link-open ? Sign.on : Sign.off;
+                    ink: Theme.muted;
+                    size: 12px;
+                }
             }
             // (Taken with Enter, left and right step it; its arrows' clicks do
             // at any time.)
-            if Game.fight: Rectangle {
-                height: delay.height;
-                delay := MenuItem {
-                    width: parent.width;
-                    text: Tr.t("settings-netplay-frame-delay").to-uppercase() + ":  " + Game.frame-delay;
+            if Game.fight: MenuItem {
+                text: Tr.up("settings-netplay-frame-delay");
+                nav: Control.menu-delay;
+                nav-kind: NavKind.stepper;
+                after: 124px;
+                Stepper {
+                    x: parent.width - self.width - 8px;
                     nav: Control.menu-delay;
-                    nav-kind: NavKind.stepper;
-                }
-
-                StepArrow {
-                    x: 8px;
-                    width: 48px;
-                    height: parent.height;
-                    nav: Control.menu-delay;
-                    by: -1;
-                    lit: Nav.id == Control.menu-delay && Nav.grabbed;
-                }
-
-                StepArrow {
-                    x: parent.width - 8px - self.width;
-                    width: 48px;
-                    height: parent.height;
-                    nav: Control.menu-delay;
-                    by: 1;
-                    lit: Nav.id == Control.menu-delay && Nav.grabbed;
+                    value: Game.frame-delay;
+                    value-width: 40px;
+                    focusable: false;
                 }
             }
             MenuItem {
-                least: root.item;
                 text: Tr.up("tab-settings");
                 nav: Control.menu-settings;
             }
             MenuItem {
-                least: root.item;
                 text: Game.replay ? Tr.up("replay-stop") : Game.fight ? Tr.up("playback-disconnect") : Tr.up("session-quit");
-                kind: ButtonKind.danger;
+                danger: true;
                 nav: Control.menu-quit;
             }
         }

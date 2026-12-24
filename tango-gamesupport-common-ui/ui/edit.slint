@@ -5,8 +5,8 @@
 import { Theme, Tr } from "@tango_ui";
 import { Control, Nav, Focusable } from "@tango_ui";
 import { Icon, Sign } from "@tango_ui";
-import { Button, ButtonKind, Caret, Cut, Fact, Facts, Field, Label, ListView, ScrollPage, Title } from "@tango_ui";
-import { BuildCount, BuildTab, GridCell, LineKind, NaviGrid, Words } from "build.slint";
+import { ArrowDown, Button, ButtonKind, Cut, DropGap, FactLine, Facts, Field, Heading, Label, Lifted, ListView, PanelBack, RemoveTarget, ScrollPage, Shade, Tab } from "@tango_ui";
+import { BuildCount, GridCell, LineKind, NaviGrid, Words } from "build.slint";
 
 // One row of a list of the editor's: a chip of the folder or the library,
 // a part, a card.
@@ -93,7 +93,7 @@ export struct NaviPlate {
 
 export global EditView {
     in property <string> title;
-    in property <[BuildTab]> tabs;
+    in property <[Tab]> tabs;
     in property <int> tab;
     in property <EditPage> page;
     // The game whose library's `SaveEdit` edits the save (`GameUi::key`).
@@ -146,7 +146,7 @@ export global EditView {
     // Why it breaks the rules, or can't be put in.
     in property <string> detail-wrong;
     in property <image> detail-image;
-    in property <[Fact]> detail-facts;
+    in property <[FactLine]> detail-facts;
     // A bar of blocks, for a page that draws one: each in its color, an
     // empty one's see-through.
     in property <[color]> detail-gauge;
@@ -572,16 +572,13 @@ export component LiftedRow inherits Rectangle {
     y: RowDrag.y - root.origin.y - RowDrag.grab-y;
     width: RowDrag.width;
     height: Theme.phone ? 40px : 30px;
-    background: Theme.raised;
-    border-width: 1px;
-    border-color: RowDrag.removing ? Theme.bad : Theme.gold;
-    drop-shadow-blur: 10px;
-    drop-shadow-offset-y: 4px;
-    drop-shadow-color: #00000090;
-    EditItem {
-        lifted: true;
-        item: RowDrag.item;
-        place: RowDrag.opens && RowDrag.nav == Control.edit-left ? "\{RowDrag.to + 1}" : RowDrag.item.place;
+    Lifted {
+        removing: RowDrag.removing;
+        EditItem {
+            lifted: true;
+            item: RowDrag.item;
+            place: RowDrag.opens && RowDrag.nav == Control.edit-left ? "\{RowDrag.to + 1}" : RowDrag.item.place;
+        }
     }
 
     // (A finger that rests on a row picks it up.)
@@ -600,11 +597,7 @@ export component Pane inherits Rectangle {
     // a pane, on a phone, which is all panes.)
     if Theme.phone: TouchArea { }
 
-    Cut {
-        width: parent.width;
-        height: parent.height;
-        cut: 14px;
-    }
+    PanelBack { }
 
     @children
 }
@@ -774,7 +767,7 @@ export component HeldPane inherits Pane {
     // (Where a language's words leave no room for the count, the button that
     // adds is its sign alone.)
     property <length> words: count-words.preferred-width + clear-words.preferred-width + add-words.preferred-width;
-    property <bool> tight: root.words + 114px > root.width;
+    property <bool> tight: root.words + 140px > root.width;
     count-words := Words {
         text: EditView.left-count == "" ? EditView.left-title : EditView.left-count;
         font-family: Theme.body;
@@ -784,13 +777,12 @@ export component HeldPane inherits Pane {
 
     clear-words := Words {
         text: Tr.up("save-edit-clear");
-        font-size: 11px;
+        font-size: 13px;
     }
 
     add-words := Words {
         text: Tr.up("hint-add");
-        font-size: 12px;
-        letter-spacing: Theme.tracked ? 2.6px : 0px;
+        font-size: 13px;
     }
 
     if Theme.phone: HorizontalLayout {
@@ -810,17 +802,15 @@ export component HeldPane inherits Pane {
         }
 
         Button {
+            compact: true;
             height: 36px;
-            font-size: 11px;
-            pad: 10px;
             text: Tr.up("save-edit-clear");
             nav: Control.edit-clear;
         }
 
         Button {
+            compact: true;
             height: 36px;
-            font-size: 12px;
-            pad: 14px;
             kind: ButtonKind.main;
             lead: Sign.add;
             text: root.tight ? "" : Tr.up("hint-add");
@@ -850,9 +840,8 @@ export component HeldPane inherits Pane {
         Rectangle { }
 
         Button {
+            compact: true;
             height: 28px;
-            font-size: 11px;
-            pad: 10px;
             text: Tr.up("save-edit-clear");
             nav: Control.edit-clear;
         }
@@ -1001,12 +990,9 @@ component HeldList inherits Rectangle {
         width: rows.row-width;
         height: rows.height;
         clip: true;
-        Rectangle {
+        DropGap {
             y: RowDrag.to * rows.pitch - rows.scroll;
             height: rows.row-height;
-            background: Theme.gold-tint;
-            border-width: 1px;
-            border-color: Theme.gold;
         }
     }
     Timer {
@@ -1372,29 +1358,26 @@ export component NavicustPage inherits Rectangle {
             height: 28px;
             spacing: 8px;
             Button {
+                compact: true;
                 width: parent.each;
                 height: 28px;
-                font-size: 11px;
-                pad: 6px;
                 text: Tr.up("navicust-edit-rotate");
                 nav: Control.edit-turn;
             }
 
             Button {
+                compact: true;
                 width: parent.each;
                 height: 28px;
-                font-size: 11px;
-                pad: 6px;
                 text: EditView.compressed ? Tr.up("navicust-edit-uncompress") : Tr.up("navicust-edit-compress");
                 enabled: EditView.can-compress;
                 nav: Control.edit-compress;
             }
 
             Button {
+                compact: true;
                 width: parent.each;
                 height: 28px;
-                font-size: 11px;
-                pad: 6px;
                 text: Tr.up("hint-remove");
                 nav: Control.edit-put-away;
             }
@@ -1451,15 +1434,14 @@ export component ChoicePane inherits Pane {
         }
 
         if EditView.sort != "": Button {
+            compact: true;
             height: 36px;
-            font-size: 11px;
-            pad: 10px;
             text: Tr.up("save-edit-sort") + ": " + EditView.sort.to-uppercase();
             nav: Control.edit-sort;
         }
         Button {
+            compact: true;
             height: 36px;
-            pad: 12px;
             lead: Sign.remove;
             label: Tr.t("playback-close");
             nav: Control.edit-close;
@@ -1479,9 +1461,8 @@ export component ChoicePane inherits Pane {
         Rectangle { }
 
         if EditView.sort != "": Button {
+            compact: true;
             height: 28px;
-            font-size: 11px;
-            pad: 10px;
             text: Tr.up("save-edit-sort") + ": " + EditView.sort.to-uppercase();
             nav: Control.edit-sort;
         }
@@ -1519,23 +1500,8 @@ export component ChoicePane inherits Pane {
     }
 
     // A row let go here is taken out.
-    if RowDrag.removing: Rectangle {
-        Cut {
-            width: parent.width;
-            height: parent.height;
-            cut: 14px;
-            background: Theme.ground.with-alpha(0.8);
-            line: Theme.bad;
-        }
-
-        Text {
-            text: Tr.up("hint-remove");
-            color: Theme.bad;
-            font-family: Theme.display;
-            font-size: 16px;
-            font-weight: 700;
-            letter-spacing: Theme.tracked ? 1.2px : 0px;
-        }
+    if RowDrag.removing: RemoveTarget {
+        text: Tr.up("hint-remove");
     }
 }
 
@@ -1586,7 +1552,7 @@ export component NaviButton inherits Rectangle {
         overflow: elide;
     }
 
-    Caret {
+    ArrowDown {
         x: parent.width - self.width - 14px;
     }
 }
@@ -1657,8 +1623,7 @@ component NaviRows inherits Rectangle {
 }
 
 // They, over the editor. (On a phone, in its place, scrolling.)
-export component NaviLayer inherits Rectangle {
-    background: Theme.shade;
+export component NaviLayer inherits Shade {
     TouchArea {
         clicked => {
             Nav.activate(Control.pick-close, 0);
@@ -1678,13 +1643,12 @@ export component NaviLayer inherits Rectangle {
             cut: 18px;
         }
 
-        Title {
+        Heading {
             x: Theme.margin;
             y: Theme.phone ? 12px : 26px;
             width: parent.width - 104px - 3 * Theme.margin;
             height: 40px;
             text: Tr.up("edit-navis");
-            letter-spacing: Theme.tracked ? 2.6px : 0px;
             vertical-alignment: center;
         }
 

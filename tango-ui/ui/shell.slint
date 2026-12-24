@@ -5,11 +5,13 @@
 import { Theme, Tr } from "theme.slint";
 import { Control, Nav, Focusable } from "nav.slint";
 import { Cursor } from "@tayne/cursor.slint";
-
-export { Cursor }
+import { DialogFrame, MenuFrame, Popup, Shade, Sheet as PlainSheet } from "@tayne/dialogs.slint";
+import { Footer as PlainFooter, Hint, HintView, PadButton } from "@tayne/hints.slint";
 import { Sign } from "sign.slint";
-import { Button, ButtonKind, Cut, Field, IconButton, KeyCap, ListView, Row, Tab, Title } from "widgets.slint";
+import { Bar, Button, ButtonKind, Field, Heading, IconButton, ListView, Message, Row, TabBar } from "widgets.slint";
 import { ChartRound, MatchChart } from "chart.slint";
+
+export { Cursor, DialogFrame, Hint, HintView, MenuFrame, PadButton, Popup, Shade }
 
 @rust-attr(derive(Eq, Hash))
 export enum Screen {
@@ -23,13 +25,6 @@ export enum Screen {
     edit,
     // The first run's questions.
     welcome,
-}
-
-export struct Hint {
-    keys: [string],
-    text: string,
-    // What a click on it does; none, and it only says.
-    does: Control,
 }
 
 export struct PickRow {
@@ -146,7 +141,6 @@ export component GameSettingsBar inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Button {
-                height: 36px;
                 text: Tr.up("session-resume");
                 kind: ButtonKind.main;
                 nav: Control.settings-resume;
@@ -165,9 +159,13 @@ component IconTab inherits Rectangle {
     width: 44px;
     height: 64px;
     IconButton {
-        icon: root.icon;
+        width: 44px;
+        height: 44px;
+        picture: root.icon;
+        face: 22px;
+        kind: ButtonKind.ghost;
         label: root.label;
-        on: root.on;
+        lit: root.on;
         nav: Control.tab;
         nav-index: root.index;
     }
@@ -201,29 +199,18 @@ export component TopBar inherits Rectangle {
             }
         }
 
-        HorizontalLayout {
-            Tab {
-                height: 64px;
-                font-size: 18px;
-                pad: 18px;
-                bar: 3px;
-                text: Tr.up("tab-play");
-                live: Shell.lobby-up && Shell.screen != Screen.play;
-                on: Shell.screen == Screen.play || Shell.screen == Screen.edit;
-                nav: Control.tab;
-                nav-index: 0;
-            }
-
-            Tab {
-                height: 64px;
-                font-size: 18px;
-                pad: 18px;
-                bar: 3px;
-                text: Tr.up("tab-replays");
-                on: Shell.screen == Screen.replays;
-                nav: Control.tab;
-                nav-index: 1;
-            }
+        TabBar {
+            width: self.tabs-width;
+            height: 64px;
+            headed: true;
+            face: 18px;
+            pad: 18px;
+            nav: Control.tab;
+            tabs: [
+                { text: Tr.up("tab-play"), enabled: true, live: Shell.lobby-up && Shell.screen != Screen.play },
+                { text: Tr.up("tab-replays"), enabled: true },
+            ];
+            chosen: Shell.screen == Screen.play || Shell.screen == Screen.edit ? 0 : Shell.screen == Screen.replays ? 1 : -1;
         }
 
         Rectangle { horizontal-stretch: 1; }
@@ -245,7 +232,8 @@ export component TopBar inherits Rectangle {
         if Shell.fullscreen: VerticalLayout {
             alignment: center;
             IconButton {
-                icon: @image-url("icons/close.svg");
+                picture: @image-url("icons/close.svg");
+                kind: ButtonKind.ghost;
                 label: Tr.t("window-quit");
                 nav: Control.exit;
             }
@@ -308,7 +296,7 @@ component PhoneTab inherits Rectangle {
 }
 
 // The tabs on a phone, along the bottom, where a thumb is.
-export component TabBar inherits Rectangle {
+export component PhoneTabs inherits Rectangle {
     height: 56px;
     background: Theme.bar;
     HorizontalLayout {
@@ -349,216 +337,106 @@ export component TabBar inherits Rectangle {
     }
 }
 
-// What dims the screen under what is over it, to the window's edges: past
-// the bars and the notch a phone's screens are clear of.
-export component Cover inherits Rectangle {
-    in property <bool> dims: true;
-    if root.dims: Rectangle {
-        x: -Nav.safe-left;
-        y: -Nav.safe-top;
-        width: root.width + Nav.safe-left + Nav.safe-right;
-        height: root.height + Nav.safe-top + Nav.safe-bottom;
-        background: Theme.shade;
-    }
-}
-
 // On a phone, over the screen: a panel from the bottom, with its name and a
 // way to close it, as a click over it does (`close`). What it holds goes
 // under its name.
-export component Sheet inherits Cover {
+export component Sheet inherits PlainSheet {
     in property <string> title;
-    in property <Control> close;
     // As tall as what it holds, or as there is room for.
     in property <length> content: 100000px;
-    out property <length> room: panel.height - 56px;
-    TouchArea {
-        clicked => {
-            Nav.activate(root.close, 0);
-        }
+    out property <length> room: root.tall - 56px;
+    tall: min(root.height - 72px, 56px + root.content);
+    Heading {
+        x: 16px;
+        y: 0;
+        width: parent.width - 80px;
+        height: 56px;
+        text: root.title;
     }
 
-    panel := Rectangle {
-        y: parent.height - self.height;
-        height: min(parent.height - 72px, 56px + root.content);
-        background: Theme.panel;
-        // (A click on the panel isn't one beside it.)
-        TouchArea { }
+    IconButton {
+        x: parent.width - self.width - 6px;
+        y: 6px;
+        picture: @image-url("icons/close.svg");
+        kind: ButtonKind.ghost;
+        label: Tr.t("playback-close");
+        nav: root.close;
+    }
 
-        Rectangle {
-            y: 0;
-            height: 1px;
-            background: Theme.control;
-        }
-
-        Title {
-            x: 16px;
-            y: 0;
-            width: parent.width - 80px;
-            height: 56px;
-            text: root.title;
-            font-size: 18px;
-            vertical-alignment: center;
-        }
-
-        IconButton {
-            x: parent.width - self.width - 6px;
-            y: 6px;
-            icon: @image-url("icons/close.svg");
-            icon-size: 18px;
-            label: Tr.t("playback-close");
-            nav: root.close;
-        }
-
-        Rectangle {
-            y: 56px;
-            height: root.room;
-            @children
-        }
+    Rectangle {
+        y: 56px;
+        height: root.room;
+        @children
     }
 }
 
-export component Footer inherits Rectangle {
-    height: 44px;
-    background: Theme.bar;
-    Rectangle {
-        y: 0;
-        height: 1px;
-        background: Theme.line;
-    }
-
-    HorizontalLayout {
-        padding-left: Theme.margin;
-        padding-right: Theme.margin;
-        spacing: Theme.phone ? 14px : 24px;
-        // (What doesn't fit whole isn't shown.)
-        for hint in Shell.hints: Rectangle {
-            visible: self.x + self.width <= root.width;
-            if hint.does != Control.none: hit := TouchArea {
-                mouse-cursor: pointer;
-                clicked => {
-                    Nav.activate(hint.does, 0);
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 6px;
-                for key in hint.keys: VerticalLayout {
-                    alignment: center;
-                    KeyCap {
-                        text: key;
-                    }
-                }
-                Text {
-                    text: hint.text;
-                    color: Theme.soft;
-                    font-size: 13px;
-                    vertical-alignment: center;
-                }
-            }
-        }
-        Rectangle { horizontal-stretch: 1; }
-
-        Text {
-            text: Shell.note;
-            color: Theme.soft;
-            font-size: 13px;
-            vertical-alignment: center;
-        }
-    }
+// The key hints along the foot.
+export component Footer inherits PlainFooter {
+    margin: Theme.margin;
+    spacing: Theme.phone ? 14px : 24px;
+    hints: Shell.hints;
+    status: Shell.note;
 }
 
 // The list: a click beside it closes it.
 // (On a phone it comes from the bottom, as wide as the window.)
-export component PickLayer inherits Cover {
-    dims: Theme.phone;
-    TouchArea {
-        clicked => {
-            Nav.activate(Control.pick-close, 0);
-        }
-    }
+export component PickLayer inherits Popup {
+    property <length> all: rows.count * rows.pitch - rows.gap + rows.extra + 12px;
+    close: Control.pick-close;
+    rises: Theme.phone;
+    at-x: Theme.phone ? 0px : Shell.pick-x;
+    at-y: Shell.pick-y;
+    box-width: Theme.phone ? root.width : Shell.pick-w;
+    box-height: Theme.phone ? min(root.all, root.height * 0.75) : Shell.pick-h;
+    rows := ListView {
+        x: 6px;
+        y: 6px;
+        width: root.box-width - 12px;
+        height: root.box-height - 12px;
+        nav: Control.pick-rows;
+        count: Shell.pick-rows.length;
+        row-height: Theme.phone ? 44px : 38px;
+        gap: 2px;
+        extra: Shell.pick-divided > 0 ? Shell.pick-divider : 0px;
+        for row[i] in Shell.pick-rows: Rectangle {
+            y: i * rows.pitch + (i >= Shell.pick-divided ? rows.extra : 0px);
+            width: rows.row-width;
+            height: rows.row-height;
+            // (Midway between the two rows.)
+            if i > 0 && i == Shell.pick-divided: Rectangle {
+                x: 8px;
+                y: -(rows.gap + rows.extra + 1px) / 2;
+                width: parent.width - 16px;
+                height: 1px;
+                background: Theme.line;
+            }
 
-    Rectangle {
-        property <length> all: rows.count * rows.pitch - rows.gap + rows.extra + 12px;
-        x: Theme.phone ? 0px : Shell.pick-x;
-        y: Theme.phone ? parent.height - self.height : Shell.pick-y;
-        width: Theme.phone ? parent.width : Shell.pick-w;
-        height: Theme.phone ? min(self.all, parent.height * 0.75) : Shell.pick-h;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: #000000b0;
-        background: Theme.panel;
-        border-width: 1px;
-        border-color: Theme.control;
-        // (Nothing under it hears a click on its edge.)
-        TouchArea { }
-
-        rows := ListView {
-            x: 6px;
-            y: 6px;
-            width: parent.width - 12px;
-            height: parent.height - 12px;
-            nav: Control.pick-rows;
-            count: Shell.pick-rows.length;
-            row-height: Theme.phone ? 44px : 38px;
-            gap: 2px;
-            extra: Shell.pick-divided > 0 ? Shell.pick-divider : 0px;
-            for row[i] in Shell.pick-rows: Rectangle {
-                y: i * rows.pitch + (i >= Shell.pick-divided ? rows.extra : 0px);
-                width: rows.row-width;
-                height: rows.row-height;
-                // (Midway between the two rows.)
-                if i > 0 && i == Shell.pick-divided: Rectangle {
-                    x: 8px;
-                    y: -(rows.gap + rows.extra + 1px) / 2;
-                    width: parent.width - 16px;
-                    height: 1px;
-                    background: Theme.control;
-                }
-
-                Row {
-                    width: parent.width;
-                    height: parent.height;
-                    text: row.text;
-                    side: row.side;
-                    icon: row.icon;
-                    lead: row.lead;
-                    sign: row.sign;
-                    on: row.on;
-                    enabled: row.enabled;
-                    font-size: 14px;
-                    nav: Control.pick-rows;
-                    nav-index: i;
-                }
+            Row {
+                width: parent.width;
+                height: parent.height;
+                text: row.text;
+                side: row.side;
+                icon: row.icon;
+                lead: row.lead;
+                sign: row.sign;
+                chosen: row.on;
+                enabled: row.enabled;
+                nav: Control.pick-rows;
+                nav-index: i;
             }
         }
     }
 }
 
-export component AskLayer inherits Cover {
-    TouchArea { }
-
-    Cut {
-        x: box.x;
-        y: box.y;
-        width: box.width;
-        height: box.height;
-        cut: 18px;
-        line: Shell.ask-danger ? Theme.bad-line : Theme.line;
-    }
-
-    box := VerticalLayout {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        width: min(520px, parent.width - 32px);
+export component AskLayer inherits DialogFrame {
+    title: Shell.ask-title;
+    tone: !Shell.ask-results ? Theme.text : Shell.results-tone == 1 ? Theme.action : Shell.results-tone == 2 ? Theme.bad : Theme.soft;
+    panel-width: 520px;
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        width: root.inner-width;
         height: self.preferred-height;
-        padding: Theme.phone ? 20px : 28px;
         spacing: 18px;
-        Title {
-            text: Shell.ask-title;
-            color: !Shell.ask-results ? Theme.text : Shell.results-tone == 1 ? Theme.action : Shell.results-tone == 2 ? Theme.bad : Theme.soft;
-            wrap: word-wrap;
-            overflow: clip;
-        }
-
         if Shell.ask-body != "": Text {
             text: Shell.ask-body;
             color: Theme.soft;
@@ -635,7 +513,6 @@ export component AskLayer inherits Cover {
         if Shell.ask-field: VerticalLayout {
             spacing: 6px;
             Field {
-                height: 48px;
                 nav: Control.dialog-field;
                 text: Shell.ask-text;
                 placeholder: Tr.t("save-name-placeholder");
@@ -643,33 +520,21 @@ export component AskLayer inherits Cover {
             }
 
             // (Its room is kept, so nothing moves as it comes and goes.)
-            Text {
-                height: 20px;
+            Message {
                 text: Shell.ask-error;
-                color: Theme.bad;
-                font-size: 13px;
-                vertical-alignment: center;
-                overflow: elide;
             }
         }
         // (In the buttons' place, so nothing moves when they come.)
         if Shell.ask-progress >= 0: Rectangle {
-            height: 48px;
-            Rectangle {
-                y: (parent.height - self.height) / 2;
-                height: 3px;
-                background: Theme.raised;
-                Rectangle {
-                    x: 0;
-                    width: parent.width * clamp(Shell.ask-progress, 0, 1);
-                    background: Theme.action;
-                }
+            height: 40px;
+            Bar {
+                value: Shell.ask-progress;
+                smooth: false;
             }
         }
         if Shell.ask-progress < 0: HorizontalLayout {
             spacing: 12px;
             Button {
-                height: 48px;
                 least: 150px;
                 kind: Shell.ask-danger ? ButtonKind.danger : ButtonKind.main;
                 text: Shell.ask-confirm.to-uppercase();
@@ -681,7 +546,6 @@ export component AskLayer inherits Cover {
 
             // (What only says something has nothing to cancel.)
             if Shell.ask-cancel != "": Button {
-                height: 48px;
                 least: 110px;
                 text: Shell.ask-cancel.to-uppercase();
                 nav: Control.dialog-cancel;

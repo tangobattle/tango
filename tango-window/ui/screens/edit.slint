@@ -51,17 +51,16 @@ component WideDone inherits Rectangle {
         height: 52px;
         spacing: 12px;
         Button {
-            height: 52px;
+            big: true;
             least: 160px;
             kind: ButtonKind.main;
-            font-size: 18px;
             text: Tr.up("save-edit-save");
             enabled: EditView.changed && EditView.legal;
             nav: Control.edit-save;
         }
 
         Button {
-            height: 52px;
+            big: true;
             least: 140px;
             text: Tr.up("save-edit-cancel");
             nav: Control.edit-cancel;
@@ -85,13 +84,12 @@ component PhoneDone inherits Rectangle {
         x: Theme.margin + root.wide - root.buttons;
         y: parent.height - 60px;
         width: root.buttons;
-        height: 48px;
+        height: 52px;
         spacing: 8px;
         Button {
             width: (parent.width - 8px) * 0.6;
-            height: 48px;
+            big: true;
             kind: ButtonKind.main;
-            font-size: 16px;
             text: Tr.up("save-edit-save");
             enabled: EditView.changed && EditView.legal;
             nav: Control.edit-save;
@@ -99,7 +97,7 @@ component PhoneDone inherits Rectangle {
 
         Button {
             width: (parent.width - 8px) * 0.4;
-            height: 48px;
+            big: true;
             text: Tr.up("save-edit-cancel");
             nav: Control.edit-cancel;
         }

@@ -5,9 +5,9 @@
 // picked as it was.
 
 import { Host, Theme, Tr } from "@tango_ui";
-import { Control, Nav, Focusable } from "@tango_ui";
-import { Cover, Shell } from "@tango_ui";
-import { BackTitle, Button, ButtonKind, Check, Cut, Field, Label, ListView, Picker, Title } from "@tango_ui";
+import { Control, Focusable } from "@tango_ui";
+import { Shell } from "@tango_ui";
+import { BackTitle, Bar, Button, ButtonKind, Check, DialogFrame, Field, Heading, Label, ListView, PanelBack, Picker, RowBack, RowTouch } from "@tango_ui";
 import { BuildView } from "../build.slint";
 import { ChartRound, MatchChart } from "@tango_ui";
 
@@ -105,19 +105,19 @@ export global ReplaysView {
     in property <bool> render-stopping;
 }
 
-
 // A replay queued: its place, when, and who and what.
 component QueueItem inherits Rectangle {
     in property <QueueRow> entry;
     in property <int> index;
-    background: hit.has-hover ? Theme.hover : transparent;
     accessible-role: list-item;
     accessible-label: root.entry.title;
-    hit := TouchArea {
-        mouse-cursor: MouseCursor.pointer;
-        clicked => {
-            Nav.activate(Control.replays-queue, root.index);
-        }
+    RowBack {
+        hover: hit.has-hover;
+    }
+
+    hit := RowTouch {
+        nav: Control.replays-queue;
+        nav-index: root.index;
     }
 
     HorizontalLayout {
@@ -153,31 +153,20 @@ component QueueItem inherits Rectangle {
 }
 
 // What a render will be, then how it goes: over the screen.
-export component RenderLayer inherits Cover {
-    TouchArea { }
-
-    Cut {
-        x: box.x;
-        y: box.y;
-        width: box.width;
-        height: box.height;
-        cut: 18px;
-        line: ReplaysView.render-state == RenderState.failed ? Theme.bad-line : Theme.line;
-    }
-
-    box := VerticalLayout {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        width: min(560px, parent.width - 32px);
+export component RenderLayer inherits DialogFrame {
+    title: Tr.up("replays-export");
+    tone: ReplaysView.render-state == RenderState.failed ? Theme.bad : Theme.text;
+    panel-width: 560px;
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        width: root.inner-width;
         height: self.preferred-height;
-        padding: Theme.phone ? 20px : 28px;
         spacing: 16px;
-        Label {
-            text: Tr.up("replays-export");
-        }
-
-        Title {
+        Text {
             text: ReplaysView.render-title;
+            color: Theme.soft;
+            font-size: 14px;
+            font-weight: 700;
             overflow: elide;
         }
 
@@ -235,14 +224,9 @@ export component RenderLayer inherits Cover {
         }
         if ReplaysView.render-state == RenderState.rendering: VerticalLayout {
             spacing: 10px;
-            Rectangle {
-                height: 8px;
-                background: Theme.raised;
-                Rectangle {
-                    x: 0;
-                    width: parent.width * ReplaysView.render-progress;
-                    background: Theme.gold;
-                }
+            Bar {
+                value: ReplaysView.render-progress;
+                smooth: false;
             }
 
             Text {
@@ -261,7 +245,7 @@ export component RenderLayer inherits Cover {
         HorizontalLayout {
             spacing: 12px;
             if ReplaysView.render-state == RenderState.form: Button {
-                height: 48px;
+                big: true;
                 least: 150px;
                 kind: ButtonKind.main;
                 text: Tr.up("replays-export-save-as");
@@ -270,19 +254,19 @@ export component RenderLayer inherits Cover {
             // (In a browser the render went to the downloads: there is
             // nothing here to open.)
             if ReplaysView.render-state == RenderState.done && !Host.sandboxed: Button {
-                height: 48px;
+                big: true;
                 least: 150px;
                 kind: ButtonKind.main;
                 text: Tr.up("replays-export-open");
                 nav: Control.render-open;
             }
             if ReplaysView.render-state == RenderState.done && !Host.sandboxed: Button {
-                height: 48px;
+                big: true;
                 text: Tr.up("patches-open-folder");
                 nav: Control.render-reveal;
             }
             if ReplaysView.render-state == RenderState.rendering: Button {
-                height: 48px;
+                big: true;
                 least: 150px;
                 kind: ButtonKind.danger;
                 text: ReplaysView.render-stopping ? Tr.up("replays-export-cancelling") : Tr.up("replays-export-cancel");
@@ -293,7 +277,7 @@ export component RenderLayer inherits Cover {
             Rectangle { horizontal-stretch: 1; }
 
             Button {
-                height: 48px;
+                big: true;
                 least: 110px;
                 text: ReplaysView.render-state == RenderState.form ? Tr.up("replays-export-cancel") : Tr.up("playback-close");
                 nav: Control.render-close;
@@ -311,9 +295,12 @@ component PlayerBox inherits Rectangle {
     in property <string> name;
     in property <string> game;
     in property <int> index;
-    background: !root.on ? Theme.panel : root.mine ? @linear-gradient(100deg, Theme.you-deep 0%, Theme.you-fade 75%) : @linear-gradient(260deg, Theme.them-deep 0%, Theme.them-fade 75%);
-    border-width: 1px;
-    border-color: root.on ? (root.mine ? Theme.you-line : Theme.them-line) : hit.has-hover ? Theme.control : Theme.dead-line;
+    PanelBack {
+        side: !root.on ? 0 : root.mine ? 1 : 2;
+        accent: false;
+        fill: hit.has-hover ? Theme.raised : Theme.panel;
+    }
+
     accessible-role: tab;
     accessible-label: root.label + " " + root.name;
     hit := Focusable {
@@ -359,39 +346,30 @@ component ReplayItem inherits Rectangle {
     in property <ReplayRow> replay;
     in property <bool> on;
     in property <int> index;
-    background: root.on ? Theme.gold-tint : hit.has-hover ? Theme.hover : transparent;
     accessible-role: list-item;
     accessible-label: root.replay.title;
-    Rectangle {
-        x: 0;
-        width: 3px;
-        background: root.on ? Theme.gold : transparent;
+    RowBack {
+        chosen: root.on;
+        hover: hit.has-hover;
     }
 
     // A render of it, going on: a strip along its bottom.
-    if root.replay.export >= 0: Rectangle {
-        x: 17px;
-        y: parent.height - 4px;
-        width: (parent.width - 31px) * root.replay.export;
-        height: 2px;
-        background: Theme.action;
+    if root.replay.export >= 0: Bar {
+        x: 12px;
+        y: parent.height - self.height;
+        width: parent.width - 24px;
+        value: root.replay.export;
+        smooth: false;
     }
 
-    hit := TouchArea {
-        mouse-cursor: MouseCursor.pointer;
-        clicked => {
-            Nav.activate(Control.replays-list, root.index);
-        }
-        pointer-event(e) => {
-            if e.kind == PointerEventKind.down {
-                Nav.point(Control.replays-list, root.index);
-            }
-        }
+    hit := RowTouch {
+        nav: Control.replays-list;
+        nav-index: root.index;
     }
 
     VerticalLayout {
-        padding-left: 17px;
-        padding-right: 14px;
+        padding-left: 12px;
+        padding-right: 12px;
         alignment: center;
         spacing: 2px;
         HorizontalLayout {
@@ -399,7 +377,7 @@ component ReplayItem inherits Rectangle {
             Text {
                 horizontal-stretch: 1;
                 text: root.replay.title;
-                color: root.on ? Theme.gold : Theme.text;
+                color: Theme.text;
                 font-size: 15px;
                 font-weight: 700;
                 overflow: elide;
@@ -513,9 +491,7 @@ export component ReplaysScreen inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
 
                 Button {
-                    height: 32px;
-                    font-size: 12px;
-                    pad: 14px;
+                    compact: true;
                     kind: ButtonKind.main;
                     text: Tr.up("replays-queue-play");
                     enabled: ReplaysView.queue[0].gone == false && !ReplaysView.in-lobby;
@@ -523,9 +499,7 @@ export component ReplaysScreen inherits Rectangle {
                 }
 
                 Button {
-                    height: 32px;
-                    font-size: 12px;
-                    pad: 14px;
+                    compact: true;
                     text: Tr.up("replays-queue-clear");
                     nav: Control.replays-queue-clear;
                 }
@@ -588,12 +562,13 @@ export component ReplaysScreen inherits Rectangle {
             y: 0;
             text: ReplaysView.title;
         }
-        if !root.phone: Title {
+        if !root.phone: Heading {
             x: 0;
             y: 0;
             width: parent.width;
             height: 36px;
             text: ReplaysView.title;
+            letter-spacing: 0px;
             vertical-alignment: center;
             overflow: elide;
         }

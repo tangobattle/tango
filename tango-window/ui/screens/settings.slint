@@ -4,8 +4,8 @@
 // for the key or the pad's button to bind.
 
 import { Host, Theme, Tr } from "@tango_ui";
-import { Control, Nav, Focusable } from "@tango_ui";
-import { Button, Check, Field, KeyCap, Label, ListView, Picker, Row, ScrollPage, Slider } from "@tango_ui";
+import { Control, Focusable } from "@tango_ui";
+import { Button, Check, Field, GroupTitle, KeyCap, ListView, Picker, Row, RowBack, ScrollPage, Slider, Value } from "@tango_ui";
 
 // One of the console's buttons and what presses it.
 export struct BindingRow {
@@ -49,34 +49,6 @@ export global SettingsView {
     callback link(string);
 }
 
-component SectionTitle inherits Rectangle {
-    in property <string> text;
-    height: 56px;
-    Label {
-        x: 0;
-        y: 22px;
-        height: 20px;
-        text: root.text;
-        color: Theme.gold;
-        font-size: 13px;
-    }
-
-    Rectangle {
-        y: parent.height - 6px;
-        height: 1px;
-        background: Theme.line;
-    }
-}
-
-// A row's name. The control goes beside it at `SettingsScreen`'s column.
-component Name inherits Text {
-    color: Theme.text;
-    font-size: 14px;
-    font-weight: 600;
-    vertical-alignment: center;
-    overflow: elide;
-}
-
 // A console button's row: its name, and the keys and buttons that press
 // it; Enter asks what to do with them.
 component BindingLine inherits Rectangle {
@@ -85,19 +57,17 @@ component BindingLine inherits Rectangle {
     in property <bool> asking;
     in property <length> column;
     height: 44px;
-    background: root.binding.held ? Theme.gold-tint : hit.has-hover ? Theme.hover : transparent;
+    RowBack {
+        chosen: root.binding.held;
+        hover: hit.has-hover;
+    }
+
     hit := Focusable {
         nav: Control.settings-binding;
         nav-index: root.index;
     }
 
-    if root.binding.held: Rectangle {
-        x: 0;
-        width: 3px;
-        background: Theme.gold;
-    }
-
-    Name {
+    Value {
         x: 0;
         width: root.column - 16px;
         text: root.binding.name;
@@ -143,7 +113,7 @@ component Setting inherits Rectangle {
     out property <length> column: Theme.panes ? min(300px, root.width * 0.42) : root.narrow ? root.width - control.preferred-width : 0px;
     property <bool> under: !Theme.panes && !root.narrow;
     height: root.under ? 78px : root.long && Theme.panes ? 56px : 48px;
-    Name {
+    Value {
         x: 0;
         y: 0;
         width: root.under ? parent.width : root.column - 16px;
@@ -188,9 +158,7 @@ export component SettingsScreen inherits Rectangle {
             width: sections.row-width;
             height: sections.row-height;
             text: name;
-            on: i == SettingsView.section;
-            font-size: 15px;
-            face: Theme.display;
+            chosen: i == SettingsView.section;
             nav: Control.sections;
             nav-index: i;
         }
@@ -219,7 +187,10 @@ export component SettingsScreen inherits Rectangle {
             padding-bottom: 32px;
             spacing: 4px;
 
-            SectionTitle { text: Tr.up("settings-section-general"); }
+            GroupTitle {
+                first: true;
+                text: Tr.up("settings-section-general");
+            }
             Setting {
                 name: Tr.t("settings-language");
                 Picker {
@@ -278,7 +249,7 @@ export component SettingsScreen inherits Rectangle {
                 }
             }
 
-            SectionTitle { text: Tr.up("settings-group-patches"); }
+            GroupTitle { text: Tr.up("settings-group-patches"); }
             Setting {
                 name: Tr.t("settings-enable-patch-autoupdate");
                 narrow: true;
@@ -296,7 +267,7 @@ export component SettingsScreen inherits Rectangle {
                 }
             }
 
-            SectionTitle { text: Tr.up("settings-section-graphics"); }
+            GroupTitle { text: Tr.up("settings-section-graphics"); }
             if !Host.sandboxed: Setting {
                 name: Tr.t("settings-window-size");
                 Picker {
@@ -364,7 +335,7 @@ export component SettingsScreen inherits Rectangle {
                 }
             }
 
-            SectionTitle { text: Tr.up("settings-section-audio"); }
+            GroupTitle { text: Tr.up("settings-section-audio"); }
             Setting {
                 name: Tr.t("settings-volume");
                 Slider {
@@ -374,7 +345,7 @@ export component SettingsScreen inherits Rectangle {
                 }
             }
 
-            SectionTitle { text: Tr.up("settings-section-input"); }
+            GroupTitle { text: Tr.up("settings-section-input"); }
             for line[i] in SettingsView.bindings: BindingLine {
                 binding: line;
                 index: i;
@@ -391,7 +362,7 @@ export component SettingsScreen inherits Rectangle {
                 }
             }
 
-            SectionTitle { text: Tr.up("settings-section-netplay"); }
+            GroupTitle { text: Tr.up("settings-section-netplay"); }
             Setting {
                 name: Tr.t("settings-matchmaking-endpoint");
                 Field {
@@ -417,7 +388,7 @@ export component SettingsScreen inherits Rectangle {
                 }
             }
 
-            SectionTitle { text: Tr.up("settings-section-about"); }
+            GroupTitle { text: Tr.up("settings-section-about"); }
             if !Host.sandboxed: Setting {
                 name: Tr.t("settings-allow-prerelease-upgrades");
                 // (A long name, in two lines.)

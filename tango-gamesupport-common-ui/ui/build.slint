@@ -5,15 +5,9 @@
 // `SaveView` is made of them (on `BuildSurface`, in `surface.slint`).
 
 import { Theme, Tr } from "@tango_ui";
-import { BuildControls, Control, Nav, Focusable } from "@tango_ui";
+import { BuildControls, Control, Nav } from "@tango_ui";
 import { Icon, Sign } from "@tango_ui";
-import { Button, Check, KeyCap, Label, ScrollPage, Tab } from "@tango_ui";
-
-export struct BuildTab {
-    text: string,
-    // Something in it breaks the game's rules.
-    bad: bool,
-}
+import { Button, Check, KeyCap, Label, ScrollPage, Tab, TabBar } from "@tango_ui";
 
 // What class of chip a line is: the color of its name.
 export enum LineKind {
@@ -108,7 +102,7 @@ export enum Copied {
 // What a build view shows: a tab of a build, its counts and problems,
 // and the page itself.
 export struct BuildData {
-    tabs: [BuildTab],
+    tabs: [Tab],
     tab: int,
     page: BuildPage,
     empty: string,
@@ -689,18 +683,18 @@ export component BuildHead inherits Rectangle {
     // their own.)
     property <bool> tight: root.data.tabs.length > 3;
     property <bool> narrow: Theme.phone || root.width < 560px;
-    property <length> copy-row: root.narrow && (root.data.can-copy || root.data.can-copy-image || root.data.can-group) ? 40px : 0px;
+    property <length> copy-row: root.narrow && (root.data.can-copy || root.data.can-copy-image || root.data.can-group) ? (Theme.phone ? 48px : 40px) : 0px;
     height: problems.y + problems.height;
     // (In some languages the words for a picture are too long to stand
     // beside the rest: then it is an icon.)
     property <length> words: image-words.preferred-width + (root.data.can-copy ? copy-words.preferred-width : 0px);
     property <length> beside: root.narrow
-        ? (root.data.can-group ? group-words.preferred-width + 32px : 0px) + 40px
-        : tabs.preferred-width + (root.tight ? 36px : 64px);
+        ? (root.data.can-group ? group-words.preferred-width + 32px : 0px) + 60px
+        : tabs.preferred-width + 72px;
     property <bool> iconic: self.words + self.beside + 24px > root.width;
     image-words := Words {
         text: Tr.up("save-copy-image");
-        font-size: root.tight || root.narrow ? 11px : 12px;
+        font-size: Theme.phone ? 13px : 12px;
     }
 
     copy-words := Words {
@@ -713,26 +707,17 @@ export component BuildHead inherits Rectangle {
         font-size: 13px;
     }
 
-    // (On a phone they scroll, where a language has them wider than it.)
-    if Theme.phone: Flickable {
+    // (On a phone, and in a narrow window, they have the row to themselves.)
+    if Theme.phone: TabBar {
         x: 0;
         y: 0;
         width: parent.width;
         height: 32px;
-        content-width: max(self.width, all.preferred-width);
-        content-height: self.height;
-        all := HorizontalLayout {
-            x: 0;
-            width: self.preferred-width;
-            height: parent.height;
-            for tab[i] in root.data.tabs: Tab {
-                text: tab.text.to-uppercase();
-                on: i == root.data.tab;
-                bad: tab.bad;
-                nav: root.nav.tab;
-                nav-index: i;
-            }
-        }
+        headed: true;
+        upper: true;
+        nav: root.nav.tab;
+        tabs: root.data.tabs;
+        chosen: root.data.tab;
     }
 
     HorizontalLayout {
@@ -751,14 +736,16 @@ export component BuildHead inherits Rectangle {
                     text: Nav.pad ? "L" : "Q";
                 }
             }
-            for tab[i] in Theme.phone ? [] : root.data.tabs: Tab {
-                text: tab.text.to-uppercase();
+            if !Theme.phone: TabBar {
+                width: self.tabs-width;
+                height: 32px;
+                headed: true;
+                upper: true;
+                face: root.tight ? 12px : 13px;
                 pad: root.tight ? 7px : 12px;
-                font-size: root.tight ? 12px : 13px;
-                on: i == root.data.tab;
-                bad: tab.bad;
                 nav: root.nav.tab;
-                nav-index: i;
+                tabs: root.data.tabs;
+                chosen: root.data.tab;
             }
             if !Theme.phone && root.data.tabs.length > 1: VerticalLayout {
                 alignment: center;
@@ -771,20 +758,14 @@ export component BuildHead inherits Rectangle {
         Rectangle { horizontal-stretch: 1; }
 
         if !root.narrow && root.data.can-copy-image: Button {
-            height: 32px;
-            font-size: root.tight ? 11px : 12px;
-            pad: root.tight ? 9px : 14px;
-            least: root.tight || iconic ? 0px : 128px;
+            compact: true;
             nav: root.nav.copy-image;
             label: root.data.copied == Copied.image ? Tr.up("copied") : Tr.up("save-copy-image");
             text: iconic ? "" : self.label;
             lead: !iconic ? Sign.none : root.data.copied == Copied.image ? Sign.done : Sign.picture;
         }
         if !root.narrow && root.data.can-copy: Button {
-            height: 32px;
-            font-size: root.tight ? 11px : 12px;
-            pad: root.tight ? 9px : 14px;
-            least: root.tight ? 0px : 88px;
+            compact: true;
             nav: root.nav.copy;
             text: root.data.copied == Copied.text ? Tr.up("copied") : Tr.up("save-copy");
         }
@@ -794,20 +775,18 @@ export component BuildHead inherits Rectangle {
         x: 0;
         y: 40px;
         width: parent.width;
-        height: 30px;
+        height: Theme.phone ? 40px : 32px;
         spacing: 8px;
         alignment: start;
         if root.data.can-copy-image: Button {
-            font-size: 11px;
-            pad: 10px;
+            compact: true;
             nav: root.nav.copy-image;
             label: root.data.copied == Copied.image ? Tr.up("copied") : Tr.up("save-copy-image");
             text: iconic ? "" : self.label;
             lead: !iconic ? Sign.none : root.data.copied == Copied.image ? Sign.done : Sign.picture;
         }
         if root.data.can-copy: Button {
-            font-size: 11px;
-            pad: 10px;
+            compact: true;
             nav: root.nav.copy;
             text: root.data.copied == Copied.text ? Tr.up("copied") : Tr.up("save-copy");
         }
@@ -955,7 +934,7 @@ export component SheetSurface inherits VerticalLayout {
         Text {
             horizontal-stretch: 1;
             text: root.data.tabs[root.data.tab].text.to-uppercase();
-            color: root.data.tabs[root.data.tab].bad ? Theme.bad : Theme.gold;
+            color: root.data.tabs[root.data.tab].flagged ? Theme.bad : Theme.gold;
             font-family: Theme.display;
             font-size: 13px;
             font-weight: 700;

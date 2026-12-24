@@ -4,7 +4,7 @@
 
 use crate::rows::{self, list};
 use crate::{auto_battle_data, cards, folder, navicust, rules};
-use crate::{BuildData, BuildPage, BuildTab, GameUi, Identity, Tab};
+use crate::{BuildData, BuildPage, GameUi, Identity, Tab};
 use std::collections::HashSet;
 use tango_gamesupport_common_dataview::model::SaveModel;
 use tango_i18n::t;
@@ -27,9 +27,11 @@ pub fn data(lang: &LanguageIdentifier, model: &SaveModel, game: &dyn GameUi, tab
     };
     let all = game.tabs();
     let broken = broken(model, game);
-    let tab_rows = all.iter().map(|t| BuildTab {
+    let tab_rows = all.iter().map(|t| tango_ui::Tab {
         text: t.title(lang, game).into(),
-        bad: broken.contains(t),
+        enabled: true,
+        flagged: broken.contains(t),
+        live: false,
     });
     data.tabs = list(tab_rows.collect());
     data.tab = tab as i32;

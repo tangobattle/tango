@@ -3,10 +3,10 @@
 // with what it is, its version, what can be done with it, and its README.
 
 import { Host, Theme, Tr } from "@tango_ui";
-import { Control, Nav, Focusable } from "@tango_ui";
+import { Control } from "@tango_ui";
 import { Icon, Sign } from "@tango_ui";
 import { Shell } from "@tango_ui";
-import { BackTitle, Button, ButtonKind, Fact, Facts, Field, IconButton, ListView, Picker, Row, ScrollPage, Tab, Title } from "@tango_ui";
+import { BackTitle, Button, ButtonKind, FactLine, Facts, Field, Heading, IconButton, ListView, Picker, Row, ScrollPage, TabBar } from "@tango_ui";
 
 export struct PatchRow {
     title: string,
@@ -28,7 +28,7 @@ export global PatchesView {
     in property <string> title;
     in property <string> name;
     in property <bool> favorite;
-    in property <[Fact]> facts;
+    in property <[FactLine]> facts;
     in property <string> version;
     in property <bool> installed;
     in property <bool> available;
@@ -59,30 +59,25 @@ export component PatchesScreen inherits Rectangle {
             width: root.left;
             height: 32px;
             spacing: 4px;
-            Tab {
-                text: Tr.up("patches-filter-all");
-                on: PatchesView.filter == 0;
+            TabBar {
+                horizontal-stretch: 1;
+                height: 32px;
+                headed: true;
+                pad: Theme.phone ? 10px : 12px;
                 nav: Control.patches-filter;
-                nav-index: 0;
+                tabs: [
+                    { text: Tr.up("patches-filter-all"), enabled: true },
+                    { text: Tr.up("patches-filter-installed"), enabled: true },
+                    { text: Tr.up("patches-filter-available"), enabled: true },
+                ];
+                chosen: PatchesView.filter;
             }
-            Tab {
-                text: Tr.up("patches-filter-installed");
-                on: PatchesView.filter == 1;
-                nav: Control.patches-filter;
-                nav-index: 1;
-            }
-            Tab {
-                text: Tr.up("patches-filter-available");
-                on: PatchesView.filter == 2;
-                nav: Control.patches-filter;
-                nav-index: 2;
-            }
-            Rectangle { horizontal-stretch: 1; }
+
             IconButton {
+                kind: ButtonKind.ghost;
                 width: 32px;
                 height: 32px;
-                icon-size: 18px;
-                icon: @image-url("../icons/refresh.svg");
+                picture: @image-url("../icons/refresh.svg");
                 label: Tr.t("patches-refresh");
                 nav: Control.patches-refresh;
             }
@@ -114,8 +109,7 @@ export component PatchesScreen inherits Rectangle {
                 side: row.side;
                 lead: row.favorite ? Sign.favorite : Sign.none;
                 sign: row.sign;
-                on: i == PatchesView.selected;
-                font-size: 15px;
+                chosen: i == PatchesView.selected;
                 nav: Control.patches-list;
                 nav-index: i;
             }
@@ -161,10 +155,11 @@ export component PatchesScreen inherits Rectangle {
             text: PatchesView.title;
         }
         if root.phone: IconButton {
+            kind: ButtonKind.ghost;
             x: parent.width - self.width;
             y: 0;
-            icon: PatchesView.favorite ? @image-url("../icons/star-filled.svg") : @image-url("../icons/star.svg");
-            on: PatchesView.favorite;
+            picture: PatchesView.favorite ? @image-url("../icons/star-filled.svg") : @image-url("../icons/star.svg");
+            lit: PatchesView.favorite;
             label: PatchesView.favorite ? Tr.t("patches-unfavorite") : Tr.t("patches-favorite");
             nav: Control.patches-favorite;
         }
@@ -172,15 +167,17 @@ export component PatchesScreen inherits Rectangle {
             y: 0;
             height: 36px;
             spacing: 12px;
-            Title {
+            Heading {
                 text: PatchesView.title;
+                letter-spacing: 0px;
                 vertical-alignment: center;
             }
             IconButton {
+                kind: ButtonKind.ghost;
                 width: 36px;
                 height: 36px;
-                icon: PatchesView.favorite ? @image-url("../icons/star-filled.svg") : @image-url("../icons/star.svg");
-                on: PatchesView.favorite;
+                picture: PatchesView.favorite ? @image-url("../icons/star-filled.svg") : @image-url("../icons/star.svg");
+                lit: PatchesView.favorite;
                 label: PatchesView.favorite ? Tr.t("patches-unfavorite") : Tr.t("patches-favorite");
                 nav: Control.patches-favorite;
             }

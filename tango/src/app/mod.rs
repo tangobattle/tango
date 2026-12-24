@@ -36,7 +36,7 @@ use tango_library::patch::{Download, Downloads};
 use tango_library::rom::GameRef;
 use tango_library::{game, save};
 use tango_ui::Part;
-use tango_ui::{Control, Hint, PickRow, Screen, Shell, Sign, Theme, Tr};
+use tango_ui::{Control, Hint, PadButton, PickRow, Screen, Shell, Sign, Theme, Tr};
 use tango_window::{AppWindow, GameTile, LobbyView, PlayState, PlayView, SaveRow, Stat};
 use web_time::Instant;
 
@@ -722,77 +722,64 @@ impl App {
 
     fn show_hints(&self) {
         let lang = &self.config.language;
-        let pad = self.nav.pad();
-        let hint = |keys: &[&str], text: String| Hint {
-            keys: build_view::list(keys.iter().map(|k| (*k).into()).collect()),
+        let hint = |key: &str, pad: PadButton, text: String| Hint {
+            key: key.into(),
+            pad,
             text: text.into(),
             ..Default::default()
         };
-        let arrows: &[&str] = if pad { &["✚"] } else { &["↑", "↓", "←", "→"] };
-        let enter: &[&str] = if pad { &["A"] } else { &["Enter"] };
-        let escape: &[&str] = if pad { &["B"] } else { &["Esc"] };
-        let mut hints = vec![
-            hint(arrows, t!(lang, "hint-move")),
-            hint(enter, t!(lang, "hint-choose")),
-        ];
-        let sides: &[&str] = if pad { &["◀", "▶"] } else { &["←", "→"] };
+        let enter = || hint("Enter", PadButton::South, t!(lang, "hint-choose"));
+        let escape = |text: String| hint("Esc", PadButton::East, text);
+        let mut hints = vec![hint("↑↓←→", PadButton::Move, t!(lang, "hint-move")), enter()];
         if self.nav.grabbed() {
-            hints = vec![
-                hint(sides, t!(lang, "hint-setting")),
-                hint(enter, t!(lang, "hint-choose")),
-            ];
+            hints = vec![hint("←→", PadButton::Move, t!(lang, "hint-setting")), enter()];
         }
         if self.capturing.is_some() {
-            let escape: &[&str] = &["Esc"];
-            hints = vec![hint(escape, t!(lang, "hint-cancel"))];
+            hints = vec![hint("Esc", PadButton::Keyboard, t!(lang, "hint-cancel"))];
         }
         match self.over {
             _ if self.capturing.is_some() || self.nav.grabbed() => {}
-            Over::Games | Over::Saves | Over::Pick(_) => hints.push(hint(escape, t!(lang, "hint-close"))),
+            Over::Games | Over::Saves | Over::Pick(_) => hints.push(escape(t!(lang, "hint-close"))),
             // (Nothing stops an update that is going in.)
             Over::Ask(Ask::Update) if !self.update_asked() => hints.clear(),
-            Over::Ask(_) => hints.push(hint(escape, t!(lang, "hint-cancel"))),
-            Over::Nothing if self.replays.render.open => hints.push(hint(escape, t!(lang, "hint-close"))),
+            Over::Ask(_) => hints.push(escape(t!(lang, "hint-cancel"))),
+            Over::Nothing if self.replays.render.open => hints.push(escape(t!(lang, "hint-close"))),
             Over::Nothing if self.screen == Screen::Play => {
                 if !self.in_lobby() {
-                    let game: &[&str] = if pad { &["Y"] } else { &["G"] };
-                    hints.push(hint(game, t!(lang, "hint-game")));
+                    hints.push(hint("G", PadButton::North, t!(lang, "hint-game")));
                 }
                 if let Some(model) = &self.library.model {
                     if build_view::tabs(model).len() > 1 {
-                        let keys: &[&str] = if pad { &["L", "R"] } else { &["Q", "W"] };
-                        hints.push(hint(keys, t!(lang, "hint-tab")));
+                        hints.push(Hint {
+                            key2: "W".into(),
+                            ..hint("Q", PadButton::Shoulders, t!(lang, "hint-tab"))
+                        });
                     }
-                    let keys: &[&str] = match pad {
-                        true => &["X"],
-                        false if cfg!(target_os = "macos") => &["⌘", "C"],
-                        false => &["Ctrl", "C"],
-                    };
-                    hints.push(hint(keys, t!(lang, "hint-copy")));
+                    let command = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
+                    hints.push(Hint {
+                        key2: "C".into(),
+                        ..hint(command, PadButton::West, t!(lang, "hint-copy"))
+                    });
                 }
                 if self.in_lobby() {
-                    hints.push(hint(escape, t!(lang, "play-cancel")));
+                    hints.push(escape(t!(lang, "play-cancel")));
                 }
             }
             Over::Nothing if self.screen == Screen::Game => {
-                hints.push(hint(escape, t!(lang, "session-resume")));
+                hints.push(escape(t!(lang, "session-resume")));
                 if self.in_match() {
-                    let key = self.setups_key();
+                    let key = self.setups_key().unwrap_or_default();
                     hints.push(Hint {
                         does: Control::MenuSetups,
-                        ..hint(key.as_deref().as_slice(), t!(lang, "input-key-setups"))
+                        ..hint(&key, PadButton::Keyboard, t!(lang, "input-key-setups"))
                     });
                 }
             }
             Over::Nothing if self.screen == Screen::Edit => {
-                hints = self
-                    .edit_hints(pad)
-                    .into_iter()
-                    .map(|(keys, text)| hint(&keys, text))
-                    .collect();
+                hints = self.edit_hints();
             }
             Over::Nothing if self.screen == Screen::Welcome => {}
-            Over::Nothing => hints.push(hint(escape, t!(lang, "hint-back"))),
+            Over::Nothing => hints.push(escape(t!(lang, "hint-back"))),
         }
         let shell = self.ui.global::<Shell>();
         shell.set_hints(build_view::list(hints));
@@ -2137,12 +2124,6 @@ fn wire(app: &Rc<RefCell<App>>) {
     let me = Rc::downgrade(app);
     ui.global::<tango_window::Game>()
         .on_scrub(move |kind, at| with(&me, move |app| app.scrub(kind, at)));
-    let me = Rc::downgrade(app);
-    ui.global::<tango_window::Game>()
-        .on_delay(move |by| with(&me, move |app| app.step_menu_delay(by)));
-    let me = Rc::downgrade(app);
-    ui.global::<tango_window::Game>()
-        .on_suggest(move || with(&me, move |app| app.suggest_delay()));
     let me = Rc::downgrade(app);
     ui.global::<tango_window::Game>()
         .on_warning(move |kind| with(&me, move |app| app.warning(kind)));

@@ -8468,7 +8468,7 @@ checksum = "c1bbb9f3c5c463a01705937a24fdabc5047929ac764b2d5b9cf681c1f5041ed5"
 [[package]]
 name = "tayne"
 version = "0.1.0"
-source = "git+https://github.com/tangobattle/tayne#4cf5166da7caa9f635d11f8d6bcb6add54b59979"
+source = "git+https://github.com/tangobattle/tayne#afd6698c907315aa1e843e4650d0ad27bbd72b38"
 dependencies = [
  "arboard",
  "cfg_aliases 0.2.2",
@@ -8494,7 +8494,7 @@ dependencies = [
 [[package]]
 name = "tayne-build"
 version = "0.1.0"
-source = "git+https://github.com/tangobattle/tayne#4cf5166da7caa9f635d11f8d6bcb6add54b59979"
+source = "git+https://github.com/tangobattle/tayne#afd6698c907315aa1e843e4650d0ad27bbd72b38"
 
 [[package]]
 name = "tempfile"

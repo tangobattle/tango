@@ -2,9 +2,9 @@
 // and room under it for the pages the game puts in (its children), with the
 // pages that games share among them as parts of their own.
 
-import { Theme, Tr } from "@tango_ui";
+import { Heading, TabBar, Theme, Tr } from "@tango_ui";
 import { BuildControls, Control } from "@tango_ui";
-import { KeyCap, Picker, Tab, Title } from "@tango_ui";
+import { KeyCap, Picker } from "@tango_ui";
 import { BuildBody, BuildData, BuildHead } from "build.slint";
 import { ChoicePane, DetailStrip, EditPage, EditPanes, EditView, ListsPage, NaviButton, NavicustPage, PhoneHeld } from "edit.slint";
 
@@ -40,24 +40,23 @@ export component NoBuild inherits BuildSurface {
 }
 
 // The editor's tabs.
-component Tabs inherits HorizontalLayout {
-    for name[i] in EditView.tabs: Tab {
-        text: name.text.to-uppercase();
-        bad: name.bad;
-        on: i == EditView.tab;
-        nav: Control.edit-tab;
-        nav-index: i;
-    }
+component Tabs inherits TabBar {
+    headed: true;
+    upper: true;
+    nav: Control.edit-tab;
+    tabs: EditView.tabs;
+    chosen: EditView.tab;
 }
 
 // The editor's head: the save's name, who it plays and the file played,
 // and its tabs, Q and W apart.
 component WideHead inherits Rectangle {
-    Title {
+    Heading {
         x: 32px;
         y: 22px;
         width: parent.width - (EditView.can-file ? 612px : 420px);
         text: EditView.title;
+        letter-spacing: 0px;
         overflow: elide;
     }
 
@@ -100,7 +99,7 @@ component WideHead inherits Rectangle {
             }
         }
         Tabs {
-            spacing: 14px;
+            width: self.tabs-width;
         }
 
         if EditView.tabs.length > 1: VerticalLayout {
@@ -126,9 +125,10 @@ component PhoneSurface inherits Rectangle {
         width: root.wide;
         height: 40px;
         spacing: 8px;
-        Title {
+        Heading {
             horizontal-stretch: 1;
             text: EditView.title;
+            letter-spacing: 0px;
             font-size: 18px;
             vertical-alignment: center;
         }
@@ -150,19 +150,11 @@ component PhoneSurface inherits Rectangle {
         }
     }
 
-    // (They scroll, where a language has them wider than the window.)
-    if !EditView.adding: Flickable {
-        x: 0;
+    if !EditView.adding: Tabs {
+        x: Theme.margin;
         y: 50px;
-        width: parent.width;
+        width: root.wide;
         height: 36px;
-        content-width: max(self.width, tabs.preferred-width + 2 * Theme.margin);
-        content-height: self.height;
-        tabs := Tabs {
-            x: Theme.margin;
-            width: self.preferred-width;
-            height: parent.height;
-        }
     }
 
     if !EditView.adding: PhoneHeld {

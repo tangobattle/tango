@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tango_library::patch::{self, Download, VersionKey};
-use tango_ui::{Control, Fact, PickRow, Sign};
+use tango_ui::{Control, FactLine, PickRow, Sign};
 use tango_window::{PatchRow, PatchesView};
 
 /// Which patches the list shows.
@@ -144,7 +144,7 @@ impl App {
         let mut facts = vec![];
         let mut fact = |label: String, value: String| {
             if !value.is_empty() {
-                facts.push(Fact {
+                facts.push(FactLine {
                     label: label.trim_end_matches(':').to_uppercase().into(),
                     value: value.into(),
                 })

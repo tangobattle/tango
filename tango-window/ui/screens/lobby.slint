@@ -3,8 +3,8 @@
 // and Ready and Leave take Fight's under the setup.
 
 import { Theme, Tr } from "@tango_ui";
-import { Control, Nav, Focusable } from "@tango_ui";
-import { Button, ButtonKind, Cut, Label, Stepper } from "@tango_ui";
+import { Control, Focusable } from "@tango_ui";
+import { Button, ButtonKind, Label, PanelBack, ReadyMark, Stepper } from "@tango_ui";
 
 export global LobbyView {
     // The lobby is up, or coming up.
@@ -45,34 +45,17 @@ export global LobbyView {
     in property <int> page;
 }
 
-// READY or NOT READY, as a mark at the right of a side's box.
-component ReadyMark inherits Rectangle {
-    in property <bool> ready;
-    width: max(104px, words.preferred-width + 20px);
-    height: 30px;
-    background: root.ready ? Theme.action : Theme.raised;
-    words := Text {
-        text: root.ready ? Tr.up("lobby-is-ready") : Tr.up("lobby-not-ready");
-        color: root.ready ? Theme.action-ink : Theme.muted;
-        font-family: Theme.display;
-        font-size: 13px;
-        font-weight: 700;
-        letter-spacing: Theme.tracked ? 1.3px : 0px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-}
-
 // A side of the match in its color: the opponent's blue, yours red. What
 // it holds goes in a row, between its padding.
 component SideBox inherits Rectangle {
     in property <bool> mine;
     // Where there is little room.
     in property <bool> snug: Theme.phone;
-    background: root.mine ? @linear-gradient(100deg, Theme.you-deep 0%, Theme.you-fade 75%) : @linear-gradient(260deg, Theme.them-deep 0%, Theme.them-fade 75%);
-    border-width: 1px;
-    border-color: root.mine ? Theme.you-line : Theme.them-line;
     min-height: max(row.min-height, root.snug ? 104px : 140px);
+    PanelBack {
+        side: root.mine ? 1 : 2;
+    }
+
     row := HorizontalLayout {
         padding-left: root.snug ? 14px : 18px;
         padding-right: self.padding-left;
@@ -100,6 +83,14 @@ component Side inherits SideBox {
     in property <bool> ready;
     in property <string> note;
     property <bool> narrow: root.snug && !Theme.phone;
+    // (Up as the side turns ready: its mark stamps.)
+    property <int> stamps;
+    property <string> ready-text: root.ready ? Tr.up("lobby-is-ready") : Tr.up("lobby-not-ready");
+    changed ready => {
+        if root.ready {
+            root.stamps += 1;
+        }
+    }
     VerticalLayout {
         horizontal-stretch: 1;
         alignment: center;
@@ -126,6 +117,8 @@ component Side inherits SideBox {
                 alignment: center;
                 ReadyMark {
                     ready: root.ready;
+                    seq: root.stamps;
+                    text: root.ready-text;
                 }
             }
         }
@@ -157,6 +150,8 @@ component Side inherits SideBox {
         alignment: center;
         ReadyMark {
             ready: root.ready;
+            seq: root.stamps;
+            text: root.ready-text;
         }
     }
 }
@@ -301,11 +296,7 @@ export component LobbyColumn inherits Rectangle {
         // setup's foot.)
         Rectangle {
             min-height: max(terms.min-height, root.snug ? 0px : 256px);
-            Cut {
-                width: parent.width;
-                height: parent.height;
-                cut: 18px;
-            }
+            PanelBack { }
 
             terms := VerticalLayout {
                 alignment: start;
@@ -351,13 +342,13 @@ export component LobbyColumn inherits Rectangle {
                 }
 
                 HorizontalLayout {
-                    height: 34px;
+                    height: 40px;
+                    padding-top: 4px;
+                    padding-bottom: 4px;
                     Rectangle { }
 
                     Button {
-                        height: 32px;
-                        font-size: 12px;
-                        pad: 12px;
+                        compact: true;
                         text: Tr.up("lobby-frame-delay-suggest");
                         enabled: LobbyView.can-suggest;
                         nav: Control.lobby-suggest;
@@ -382,7 +373,7 @@ export component LobbyColumn inherits Rectangle {
 export component LobbyActions inherits HorizontalLayout {
     spacing: 12px;
     Button {
-        height: 52px;
+        big: true;
         kind: ButtonKind.danger;
         text: Tr.up("play-cancel");
         nav: Control.lobby-leave;
@@ -403,16 +394,15 @@ export component LobbyActions inherits HorizontalLayout {
     }
 
     if LobbyView.can-retry: Button {
-        height: 52px;
+        big: true;
         text: Tr.up("patches-retry");
         nav: Control.lobby-retry;
     }
 
     Button {
-        height: 52px;
+        big: true;
         least: Theme.phone ? 160px : 180px;
         kind: LobbyView.ready-on ? ButtonKind.plain : ButtonKind.main;
-        font-size: 20px;
         text: LobbyView.ready-text;
         enabled: LobbyView.can-ready;
         nav: Control.lobby-ready;

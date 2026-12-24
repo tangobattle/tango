@@ -2,8 +2,8 @@
 // opens over them, and the cursor.
 
 import { Host, Theme, Tr } from "@tango_ui";
-import { Control, Nav, NavKind } from "@tango_ui";
-import { Shell, Screen, Ground, TopBar, GameSettingsBar, TabBar, Footer, PickLayer, AskLayer, Cursor } from "@tango_ui";
+import { Control, Nav } from "@tango_ui";
+import { Shell, Screen, Ground, TopBar, GameSettingsBar, PhoneTabs, Footer, PickLayer, AskLayer, Cursor } from "@tango_ui";
 import { PlayScreen, Chooser, PlayView, SavesSheet } from "screens/play.slint";
 import { GameScreen, Game, LinkFigures, PadSpot, TrainingKeys } from "screens/game.slint";
 import { SettingsScreen, SettingsView } from "screens/settings.slint";
@@ -85,7 +85,7 @@ export component AppWindow inherits Window {
             y: 0;
             width: 100%;
         }
-        if Nav.ready && root.tabbed && Theme.tabs-below && Shell.screen != Screen.edit: TabBar {
+        if Nav.ready && root.tabbed && Theme.tabs-below && Shell.screen != Screen.edit: PhoneTabs {
             x: 0;
             y: parent.height - self.height;
             width: 100%;
@@ -111,7 +111,7 @@ export component AppWindow inherits Window {
         if Shell.picking: PickLayer { }
         if Shell.asking: AskLayer { }
         Footer {
-            visible: Theme.hints > 0px && (Shell.screen != Screen.game || Game.menu || ReplaysView.rendering);
+            visible: Theme.hints > 0px && (Shell.screen != Screen.game || ReplaysView.rendering);
             x: 0;
             y: parent.height - self.height;
             width: 100%;

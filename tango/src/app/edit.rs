@@ -15,9 +15,9 @@ use crate::{games, t};
 use slint::ComponentHandle;
 use tango_gamesupport_common_dataview::model::{self, Edit, NaviEdit, SaveModel};
 use tango_gamesupport_common_ui::edit::{self as pages, Do, EditKey, Editor, Hints, Keys, Landing, Page};
-use tango_gamesupport_common_ui::{rules, view, BuildTab, Choices, EditView, RowAct, RowDrag, Tab};
+use tango_gamesupport_common_ui::{rules, view, Choices, EditView, RowAct, RowDrag, Tab};
 use tango_library::storage::Storage as _;
-use tango_ui::{Control, Fact, Part, Screen, Shell};
+use tango_ui::{Control, FactLine, Hint, PadButton, Part, Screen, Shell};
 
 pub(super) struct Editing {
     /// A page for each tab of the save's that can be edited.
@@ -197,9 +197,11 @@ impl App {
         view.set_face(build_view::face(model).into());
         view.set_game(game.key().into());
         let broken = view::broken(model, game.as_ref());
-        let tabs = editing.pages.iter().map(|page| BuildTab {
+        let tabs = editing.pages.iter().map(|page| tango_ui::Tab {
             text: page.tab().title(&lang, game.as_ref()).into(),
-            bad: broken.contains(&page.tab()),
+            enabled: true,
+            flagged: broken.contains(&page.tab()),
+            live: false,
         });
         view.set_tabs(list(tabs.collect()));
         view.set_tab(editing.page as i32);
@@ -301,7 +303,7 @@ impl App {
         view.set_detail_text(detail.text.into());
         view.set_detail_wrong(detail.wrong.join("\n").into());
         view.set_detail_image(detail.image);
-        let facts = detail.facts.into_iter().map(|(label, value)| Fact {
+        let facts = detail.facts.into_iter().map(|(label, value)| FactLine {
             label: label.into(),
             value: value.into(),
         });
@@ -680,21 +682,27 @@ impl App {
 
     /// The hints the editor gives: the page's for where the focus is, and
     /// the editor's own around them.
-    pub(super) fn edit_hints(&self, pad: bool) -> Vec<(Vec<&'static str>, String)> {
+    pub(super) fn edit_hints(&self) -> Vec<Hint> {
         let Some(editing) = &self.editing else { return vec![] };
         let lang = &self.config.language;
         let Some((hints, main)) = self.ask_page(|page, ed| (page.hints(ed), page.main(ed.phone))) else {
             return vec![];
         };
-        let named = |hints: Vec<(Keys, String)>| hints.into_iter().map(move |(keys, text)| (labels(keys, pad), text));
+        let named = |hints: Vec<(Keys, String)>| hints.into_iter().map(|(keys, text)| hint(keys, text));
         let row = match hints {
             Hints::Only(hints) => return named(hints).collect(),
             Hints::Row(row) => row,
         };
-        let mut hints = vec![(labels(Keys::Arrows, pad), t!(lang, "hint-move"))];
+        let mut hints = vec![hint(Keys::Arrows, t!(lang, "hint-move"))];
         hints.extend(named(row));
         if editing.pages.len() > 1 {
-            hints.push((if pad { vec!["L", "R"] } else { vec!["Q", "W"] }, t!(lang, "hint-tab")));
+            hints.push(Hint {
+                key: "Q".into(),
+                key2: "W".into(),
+                pad: PadButton::Shoulders,
+                text: t!(lang, "hint-tab").into(),
+                ..Default::default()
+            });
         }
         // (Away from where the page begins, Esc goes back there.)
         let focus = self.nav.focused().map(|k| k.id).unwrap_or_default();
@@ -706,7 +714,7 @@ impl App {
             }
             _ => t!(lang, "save-edit-cancel"),
         };
-        hints.push((labels(Keys::Back, pad), back));
+        hints.push(hint(Keys::Back, back));
         hints
     }
 
@@ -719,22 +727,26 @@ impl App {
     }
 }
 
-/// What the keys a hint names are called, on a pad or a keyboard.
-fn labels(keys: Keys, pad: bool) -> Vec<&'static str> {
-    let (on_pad, on_keyboard): (&[&'static str], &[&'static str]) = match keys {
-        Keys::Arrows => (&["✚"], &["↑", "↓", "←", "→"]),
-        Keys::UpDown => (&["✚"], &["↑", "↓"]),
-        Keys::LeftRight => (&["◀", "▶"], &["←", "→"]),
-        Keys::Enter => (&["A"], &["Enter"]),
-        Keys::Back => (&["B"], &["Esc"]),
-        Keys::Edit(EditKey::Regular) => (&["Y"], &["R"]),
-        Keys::Edit(EditKey::Tag) => (&["SELECT"], &["T"]),
-        Keys::Edit(EditKey::Move) => (&["START"], &["M"]),
-        Keys::Edit(EditKey::Compress) => (&["START"], &["C"]),
+/// The hint that `keys` do `text`, on a keyboard and on a pad.
+fn hint(keys: Keys, text: String) -> Hint {
+    let (key, pad) = match keys {
+        Keys::Arrows => ("↑↓←→", PadButton::Move),
+        Keys::UpDown => ("↑↓", PadButton::Move),
+        Keys::LeftRight => ("←→", PadButton::Move),
+        Keys::Enter => ("Enter", PadButton::South),
+        Keys::Back => ("Esc", PadButton::East),
+        Keys::Edit(EditKey::Regular) => ("R", PadButton::North),
+        Keys::Edit(EditKey::Tag) => ("T", PadButton::Select),
+        Keys::Edit(EditKey::Move) => ("M", PadButton::Start),
+        Keys::Edit(EditKey::Compress) => ("C", PadButton::Start),
         // (A pad has no button for it.)
-        Keys::Edit(EditKey::Sort) => (&[], &["S"]),
-        Keys::Edit(EditKey::Remove) => (&["X"], &["Del"]),
+        Keys::Edit(EditKey::Sort) => ("S", PadButton::None),
+        Keys::Edit(EditKey::Remove) => ("Del", PadButton::West),
     };
-    let named = if pad { on_pad } else { on_keyboard };
-    named.to_vec()
+    Hint {
+        key: key.into(),
+        pad,
+        text: text.into(),
+        ..Default::default()
+    }
 }
