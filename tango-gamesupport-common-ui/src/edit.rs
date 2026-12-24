@@ -9,7 +9,8 @@
 
 use crate::rows::{emblem, emblem_tint, list, navi_name};
 use crate::{auto_battle_data, cards, folder, navicust};
-use crate::{Choices, Detail, EditPage, EditRow, EditView, GameUi, Lists, NaviPlate, NavicustView, Row, RowActs};
+use crate::{Choices, Detail, EditPage, EditRow, EditView, GameUi, Lists, NaviPlate, Row, RowActs};
+use crate::{FolderView, NavicustView};
 use crate::{State, Tab, Then};
 use slint::{Model as _, ModelRc, VecModel};
 use tango_gamesupport_common_dataview::model::{self, Edit, SaveModel};
@@ -43,6 +44,7 @@ pub struct Editor<'a> {
     pub game: &'a dyn GameUi,
     /// What the right list is sorted by: a place in [`Page::sorts`].
     pub sort: usize,
+    pub descending: bool,
     /// What the right list is searched for.
     pub search: &'a str,
     /// Where the focus is.
@@ -57,6 +59,8 @@ pub struct Editor<'a> {
     pub adding: bool,
     /// What the NaviCust's page shows.
     pub navicust: NavicustView<'a>,
+    /// And the folder's.
+    pub folder: FolderView<'a>,
 }
 
 impl Editor<'_> {
@@ -77,6 +81,9 @@ pub enum Do {
     Pick(Choices),
     /// The NaviCust's programs opened, on their sheet, or shut.
     Programs(bool),
+    /// The library of what can go in a list opened, on its sheet, the focus
+    /// on one of its controls; or shut.
+    Library(Option<Key>),
 }
 
 /// Where the pointer is on the NaviCust's page.
@@ -132,6 +139,11 @@ pub trait Page {
 
     /// What the right list can be sorted by, the first to begin with.
     fn sorts(&self, ed: &Editor) -> Vec<String>;
+
+    /// Whether it is sorted down, to begin with, by the sort at `sort`.
+    fn descends(&self, _sort: usize) -> bool {
+        false
+    }
 
     /// The page, as the save now is: what it has of the editor's view.
     fn show(&mut self, ed: &Editor, view: &EditView);
@@ -291,7 +303,8 @@ pub fn row_hints<P: Page + ?Sized>(page: &P, ed: &Editor) -> Vec<(Keys, String)>
     let acts = ed.focus.map(|at| page.acts(ed, at)).unwrap_or_else(no_acts);
     // (On a button, or a field, Enter is that.)
     let does = ed.focus.and_then(|at| page.does(ed, at));
-    let on_row = ed.on(Control::EditLeft) || ed.on(Control::EditRight);
+    let rows = [Control::EditLeft, Control::EditRight, Control::Slot, Control::LibRows];
+    let on_row = rows.into_iter().any(|id| ed.on(id));
     let does = does.or_else(|| (!on_row).then(|| t!(lang, "hint-choose")));
     let mut out: Vec<(Keys, String)> = does.map(|does| (Keys::Enter, does)).into_iter().collect();
     if acts.regular {
@@ -315,10 +328,16 @@ pub fn row_hints<P: Page + ?Sized>(page: &P, ed: &Editor) -> Vec<(Keys, String)>
 /// The left list's rows, each changed where it stands: made anew, they
 /// would lose the pointer that is on one of them.
 pub(crate) fn set_left(view: &EditView, rows: Vec<EditRow>) {
-    let shown: ModelRc<EditRow> = view.get_left();
-    let Some(model) = shown.as_any().downcast_ref::<VecModel<EditRow>>() else {
-        view.set_left(list(rows));
-        return;
+    if let Some(rows) = refresh(view.get_left(), rows) {
+        view.set_left(rows);
+    }
+}
+
+/// The rows a list shows, each changed where it stands; or, for a list that
+/// has none yet, its first.
+pub(crate) fn refresh<T: Clone + PartialEq + 'static>(shown: ModelRc<T>, rows: Vec<T>) -> Option<ModelRc<T>> {
+    let Some(model) = shown.as_any().downcast_ref::<VecModel<T>>() else {
+        return Some(list(rows));
     };
     while model.row_count() > rows.len() {
         model.remove(model.row_count() - 1);
@@ -330,6 +349,7 @@ pub(crate) fn set_left(view: &EditView, rows: Vec<EditRow>) {
             None => model.push(row),
         }
     }
+    None
 }
 
 /// The two lists, and what is said over them.

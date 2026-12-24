@@ -15,9 +15,9 @@ use crate::{games, t};
 use slint::ComponentHandle;
 use tango_gamesupport_common_dataview::model::{self, Edit, NaviEdit, SaveModel};
 use tango_gamesupport_common_ui::edit::{self as pages, Do, EditKey, Editor, Hints, Keys, Landing, Page, Spot};
-use tango_gamesupport_common_ui::{rules, view, Choices, EditView, NavicustView, RowAct, RowDrag, Tab};
+use tango_gamesupport_common_ui::{rules, view, Choices, EditView, FolderView, NavicustView, RowAct, RowDrag, Tab};
 use tango_library::storage::Storage as _;
-use tango_ui::{Control, FactLine, Hint, PadButton, Part, Screen, Shell, Theme};
+use tango_ui::{Control, Drag, FactLine, Hint, PadButton, Part, PickRow, Screen, Shell, Theme};
 use tayne_battlenetwork::navicust::{cell_under, Pointer};
 
 pub(super) struct Editing {
@@ -26,6 +26,7 @@ pub(super) struct Editing {
     page: usize,
     /// What the right list is sorted by, of what the page sorts by.
     sort: usize,
+    descending: bool,
     search: String,
     /// The row the pointer is on: it shows beside the lists in place of
     /// the one the focus is on.
@@ -98,6 +99,7 @@ impl App {
             pages,
             page,
             sort: 0,
+            descending: false,
             search: String::new(),
             hovered: None,
             adding: false,
@@ -123,6 +125,7 @@ impl App {
             model,
             game: game.as_ref(),
             sort: editing.sort,
+            descending: editing.descending,
             search: &editing.search,
             focus: self.nav.focused().copied(),
             phone: self.on_phone(),
@@ -130,6 +133,7 @@ impl App {
             keys: self.nav.by_keys(),
             adding: editing.adding,
             navicust: self.ui.global(),
+            folder: self.ui.global(),
         };
         Some(ask(editing.pages.get(editing.page)?.as_ref(), &ed))
     }
@@ -145,6 +149,7 @@ impl App {
             model,
             game: game.as_ref(),
             sort: editing.sort,
+            descending: editing.descending,
             search: &editing.search,
             focus,
             phone,
@@ -152,6 +157,7 @@ impl App {
             keys,
             adding: editing.adding,
             navicust: self.ui.global(),
+            folder: self.ui.global(),
         };
         Some(tell(editing.pages.get_mut(editing.page)?.as_mut(), &ed))
     }
@@ -165,6 +171,7 @@ impl App {
                 Do::Say(why_not) => self.say(why_not),
                 Do::Pick(choices) => self.pick_one_of(choices),
                 Do::Programs(open) => self.open_programs(open),
+                Do::Library(on) => self.open_library(on),
             }
         }
     }
@@ -174,9 +181,10 @@ impl App {
         let lang = self.config.language.clone();
         let (phone, keys) = (self.on_phone(), self.nav.by_keys());
         let upright = self.upright();
-        // (With two columns the programs are beside the board.)
+        // (With two columns what is on a sheet is beside the page.)
         if !upright {
             self.open_programs(false);
+            self.open_library(None);
         }
         let focus = self.nav.focused().copied();
         let going = self.nav.going().map(|key| key.id);
@@ -241,6 +249,7 @@ impl App {
             model,
             game: game.as_ref(),
             sort: editing.sort,
+            descending: editing.descending,
             search: &editing.search,
             focus,
             phone,
@@ -248,6 +257,7 @@ impl App {
             keys,
             adding,
             navicust: self.ui.global(),
+            folder: self.ui.global(),
         };
         let Some(page) = editing.pages.get_mut(editing.page) else {
             return;
@@ -343,6 +353,16 @@ impl App {
                 self.edit_back();
             }
             Control::ProgramsClose => self.open_programs(false),
+            Control::LibClose => self.open_library(None),
+            Control::LibSort => {
+                self.pick_sort();
+                return;
+            }
+            Control::LibDirection => {
+                if let Some(editing) = &mut self.editing {
+                    editing.descending = !editing.descending;
+                }
+            }
             // (On a phone a tap says what it is: what can be done with it is
             // under the list.)
             Control::EditLeft | Control::EditRight if self.on_phone() && !self.nav.by_keys() => {}
@@ -373,10 +393,12 @@ impl App {
             self.apply(edit);
         }
         self.open_programs(false);
+        self.open_library(None);
         let upright = self.upright();
         let Some(editing) = &mut self.editing else { return };
         editing.page = at;
         editing.sort = 0;
+        editing.descending = false;
         editing.search.clear();
         editing.message.clear();
         let main = editing.pages[at].main(upright);
@@ -417,8 +439,8 @@ impl App {
         self.say(String::new());
         if key == EditKey::Sort {
             let sorts = self.ask_page(|page, ed| page.sorts(ed).len()).unwrap_or(0);
-            let Some(editing) = &mut self.editing else { return };
-            editing.sort = (editing.sort + 1) % sorts.max(1);
+            let Some(editing) = &self.editing else { return };
+            self.sort_by((editing.sort + 1) % sorts.max(1));
         } else {
             let Some(done) = self.tell_page(|page, ed| page.key(ed, key)).flatten() else {
                 return;
@@ -426,6 +448,32 @@ impl App {
             self.run(done);
         }
         self.show_edit();
+    }
+
+    /// The library sorted by the page's sort at `sort`, the way it begins.
+    fn sort_by(&mut self, sort: usize) {
+        let descending = self.ask_page(|page, _| page.descends(sort)).unwrap_or(false);
+        let Some(editing) = &mut self.editing else { return };
+        editing.sort = sort;
+        editing.descending = descending;
+    }
+
+    fn pick_sort(&mut self) {
+        let Some((sorts, on)) = self.ask_page(|page, ed| (page.sorts(ed), ed.sort)) else {
+            return;
+        };
+        let rows = sorts.into_iter().map(|name| PickRow {
+            text: name.into(),
+            enabled: true,
+            ..Default::default()
+        });
+        self.open_pick(Pick::Sort, rows.collect(), on);
+    }
+
+    pub(super) fn picked_sort(&mut self, sort: usize) {
+        self.sort_by(sort);
+        self.show_edit();
+        self.nav.list_to_top(&self.ui, Control::LibRows);
     }
 
     /// A row's button clicked: its key, on that row.
@@ -455,11 +503,14 @@ impl App {
         let onto = {
             let registry = self.nav.registry();
             let registry = registry.borrow();
-            let library = id == Control::EditRight;
-            if !library && (registry.over(Control::EditRight, at) || registry.over(Control::EditSearch, at)) {
+            let (held, library, search) = match id {
+                Control::Slot | Control::LibRows => (Control::Slot, Control::LibRows, Control::LibSearch),
+                _ => (Control::EditLeft, Control::EditRight, Control::EditSearch),
+            };
+            if id != library && (registry.over(library, at) || registry.over(search, at)) {
                 return Some(Drop::Out);
             }
-            registry.row_under(Control::EditLeft, at)?
+            registry.row_under(held, at)?
         };
         let from = Key::new(id, from as i32);
         self.ask_page(|page, ed| page.lands(ed, from, onto))
@@ -470,15 +521,24 @@ impl App {
     /// A row being dragged is at `at`: where it would go is shown.
     pub(super) fn row_over(&mut self, id: Control, from: usize, at: (f32, f32)) {
         let landing = self.landing(id, from, at);
-        let drag = self.ui.global::<RowDrag>();
         let (to, opens) = match landing {
             Some(Drop::To(Landing::Between(to))) => (to as i32, true),
             Some(Drop::To(Landing::On(to))) => (to as i32, false),
             Some(Drop::Out) | None => (-1, false),
         };
+        let removing = matches!(landing, Some(Drop::Out));
+        if matches!(id, Control::Slot | Control::LibRows) {
+            let drag = self.ui.global::<Drag>();
+            drag.set_to(to);
+            drag.set_swap(!opens);
+            drag.set_removing(removing);
+            drag.set_into(Control::Slot);
+            return;
+        }
+        let drag = self.ui.global::<RowDrag>();
         drag.set_to(to);
         drag.set_opens(opens);
-        drag.set_removing(matches!(landing, Some(Drop::Out)));
+        drag.set_removing(removing);
     }
 
     /// A row dragged is let go at `at`.
@@ -523,6 +583,10 @@ impl App {
             self.open_programs(false);
             return true;
         }
+        if self.ui.global::<FolderView>().get_sheet() {
+            self.open_library(None);
+            return true;
+        }
         if let Some(done) = self.tell_page(|page, ed| page.escape(ed)).flatten() {
             self.run(done);
             self.show_edit();
@@ -559,6 +623,20 @@ impl App {
         match open {
             true => self.nav.open(Part::Programs, Key::new(Control::Programs, 0)),
             false => self.nav.close(Part::Programs),
+        }
+        self.show_hints();
+    }
+
+    /// The library opened on its sheet, the focus on `on`; or shut.
+    fn open_library(&mut self, on: Option<Key>) {
+        let view = self.ui.global::<FolderView>();
+        if view.get_sheet() == on.is_some() {
+            return;
+        }
+        view.set_sheet(on.is_some());
+        match on {
+            Some(on) => self.nav.open(Part::Library, on),
+            None => self.nav.close(Part::Library),
         }
         self.show_hints();
     }
@@ -697,6 +775,7 @@ impl App {
 
     fn leave_edit(&mut self) {
         self.open_programs(false);
+        self.open_library(None);
         self.ui.global::<NavicustView>().set_holding(false);
         self.editing = None;
         self.screen = Screen::Play;
@@ -757,6 +836,7 @@ impl App {
         // (Away from where the page begins, Esc goes back there.)
         let focus = self.nav.focused().map(|k| k.id).unwrap_or_default();
         let back = match focus {
+            _ if focus.part() == Some(Part::Library) => t!(lang, "hint-back"),
             Control::EditRight | Control::EditSearch | Control::EditSort | Control::EditUsed | Control::EditSecond
                 if main == Control::EditLeft =>
             {
@@ -774,6 +854,8 @@ impl App {
             editing.search = text;
         }
         self.show_edit();
+        // (What is found, from its top.)
+        self.nav.list_to_top(&self.ui, Control::LibRows);
     }
 }
 

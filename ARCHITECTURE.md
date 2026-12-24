@@ -85,11 +85,12 @@ save's writing: `app/edit.rs` is the editor around the pages, and
 `build_view.rs` passes a save to its game's view. `games.rs` asks each
 game's crate in turn whether a save is its game's.
 
-The NaviCust's editor page is one Tango shares with Nettai, from tayne's
-`tayne-battlenetwork`: its markup (`@tayne-battlenetwork/navicust.slint`) and
-the shapes and the pointer in Rust. `navicust/edit.rs` fills its global,
-`NavicustView`, from the save and answers its controls. Its colors, layout
-and words are the app's, in `tango-ui/ui/tayne/battlenetwork.slint`.
+The folder's editor page and the NaviCust's are ones Tango shares with
+Nettai, from tayne's `tayne-battlenetwork`: their markup
+(`@tayne-battlenetwork/folder.slint`, `navicust.slint`), and the NaviCust's
+shapes and pointer in Rust. `folder/edit.rs` and `navicust/edit.rs` fill their
+globals, `FolderView` and `NavicustView`, from the save and answer their
+controls. Their colors, layout and words are the app's, in `tango-ui/ui/tayne/battlenetwork.slint`.
 
 In Slint, each game's crate has a library (`ui/lib.slint`) that exports a
 `SaveView` and a `SaveEdit`: the game's build view and editor, made of the

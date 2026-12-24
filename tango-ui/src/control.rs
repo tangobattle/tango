@@ -28,6 +28,8 @@ pub enum Part {
     /// The NaviCust's programs: beside its board, or over the editor where
     /// there is no room for both.
     Programs,
+    /// What can go in a list of a build's: beside it, or over the editor.
+    Library,
     Patches,
     Replays,
     /// The making of a video from a replay.
@@ -99,9 +101,18 @@ impl Control {
             | C::Drag
             | C::OpenPrograms
             | C::Remove
+            | C::Slot
             | C::Turn
             | C::TurnBack => Part::Edit,
             C::Programs | C::ProgramsClose | C::ProgramsSearch => Part::Programs,
+            C::LibClose
+            | C::LibDirection
+            | C::LibRegular
+            | C::LibRemove
+            | C::LibRows
+            | C::LibSearch
+            | C::LibSort
+            | C::LibTag => Part::Library,
             C::PatchesAction
             | C::PatchesFavorite
             | C::PatchesFilter

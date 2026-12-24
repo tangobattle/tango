@@ -73,6 +73,8 @@ enum Pick {
     WindowSize,
     UiScale,
     VideoFilter,
+    /// In the save editor, what its library is sorted by.
+    Sort,
     /// What to do with a console button's bindings, by its row.
     Binding(usize),
     /// On the Patches screen, the patch's versions.
@@ -1158,7 +1160,10 @@ impl App {
                     self.search_patches(text);
                 } else if key.id == Control::ReplaysSearch {
                     self.search_replays(text);
-                } else if key.id == Control::EditSearch || key.id == Control::ProgramsSearch {
+                } else if matches!(
+                    key.id,
+                    Control::EditSearch | Control::ProgramsSearch | Control::LibSearch
+                ) {
                     self.search_edit(text);
                 } else if key.id == Control::EditUsed || key.id == Control::EditSecond {
                     // (What is typed counts once it is done.)
@@ -1338,7 +1343,7 @@ impl App {
             #[cfg(not(desktop))]
             Control::MissingOpen => self.add_files(),
             id => match id.part() {
-                Some(Part::Edit | Part::Programs) => self.activate_edit(id, at),
+                Some(Part::Edit | Part::Programs | Part::Library) => self.activate_edit(id, at),
                 Some(Part::Lobby) => self.activate_lobby(id),
                 Some(Part::Patches) => self.activate_patches(id, at),
                 Some(Part::Replays) => self.activate_replays(id, at),
@@ -1659,6 +1664,7 @@ impl App {
             ReplayGame(Option<String>),
             ReplayWhen,
             RenderScale,
+            Sort,
             Navi(usize),
             Edit(tango_gamesupport_common_dataview::model::Edit),
         }
@@ -1674,6 +1680,7 @@ impl App {
             Pick::RenderScale => Some(Then::RenderScale),
             Pick::Navi(ids) => ids.get(at).copied().map(Then::Navi),
             Pick::Edit(edits) => edits.get(at).cloned().map(Then::Edit),
+            Pick::Sort => Some(Then::Sort),
             _ => None,
         };
         let Some(then) = then else { return };
@@ -1696,6 +1703,7 @@ impl App {
             Then::ReplayGame(family) => self.pick_replay_game(family),
             Then::ReplayWhen => self.pick_replay_when(at),
             Then::RenderScale => self.pick_render_scale(at),
+            Then::Sort => self.picked_sort(at),
             Then::Navi(id) => self.picked_navi(id),
             Then::Edit(edit) => self.picked_edit(edit),
             Then::Menu(act) => match act {
@@ -2089,7 +2097,7 @@ fn wire(app: &Rc<RefCell<App>>) {
     let me = Rc::downgrade(app);
     nav.on_hover(move |id, index, on| {
         with(&me, move |app| {
-            if id == Control::Programs {
+            if matches!(id, Control::Programs | Control::Slot | Control::LibRows) {
                 app.edit_hovered(id, index, on);
             }
         })
@@ -2102,6 +2110,25 @@ fn wire(app: &Rc<RefCell<App>>) {
         with(&me, move |app| {
             app.pointer();
             app.act_on_row(id, index, act);
+            app.settle();
+        })
+    });
+    let me = Rc::downgrade(app);
+    let drag = ui.global::<tango_ui::Drag>();
+    drag.on_moved(move |id, from, x, y| with(&me, move |app| app.row_over(id, from.max(0) as usize, (x, y))));
+    let me = Rc::downgrade(app);
+    drag.on_dropped(move |id, from, x, y| {
+        with(&me, move |app| {
+            app.pointer();
+            app.row_dropped(id, from.max(0) as usize, (x, y));
+            app.settle();
+        })
+    });
+    let me = Rc::downgrade(app);
+    drag.on_remove(move |id, index| {
+        with(&me, move |app| {
+            app.pointer();
+            app.act_on_row(id, index, tango_gamesupport_common_ui::RowAct::Remove);
             app.settle();
         })
     });

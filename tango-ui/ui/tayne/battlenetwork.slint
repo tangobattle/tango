@@ -5,9 +5,15 @@
 import { Theme, Tr } from "../theme.slint";
 
 export global Colors {
-    // A bug; a Giga chip's.
+    // A bug.
     out property <color> bug: Theme.dark;
+    // A chip's class and its code, and what marks a folder's.
+    out property <color> mega: Theme.mega;
     out property <color> giga: Theme.giga;
+    out property <color> dark: Theme.dark;
+    out property <color> code: Theme.gold;
+    out property <color> regular: Theme.regular;
+    out property <color> tag: Theme.tag;
     // The NaviCust's board: the ring around it and its hatching, the command
     // line, a plus part's cross, the line around a part, and around the one
     // held.
@@ -20,14 +26,35 @@ export global Colors {
 }
 
 export global Layout {
-    // A row of a list of a build's parts.
+    // A chip's row; a row of a list of a build's parts, and the gap between
+    // them; and a thing's name on one.
+    out property <length> chip-row: 26px;
     out property <length> list-row: Theme.phone ? 40px : 30px;
+    out property <length> list-gap: 2px;
+    out property <length> row-name-size: Theme.phone ? 14px : 13px;
+    out property <int> row-name-weight: 600;
 }
 
 export global Words {
     // (The NaviCust's effects, which Tango doesn't work out.)
     public pure function join(items: [string]) -> string {
         return "";
+    }
+    // A library's.
+    out property <string> library: Tr.t("edit-library");
+    out property <string> sort: Tr.t("save-edit-sort");
+    out property <string> clear: Tr.t("save-edit-clear");
+    out property <string> remove: Tr.t("hint-remove");
+    out property <string> drop-to-remove: Tr.t("hint-remove");
+    // The folder's; its sorts, by their places in its page's
+    // (`folder::edit::SORTS`); its counts, by theirs in `FolderCountKind`.
+    out property <string> folder: Tr.t("folder-edit-folder");
+    out property <string> search-chips: Tr.t("edit-search");
+    out property <[string]> folder-sorts: [Tr.t("folder-sort-id"), Tr.t("folder-sort-name"), Tr.t("folder-sort-code"), Tr.t("folder-sort-attack"), Tr.t("folder-sort-mb"), Tr.t("folder-sort-element")];
+    out property <string> regular: Tr.t("hint-regular");
+    out property <string> tag: Tr.t("hint-tag");
+    public pure function folder-count(kind: int) -> string {
+        return kind == 0 ? Tr.t("folder-count-chips") : kind == 1 ? Tr.t("folder-count-navi") : kind == 2 ? Tr.t("folder-count-mega") : kind == 3 ? Tr.t("folder-count-giga") : kind == 4 ? Tr.t("folder-count-dark") : kind == 5 ? Tr.t("folder-count-regular") : Tr.t("folder-count-tag");
     }
     // The NaviCust's.
     out property <string> navicust: Tr.t("navicust-edit-grid");
@@ -49,7 +76,6 @@ export global Words {
     out property <string> uncompress: Tr.t("navicust-edit-uncompress");
     out property <string> compressed: Tr.t("navicust-compressed");
     out property <string> uncompressed: Tr.t("navicust-uncompressed");
-    out property <string> clear: Tr.t("save-edit-clear");
     // (Never shown: no rules here hold a program back, and the effects and
     // the bugs aren't said.)
     out property <string> not-allowed: "";

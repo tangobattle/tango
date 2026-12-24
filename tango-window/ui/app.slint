@@ -2,7 +2,7 @@
 // opens over them, and the cursor.
 
 import { Host, Theme, Tr } from "@tango_ui";
-import { Control, Nav } from "@tango_ui";
+import { Control, Drag, Nav } from "@tango_ui";
 import { Shell, Screen, Ground, TopBar, GameSettingsBar, PhoneTabs, Footer, PickLayer, AskLayer, Cursor } from "@tango_ui";
 import { PlayScreen, Chooser, PlayView, SavesSheet } from "screens/play.slint";
 import { GameScreen, Game, LinkFigures, PadSpot, TrainingKeys } from "screens/game.slint";
@@ -10,13 +10,13 @@ import { SettingsScreen, SettingsView } from "screens/settings.slint";
 import { PatchesScreen, PatchesView, PatchRow } from "screens/patches.slint";
 import { ReplaysScreen, ReplaysView, ReplayRow, RenderLayer } from "screens/replays.slint";
 import { EditScreen } from "screens/edit.slint";
-import { Build, EditView, NaviLayer, NavicustOverlay, NavicustView, RowDrag } from "@tango_gamesupport_common_ui";
+import { Build, EditView, FolderOverlay, FolderView, NaviLayer, NavicustOverlay, NavicustView, RowDrag } from "@tango_gamesupport_common_ui";
 import { WelcomeScreen, WelcomeView } from "screens/welcome.slint";
 
 // What the app's Rust takes from here: the window's own, and the libraries'
 // globals, which the window has its one of each of. (The libraries' types
 // it takes from their crates: `tango-ui`, `tango-gamesupport-common-ui`.)
-export { Host, Theme, Tr, Nav, Shell, Build, EditView, NavicustView, RowDrag }
+export { Host, Theme, Tr, Nav, Drag, Shell, Build, EditView, FolderView, NavicustView, RowDrag }
 export { PlayView, PlayState, SaveRow, GameTile, Stat } from "screens/play.slint";
 export { LobbyView } from "screens/lobby.slint";
 export { Game, LinkFigures, PadSpot, TrainingKeys }
@@ -109,6 +109,10 @@ export component AppWindow inherits Window {
             y: 0;
         }
         if Shell.screen == Screen.edit && NavicustView.sheet: NavicustOverlay {
+            width: 100%;
+            height: 100%;
+        }
+        if Shell.screen == Screen.edit && FolderView.sheet: FolderOverlay {
             width: 100%;
             height: 100%;
         }
