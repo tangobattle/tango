@@ -1214,6 +1214,7 @@ export component GameScreen inherits Rectangle {
 
         tip := HorizontalLayout {
             x: 12px;
+            width: self.preferred-width;
             spacing: 6px;
             for key in Game.tip-keys: VerticalLayout {
                 alignment: center;
