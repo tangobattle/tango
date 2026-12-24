@@ -58,6 +58,11 @@ export global PlayView {
     in property <bool> saves-listed: true;
 
     in property <string> name;
+    // Its file's name, a field that renames it; and why it can't have the
+    // name typed.
+    in property <string> stem;
+    in property <string> name-error;
+    in property <bool> can-rename;
     in property <string> version;
     in property <image> emblem;
     in property <string> navi;
@@ -391,22 +396,41 @@ component SetupPanel inherits Rectangle {
         y: 18px;
         width: parent.width - 40px;
         height: parent.height - 36px;
-        Heading {
+        // (The save is renamed in place.)
+        Field {
             x: 0;
             y: 0;
             width: parent.width - edit.width - 72px;
-            height: 28px;
-            text: PlayView.name;
-            letter-spacing: 0px;
+            text: PlayView.stem;
+            placeholder: Tr.t("save-name-placeholder");
+            family: Theme.display;
+            face: 18px;
+            weight: 700;
+            worded: true;
+            error: PlayView.name-error != "";
+            enabled: PlayView.can-rename;
+            nav: Control.save-name;
+        }
+
+        if PlayView.name-error != "": Text {
+            x: 0;
+            y: 46px;
+            width: parent.width;
+            height: 20px;
+            text: PlayView.name-error;
+            color: Theme.bad;
+            font-size: 13px;
             vertical-alignment: center;
+            overflow: elide;
         }
 
         Rectangle {
             x: 0;
-            y: 28px;
-            width: parent.width - edit.width - 72px;
+            y: 46px;
+            width: parent.width;
             height: 20px;
             clip: true;
+            visible: PlayView.name-error == "";
             Who {
                 room: parent.width;
             }
@@ -414,7 +438,7 @@ component SetupPanel inherits Rectangle {
 
         edit := Button {
             x: parent.width - self.width - 56px;
-            y: 4px;
+            y: 0;
             least: 104px;
             text: Tr.up("save-edit");
             enabled: PlayView.can-edit;
@@ -423,7 +447,7 @@ component SetupPanel inherits Rectangle {
 
         IconButton {
             x: parent.width - self.width;
-            y: 4px;
+            y: 0;
             height: 40px;
             picture: @image-url("../icons/more.svg");
             label: Tr.t("save-actions");
@@ -432,7 +456,7 @@ component SetupPanel inherits Rectangle {
 
         HorizontalLayout {
             x: 0;
-            y: 62px;
+            y: 76px;
             width: parent.width;
             height: 40px;
             spacing: 14px;
@@ -478,9 +502,9 @@ component SetupPanel inherits Rectangle {
 
         BuildView {
             x: 0;
-            y: 116px;
+            y: 128px;
             width: parent.width;
-            height: parent.height - 116px;
+            height: parent.height - self.y;
         }
     }
 }

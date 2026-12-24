@@ -159,6 +159,10 @@ pub struct App {
     copied: slint::Timer,
     /// The name being typed in a question.
     name: String,
+    /// The save's new name, as it is typed over the old; and why it can't
+    /// have it.
+    renaming: Option<String>,
+    rename_error: String,
     /// What plays the games' sound.
     audio: Option<audial::Output>,
     playing: Option<running::Playing>,
@@ -247,6 +251,8 @@ impl App {
                 clipboard: Default::default(),
                 copied: slint::Timer::default(),
                 name: String::new(),
+                renaming: None,
+                rename_error: String::new(),
                 audio,
                 playing: None,
                 games_begun: 0,
@@ -488,6 +494,7 @@ impl App {
     /// The selection changed: it is remembered, read and shown; and in a
     /// lobby, the opponent told at once.
     fn chosen(&mut self) {
+        self.rename_error.clear();
         self.library.selection.persist(&mut self.config.library);
         self.config.save(&STORAGE);
         self.fetch_missing_patch();
@@ -623,6 +630,7 @@ impl App {
         view.set_patch_version(version.map_or_else(none, |v| v.to_string()).into());
         view.set_can_pick_version(!self.library.versions().is_empty());
         view.set_can_edit(self.can_edit());
+        view.set_can_rename(!self.loadout_held());
         let key = selection.patch().map(|(name, v)| (name.to_owned(), v.clone()));
         let (note, fetch) = match key.and_then(|key| self.downloads.get(&key)) {
             Some(Download::Failed) => (t!(lang, "play-patch-download-failed"), 2),
@@ -646,6 +654,7 @@ impl App {
         };
         let view = self.ui.global::<PlayView>();
         view.set_name(library::save_name(&self.config, &model.save_path).into());
+        self.show_save_name();
         // (The family is named beside it.)
         view.set_version(self.version_name(model.game).into());
         let who = build_view::identity(lang, model);
@@ -657,6 +666,48 @@ impl App {
         });
         view.set_stats(build_view::list(stats.collect()));
         self.show_build();
+    }
+
+    /// The save's name in the field that renames it: what is being typed, or
+    /// its file's.
+    fn show_save_name(&self) {
+        let view = self.ui.global::<PlayView>();
+        let name = self.renaming.clone().unwrap_or_else(|| self.save_stem());
+        view.set_stem(name.into());
+        view.set_name_error(self.rename_error.as_str().into());
+    }
+
+    fn save_stem(&self) -> String {
+        let stem = self.library.selection.save().and_then(Path::file_stem);
+        stem.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+    }
+
+    /// The save's name, as it is typed and as it is left: then its file is
+    /// renamed, or keeps the name it had if it can't be.
+    fn edited_save_name(&mut self, text: String, done: bool) {
+        let name = text.trim().to_string();
+        self.rename_error.clear();
+        if !done {
+            if let Err(e) = save::validate_stem(&name) {
+                self.rename_error = self.explain(&e);
+            }
+            self.renaming = Some(text);
+            self.show_save_name();
+            return;
+        }
+        self.renaming = None;
+        let path = self.library.selection.save().map(Path::to_path_buf);
+        if let Some(path) = path.filter(|_| name != self.save_stem() && !self.loadout_held()) {
+            match save::rename(&STORAGE, &path, &name) {
+                Ok(path) => {
+                    self.library.selection.follow_save_file(path);
+                    // (The focus stays where it went from the field.)
+                    self.rescan_saves(false);
+                }
+                Err(e) => self.rename_error = self.explain(&e),
+            }
+        }
+        self.show_save_name();
     }
 
     /// The save whose build shows: on the Replays screen, the player's
@@ -1153,6 +1204,8 @@ impl App {
                     self.show_question();
                 } else if key.id.part() == Some(Part::Settings) {
                     self.edited_setting(key.id, text, done);
+                } else if key.id == Control::SaveName {
+                    self.edited_save_name(text, done);
                 } else if key.id == Control::WelcomeNickname {
                     self.edited_welcome(text, done);
                 } else if key.id == Control::PatchesSearch {
@@ -1585,6 +1638,11 @@ impl App {
             SaveAct::Rename,
             SaveAct::Delete,
         ];
+        // (Beside a list of the saves, the name is a field that renames it.)
+        let named = !self.on_phone();
+        let files = files
+            .into_iter()
+            .filter(|act| !(named && matches!(act, SaveAct::Rename)));
         let acts: Vec<SaveAct> = alone.chain(files).collect();
         let rows = acts.iter().map(|act| PickRow {
             text: match act {
@@ -1868,21 +1926,23 @@ impl App {
             return;
         }
         self.close();
-        self.folder_changed();
+        self.rescan_saves(true);
     }
 
     /// The app changed the saves folder: it is read again, and the save
-    /// chosen then shown.
-    fn folder_changed(&mut self) {
+    /// chosen then shown, with the focus on it (`focus`).
+    fn rescan_saves(&mut self, focus: bool) {
         self.scanning = true;
         let work = library::scan(self.library.catalog.clone(), self.config.library.clone());
-        self.after(work, |app, ()| {
+        self.after(work, move |app, ()| {
             app.scanning = false;
             app.library
                 .selection
                 .pick_first_family_save(&app.library.catalog, &app.config.library);
             app.chosen();
-            app.focus_save();
+            if focus {
+                app.focus_save();
+            }
             app.settle();
         });
     }
