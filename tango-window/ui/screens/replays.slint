@@ -244,8 +244,8 @@ export component RenderLayer inherits DialogFrame {
 
         HorizontalLayout {
             spacing: 12px;
+            alignment: end;
             if ReplaysView.render-state == RenderState.form: Button {
-                big: true;
                 least: 150px;
                 kind: ButtonKind.main;
                 text: Tr.up("replays-export-save-as");
@@ -254,19 +254,16 @@ export component RenderLayer inherits DialogFrame {
             // (In a browser the render went to the downloads: there is
             // nothing here to open.)
             if ReplaysView.render-state == RenderState.done && !Host.sandboxed: Button {
-                big: true;
                 least: 150px;
                 kind: ButtonKind.main;
                 text: Tr.up("replays-export-open");
                 nav: Control.render-open;
             }
             if ReplaysView.render-state == RenderState.done && !Host.sandboxed: Button {
-                big: true;
                 text: Tr.up("patches-open-folder");
                 nav: Control.render-reveal;
             }
             if ReplaysView.render-state == RenderState.rendering: Button {
-                big: true;
                 least: 150px;
                 kind: ButtonKind.danger;
                 text: ReplaysView.render-stopping ? Tr.up("replays-export-cancelling") : Tr.up("replays-export-cancel");
@@ -274,10 +271,7 @@ export component RenderLayer inherits DialogFrame {
                 nav: Control.render-stop;
             }
 
-            Rectangle { horizontal-stretch: 1; }
-
             Button {
-                big: true;
                 least: 110px;
                 text: ReplaysView.render-state == RenderState.form ? Tr.up("replays-export-cancel") : Tr.up("playback-close");
                 nav: Control.render-close;
@@ -406,14 +400,16 @@ export component ReplaysScreen inherits Rectangle {
     property <bool> phone: !Theme.panes;
     property <bool> listed: !root.phone || !(Shell.detail && ReplaysView.shown);
     property <bool> detailed: !root.phone || !root.listed;
-    property <length> left: root.phone ? self.width - 2 * Theme.margin : min(420px, (self.width - 112px) * 0.4);
-    property <length> foot: root.phone ? 16px : 32px;
+    property <length> left: Theme.list-width(self.width);
+    // (Under the list is what is said of it.)
+    property <length> foot: ReplaysView.note != "" ? (root.phone ? 20px : 36px) : Theme.edge;
+    property <length> panel-x: Theme.margin + root.left + Theme.gutter;
     property <length> queue-height: ReplaysView.queue.length > 0 ? 196px : 0px;
 
     if root.listed: Rectangle {
         HorizontalLayout {
             x: Theme.margin;
-            y: root.phone ? 16px : 20px;
+            y: Theme.edge;
             width: root.left;
             height: 40px;
             spacing: 8px;
@@ -432,7 +428,7 @@ export component ReplaysScreen inherits Rectangle {
 
         Field {
             x: Theme.margin;
-            y: 68px;
+            y: Theme.edge + 48px;
             width: root.left;
             text: ReplaysView.search;
             placeholder: Tr.t("replays-filter-search-placeholder");
@@ -441,7 +437,7 @@ export component ReplaysScreen inherits Rectangle {
 
         Check {
             x: Theme.margin;
-            y: 118px;
+            y: Theme.edge + 98px;
             text: Tr.t("replays-show-incomplete");
             checked: ReplaysView.incomplete;
             nav: Control.replays-incomplete;
@@ -449,9 +445,9 @@ export component ReplaysScreen inherits Rectangle {
 
         list := ListView {
             x: Theme.margin;
-            y: 152px;
+            y: Theme.edge + 132px;
             width: root.left;
-            height: parent.height - 152px - root.foot - root.queue-height;
+            height: parent.height - self.y - root.foot - root.queue-height;
             nav: Control.replays-list;
             count: ReplaysView.rows.length;
             row-height: 52px;
@@ -536,27 +532,30 @@ export component ReplaysScreen inherits Rectangle {
         }
     }
 
-    if !root.phone: Rectangle {
-        x: Theme.margin + root.left + 24px;
-        y: 20px;
-        width: 1px;
-        height: parent.height - 52px;
-        background: Theme.line;
+    if !root.phone: PanelBack {
+        x: root.panel-x;
+        y: Theme.edge;
+        width: parent.width - self.x - Theme.margin;
+        height: parent.height - 2 * Theme.edge;
     }
 
     if !root.phone && !ReplaysView.shown: Text {
-        x: Theme.margin + root.left + 48px;
-        y: 20px;
+        x: root.panel-x + 20px;
+        y: Theme.edge;
+        width: parent.width - self.x - Theme.margin - 20px;
+        height: parent.height - 2 * Theme.edge;
         text: Tr.t("replays-select-prompt");
         color: Theme.muted;
-        font-size: 15px;
+        font-size: 14px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
     }
 
     if root.detailed && ReplaysView.shown: Rectangle {
-        x: root.phone ? Theme.margin : Theme.margin + root.left + 48px;
-        y: root.phone ? 8px : 20px;
-        width: parent.width - self.x - Theme.margin;
-        height: parent.height - self.y - root.foot;
+        x: root.phone ? Theme.margin : root.panel-x + 20px;
+        y: root.phone ? 8px : Theme.edge + 14px;
+        width: parent.width - self.x - Theme.margin - (root.phone ? 0px : 20px);
+        height: parent.height - self.y - Theme.edge - (root.phone ? 0px : 18px);
 
         if root.phone: BackTitle {
             y: 0;
@@ -705,8 +704,8 @@ export component ReplaysScreen inherits Rectangle {
         }
 
         // How it went, round by round.
-        property <length> chart-y: root.phone ? (ReplaysView.watch-note != "" ? 208px : 180px) : 144px;
-        property <length> chart-height: root.phone ? 84px : 110px;
+        property <length> chart-y: root.phone ? (ReplaysView.watch-note != "" ? 208px : 180px) : 140px;
+        property <length> chart-height: root.phone ? 84px : 92px;
         if !ReplaysView.chart-masked: MatchChart {
             rounds: ReplaysView.chart;
             note: ReplaysView.chart-note;
@@ -752,7 +751,7 @@ export component ReplaysScreen inherits Rectangle {
         // Who played: the one chosen has their build under them.
         sides := HorizontalLayout {
             x: 0;
-            y: parent.chart-y + parent.chart-height + (root.phone ? 10px : 16px);
+            y: parent.chart-y + parent.chart-height + (root.phone ? 10px : 14px);
             width: parent.width;
             height: 56px;
             spacing: root.phone ? 8px : 12px;

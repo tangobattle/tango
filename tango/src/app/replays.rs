@@ -330,7 +330,7 @@ impl App {
         };
         let (you, opponent) = (nickname(r.local_side()), nickname(r.remote_side()));
         view.set_shown(true);
-        view.set_title(format!("{you}  vs  {opponent}").into());
+        view.set_title(format!("{you} vs {opponent}").into());
         view.set_you(you.into());
         view.set_opponent(opponent.into());
         let side_game = |side: Option<&tango_replay::metadata::Side>| -> String {

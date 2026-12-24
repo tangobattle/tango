@@ -14,12 +14,18 @@ import "../fonts/chakra-petch/ChakraPetch-Bold.ttf";
 import "../fonts/corporate-logo/Corporate-Logo-Bold-ver3.otf";
 import "../fonts/NotoSans-Bold.ttf";
 import "../fonts/NotoSans-Regular.ttf";
+import "../fonts/mplus1code/MPLUS1Code-Latin.ttf";
 
 export global Theme {
     // (The app sets these for the theme and the accent chosen; what is
     // written here is the dark theme in Tango's green.)
     // The ground and what stands on it.
-    in-out property <color> ground: #0e1011;
+    in-out property <color> ground: #0f1a15;
+    // (It goes to this at the window's foot, under a glow from the top
+    // right and a pattern.)
+    in-out property <color> ground-foot: #070b09;
+    in-out property <color> glow: #4caf5029;
+    in-out property <color> pattern: #4caf5014;
     in-out property <color> bar: #08090a;
     in-out property <color> panel: #141718;
     in-out property <color> raised: #1b2120;
@@ -78,6 +84,8 @@ export global Theme {
     // written in anything else.
     in property <string> display: "Chakra Petch";
     in property <string> body: "Noto Sans";
+    // Numbers and codes, their digits all one width.
+    out property <string> mono: "M PLUS 1 Code";
     // Tracking spreads Latin capitals; it only gaps other scripts.
     in property <bool> tracked: true;
 
@@ -96,6 +104,14 @@ export global Theme {
     // The room between the window's edge and what is on it; and what the key
     // hints take of its height.
     out property <length> margin: root.phone ? 16px : 32px;
+    // And what a screen keeps clear over and under what is on it, and between
+    // its list and the panel beside it.
+    out property <length> edge: root.phone ? 16px : 24px;
+    out property <length> gutter: 24px;
+    // How wide the list is, on a screen of the width given.
+    public pure function list-width(screen: length) -> length {
+        return root.panes ? min(392px, (screen - 96px) / 3) : screen - 2 * root.margin;
+    }
     out property <length> hints: !root.hinted || Host.mobile ? 0px : 44px;
 
     out property <duration> quick: 90ms;

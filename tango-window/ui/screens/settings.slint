@@ -5,7 +5,7 @@
 
 import { Host, Theme, Tr } from "@tango_ui";
 import { Control, Focusable } from "@tango_ui";
-import { Button, Check, Field, GroupTitle, ListView, Picker, Row, RowBack, ScrollPage, Slider, Value } from "@tango_ui";
+import { Button, Check, Field, GroupTitle, ListView, PanelBack, Picker, Row, RowBack, ScrollPage, Slider, Value } from "@tango_ui";
 import { BindingCap, BindingRow } from "@tayne/bindings.slint";
 
 // One of the console's buttons and what presses it.
@@ -95,13 +95,11 @@ component Switch inherits VerticalLayout {
 export component SettingsScreen inherits Rectangle {
     if Theme.panes: sections := ListView {
         x: Theme.margin;
-        y: 24px;
+        y: Theme.edge;
         width: 220px;
-        height: parent.height - 48px;
+        height: parent.height - 2 * Theme.edge;
         nav: Control.sections;
         count: SettingsView.sections.length;
-        row-height: 44px;
-        gap: 2px;
         for name[i] in SettingsView.sections: Row {
             y: i * sections.pitch;
             width: sections.row-width;
@@ -113,27 +111,28 @@ export component SettingsScreen inherits Rectangle {
         }
     }
 
-    if Theme.panes: Rectangle {
-        x: Theme.margin + 236px;
-        y: 24px;
-        width: 1px;
-        height: parent.height - 48px;
-        background: Theme.line;
+    if Theme.panes: PanelBack {
+        x: Theme.margin + 220px + Theme.gutter;
+        y: Theme.edge;
+        width: parent.width - self.x - Theme.margin;
+        height: parent.height - 2 * Theme.edge;
     }
 
     page := ScrollPage {
-        x: Theme.panes ? Theme.margin + 260px : Theme.margin;
-        y: 0;
-        width: parent.width - self.x - (Theme.panes ? Theme.margin : 4px);
-        height: parent.height;
+        x: Theme.panes ? Theme.margin + 220px + Theme.gutter + 20px : Theme.margin;
+        // (Inside the panel's lines.)
+        y: Theme.panes ? Theme.edge + 2px : 0px;
+        width: parent.width - self.x - (Theme.panes ? Theme.margin + 6px : 4px);
+        height: parent.height - 2 * self.y;
         nav: Control.settings-page;
         content-height: rows.preferred-height;
 
         rows := VerticalLayout {
             // (The scroll bar's room is always kept: the credits' height
             // depends on this width.)
-            width: page.width - (Theme.panes ? 28px : 12px);
-            padding-bottom: 32px;
+            width: page.width - (Theme.panes ? 14px : 12px);
+            padding-top: 16px;
+            padding-bottom: 16px;
             spacing: 4px;
 
             GroupTitle {

@@ -145,7 +145,7 @@ impl App {
         let mut fact = |label: String, value: String| {
             if !value.is_empty() {
                 facts.push(FactLine {
-                    label: label.trim_end_matches(':').to_uppercase().into(),
+                    label: label.trim_end_matches(':').into(),
                     value: value.into(),
                 })
             }

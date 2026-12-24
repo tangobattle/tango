@@ -96,6 +96,9 @@ export component BuildHead inherits Rectangle {
     property <bool> tight: root.data.tabs.length > 3;
     property <bool> narrow: Theme.phone || root.width < 560px;
     property <length> copy-row: root.narrow && (root.data.can-copy || root.data.can-copy-image || root.data.can-group) ? (Theme.phone ? 48px : 40px) : 0px;
+    // (On a phone more counts than four are on two lines, three to a line.)
+    property <bool> lined: Theme.phone && root.data.folder-counts.length > 4;
+    property <length> more: root.lined ? 22px : 0px;
     height: problems.y + problems.height;
     // (In some languages the words for a picture are too long to stand
     // beside the rest: then it is an icon.)
@@ -189,7 +192,6 @@ export component BuildHead inherits Rectangle {
         width: parent.width;
         height: Theme.phone ? 40px : 32px;
         spacing: 8px;
-        alignment: start;
         if root.data.can-copy-image: Button {
             compact: true;
             nav: root.nav.copy-image;
@@ -204,14 +206,29 @@ export component BuildHead inherits Rectangle {
         }
         Rectangle { horizontal-stretch: 1; }
 
-        if root.data.can-group: Check {
-            text: Tr.t("folder-group");
-            checked: root.data.grouped;
-            nav: root.nav.group;
+        if root.data.can-group: VerticalLayout {
+            alignment: center;
+            Check {
+                text: Tr.t("folder-group");
+                checked: root.data.grouped;
+                nav: root.nav.group;
+            }
         }
     }
 
-    if root.data.counts.length + root.data.folder-counts.length > 0 || (!root.narrow && root.data.can-group): HorizontalLayout {
+    if root.lined: Rectangle {
+        x: 0;
+        y: 46px + root.copy-row;
+        width: parent.width;
+        height: 24px + root.more;
+        for count[i] in root.data.folder-counts: FolderCountBox {
+            x: mod(i, 3) * parent.width / 3;
+            y: floor(i / 3) * 22px + (24px - self.height) / 2;
+            count: count;
+        }
+    }
+
+    if !root.lined && (root.data.counts.length + root.data.folder-counts.length > 0 || (!root.narrow && root.data.can-group)): HorizontalLayout {
         x: 0;
         y: 46px + root.copy-row;
         width: parent.width;
@@ -239,7 +256,7 @@ export component BuildHead inherits Rectangle {
     problems := VerticalLayout {
         property <bool> headed: root.data.counts.length + root.data.folder-counts.length > 0 || (!root.narrow && root.data.can-group);
         x: 0;
-        y: (self.headed ? 76px : 48px) + root.copy-row;
+        y: (self.headed ? 76px + root.more : 48px) + root.copy-row;
         width: parent.width;
         height: root.data.problems.length > 0 ? self.preferred-height : 0px;
         padding-bottom: root.data.problems.length > 0 ? 10px : 0px;

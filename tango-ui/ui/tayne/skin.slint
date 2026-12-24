@@ -6,8 +6,10 @@ import { Host, Theme } from "../theme.slint";
 export global Skin {
     // The ground at the window's top and at its foot; the bars on it, and the
     // shade under what opens over a screen.
-    out property <color> ground: Theme.ground;
-    out property <color> ground-foot: Theme.ground;
+    // (As it is near the top right, in the glow: what ends there fades into
+    // this.)
+    out property <color> ground: Theme.ground.mix(Theme.glow.with-alpha(1), 0.89);
+    out property <color> ground-foot: Theme.ground-foot;
     out property <color> bar: Theme.bar;
     out property <color> shade: Theme.shade;
     // Surfaces and lines.
@@ -50,7 +52,7 @@ export global Skin {
     out property <length> tab-tracking: Theme.tracked ? 1px : 0px;
     // The faces.
     out property <string> body: Theme.body;
-    out property <string> mono: Theme.body;
+    out property <string> mono: Theme.mono;
 
     // What moves, and for how long.
     out property <bool> motion: true;

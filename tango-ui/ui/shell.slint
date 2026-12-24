@@ -93,13 +93,22 @@ export global Shell {
 }
 
 export component Ground inherits Rectangle {
-    background: Theme.ground;
+    background: @linear-gradient(180deg, Theme.ground 0%, Theme.ground-foot 100%);
+    clip: true;
+    Rectangle {
+        x: parent.width * 0.88 - self.width / 2;
+        y: parent.height * -0.1 - self.height / 2;
+        width: max(parent.width, parent.height) * 1.7;
+        height: self.width;
+        background: @radial-gradient(circle, Theme.glow 0%, Theme.glow.with-alpha(0) 62%);
+    }
+
     Image {
         width: 100%;
         height: 100%;
         source: @image-url("icons/ground.svg");
         image-fit: cover;
-        opacity: 0.55;
+        colorize: Theme.pattern;
     }
 }
 
@@ -430,6 +439,8 @@ export component PickLayer inherits Popup {
 
 export component AskLayer inherits DialogFrame {
     title: Shell.ask-title;
+    // (A sentence, often.)
+    title-tracking: 0px;
     tone: !Shell.ask-results ? Theme.text : Shell.results-tone == 1 ? Theme.action : Shell.results-tone == 2 ? Theme.bad : Theme.soft;
     panel-width: 520px;
     content-height: body.preferred-height;
@@ -534,6 +545,7 @@ export component AskLayer inherits DialogFrame {
         }
         if Shell.ask-progress < 0: HorizontalLayout {
             spacing: 12px;
+            alignment: end;
             Button {
                 least: 150px;
                 kind: Shell.ask-danger ? ButtonKind.danger : ButtonKind.main;
@@ -541,8 +553,6 @@ export component AskLayer inherits DialogFrame {
                 enabled: Shell.ask-ready;
                 nav: Control.dialog-confirm;
             }
-
-            Rectangle { horizontal-stretch: 1; }
 
             // (What only says something has nothing to cancel.)
             if Shell.ask-cancel != "": Button {

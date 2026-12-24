@@ -6,7 +6,7 @@ import { Host, Theme, Tr } from "@tango_ui";
 import { Control } from "@tango_ui";
 import { Icon, Sign } from "@tango_ui";
 import { Shell } from "@tango_ui";
-import { BackTitle, Button, ButtonKind, FactLine, Facts, Field, Heading, IconButton, ListView, Picker, Row, ScrollPage, TabBar } from "@tango_ui";
+import { PanelBack, BackTitle, Button, ButtonKind, FactLine, Facts, Field, Heading, IconButton, ListView, Picker, Row, ScrollPage, TabBar } from "@tango_ui";
 
 export struct PatchRow {
     title: string,
@@ -43,19 +43,61 @@ export global PatchesView {
     callback link(string);
 }
 
+component VersionPicker inherits Picker {
+    text: PatchesView.version;
+    label: Tr.t("play-version");
+    nav: Control.patches-version;
+}
+
+// (One button whatever it does, so the focus stays on it.)
+component PatchAct inherits Button {
+    kind: PatchesView.fetching != "" ? ButtonKind.plain : PatchesView.installed ? ButtonKind.danger : ButtonKind.main;
+    text: PatchesView.fetching != "" ? Tr.up("patches-cancel") : PatchesView.installed ? Tr.up("patches-uninstall") : PatchesView.failed ? Tr.up("patches-retry") : Tr.up("patches-install");
+    enabled: PatchesView.fetching != "" || PatchesView.installed || PatchesView.available;
+    nav: Control.patches-action;
+}
+
+component PatchReveal inherits Button {
+    text: Tr.up("patches-reveal-package");
+    nav: Control.patches-reveal;
+}
+
+// Whether it is installed, or how that goes.
+component HowItIs inherits Rectangle {
+    visible: PatchesView.fetching != "" || PatchesView.failed || PatchesView.installed;
+    width: self.visible ? row.preferred-width : 0px;
+    row := HorizontalLayout {
+        spacing: 7px;
+        if PatchesView.fetching != "" || !PatchesView.failed: Icon {
+            sign: PatchesView.fetching != "" ? Sign.download : Sign.done;
+            ink: how.color;
+            size: 16px;
+        }
+
+        how := Text {
+            text: PatchesView.fetching != "" ? PatchesView.fetching : PatchesView.failed ? Tr.t("patches-download-failed") : Tr.t("patches-installed");
+            color: PatchesView.fetching != "" ? Theme.code : PatchesView.failed ? Theme.bad : Theme.action;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+    }
+}
+
 // (With no room for both, as on a phone, the list has the whole width, and what
 // is chosen in it takes its place.)
 export component PatchesScreen inherits Rectangle {
     property <bool> phone: !Theme.panes;
     property <bool> listed: !root.phone || !(Shell.detail && PatchesView.shown);
     property <bool> detailed: !root.phone || !root.listed;
-    property <length> left: root.phone ? self.width - 2 * Theme.margin : min(420px, (self.width - 112px) * 0.4);
-    property <length> foot: root.phone ? 16px : 32px;
+    property <length> left: Theme.list-width(self.width);
+    // (Under the list is what is said of it.)
+    property <length> foot: PatchesView.note != "" ? (root.phone ? 20px : 36px) : Theme.edge;
+    property <length> panel-x: Theme.margin + root.left + Theme.gutter;
 
     if root.listed: Rectangle {
         HorizontalLayout {
             x: Theme.margin;
-            y: root.phone ? 16px : 20px;
+            y: Theme.edge;
             width: root.left;
             height: 32px;
             spacing: 4px;
@@ -85,7 +127,7 @@ export component PatchesScreen inherits Rectangle {
 
         Field {
             x: Theme.margin;
-            y: 64px;
+            y: Theme.edge + 44px;
             width: root.left;
             text: PatchesView.search;
             placeholder: Tr.t("patches-search-placeholder");
@@ -94,13 +136,11 @@ export component PatchesScreen inherits Rectangle {
 
         list := ListView {
             x: Theme.margin;
-            y: 116px;
+            y: Theme.edge + 96px;
             width: root.left;
-            height: parent.height - 116px - root.foot;
+            height: parent.height - self.y - root.foot;
             nav: Control.patches-list;
             count: PatchesView.rows.length;
-            row-height: 48px;
-            gap: 2px;
             for row[i] in PatchesView.rows: Row {
                 y: i * list.pitch;
                 width: list.row-width;
@@ -127,29 +167,33 @@ export component PatchesScreen inherits Rectangle {
         }
     }
 
-    if !root.phone: Rectangle {
-        x: Theme.margin + root.left + 24px;
-        y: 20px;
-        width: 1px;
-        height: parent.height - 52px;
-        background: Theme.line;
+    if !root.phone: PanelBack {
+        x: root.panel-x;
+        y: Theme.edge;
+        width: parent.width - self.x - Theme.margin;
+        height: parent.height - 2 * Theme.edge;
     }
 
     if !root.phone && !PatchesView.shown: Text {
-        x: Theme.margin + root.left + 48px;
-        y: 20px;
+        x: root.panel-x + 20px;
+        y: Theme.edge;
+        width: parent.width - self.x - Theme.margin - 20px;
+        height: parent.height - 2 * Theme.edge;
         text: Tr.t("patches-select-prompt");
         color: Theme.muted;
-        font-size: 15px;
+        font-size: 14px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
     }
 
     if root.detailed && PatchesView.shown: Rectangle {
-        x: root.phone ? Theme.margin : Theme.margin + root.left + 48px;
-        y: root.phone ? 8px : 20px;
-        width: parent.width - self.x - Theme.margin;
-        height: parent.height - self.y - root.foot;
+        x: root.phone ? Theme.margin : root.panel-x + 20px;
+        y: root.phone ? 8px : Theme.edge + 14px;
+        width: parent.width - self.x - Theme.margin - (root.phone ? 0px : 20px);
+        height: parent.height - self.y - Theme.edge - (root.phone ? 0px : 18px);
 
         if root.phone: BackTitle {
+            x: 0;
             y: 0;
             width: parent.width - 48px;
             text: PatchesView.title;
@@ -201,50 +245,31 @@ export component PatchesScreen inherits Rectangle {
             label-width: root.phone ? 150px : 160px;
         }
 
-        actions := HorizontalLayout {
+        actions := VerticalLayout {
             y: facts.y + facts.height + 16px;
-            height: 40px;
-            spacing: root.phone ? 8px : 12px;
-            alignment: root.phone ? LayoutAlignment.stretch : LayoutAlignment.start;
-            // (On a phone it has what room the button beside it leaves.)
-            Picker {
-                min-width: root.phone ? 110px : 200px;
-                max-width: root.phone ? 10000px : 200px;
-                horizontal-stretch: 1;
-                text: PatchesView.version;
-                label: Tr.t("play-version");
-                nav: Control.patches-version;
-            }
-            // (One button whatever it does, so the focus stays on it.)
-            Button {
-                kind: PatchesView.fetching != "" ? ButtonKind.plain : PatchesView.installed ? ButtonKind.danger : ButtonKind.main;
-                text: PatchesView.fetching != "" ? Tr.up("patches-cancel") : PatchesView.installed ? Tr.up("patches-uninstall") : PatchesView.failed ? Tr.up("patches-retry") : Tr.up("patches-install");
-                enabled: PatchesView.fetching != "" || PatchesView.installed || PatchesView.available;
-                nav: Control.patches-action;
-            }
-            if PatchesView.installed && !Host.sandboxed: Button {
-                text: Tr.up("patches-reveal-package");
-                nav: Control.patches-reveal;
-            }
-            if PatchesView.fetching != "" || PatchesView.failed || (PatchesView.installed && !root.phone): HorizontalLayout {
-                spacing: 7px;
-                if PatchesView.fetching != "" || !PatchesView.failed: Icon {
-                    sign: PatchesView.fetching != "" ? Sign.download : Sign.done;
-                    ink: how.color;
-                    size: 16px;
+            height: self.preferred-height;
+            spacing: 8px;
+            HorizontalLayout {
+                height: 40px;
+                spacing: root.phone ? 8px : 12px;
+                VersionPicker {
+                    width: root.phone ? parent.width - (how.visible ? how.width + 8px : 0px) : 200px;
                 }
-
-                how := Text {
-                    text: PatchesView.fetching != "" ? PatchesView.fetching : PatchesView.failed ? Tr.t("patches-download-failed") : Tr.t("patches-installed");
-                    color: PatchesView.fetching != "" ? Theme.code : PatchesView.failed ? Theme.bad : Theme.action;
-                    font-size: 14px;
-                    vertical-alignment: center;
-                }
+                if !root.phone: PatchAct { }
+                if !root.phone && PatchesView.installed && !Host.sandboxed: PatchReveal { }
+                how := HowItIs { }
+                if !root.phone: Rectangle { horizontal-stretch: 1; }
+            }
+            if root.phone: HorizontalLayout {
+                height: 40px;
+                spacing: 8px;
+                PatchAct { horizontal-stretch: 1; }
+                if PatchesView.installed && !Host.sandboxed: PatchReveal { horizontal-stretch: 1; }
             }
         }
 
         Rectangle {
-            y: actions.y + actions.height + 20px;
+            y: actions.y + actions.height + 16px;
             height: parent.height - self.y;
             background: Theme.inset;
             border-width: 1px;

@@ -38,7 +38,7 @@ component WideDone inherits Rectangle {
     // (The room of four lines.)
     Said {
         x: 32px;
-        y: parent.height - 100px;
+        y: parent.height - Theme.edge - 64px;
         width: parent.width - 64px - done.preferred-width - 24px;
         height: 76px;
     }
@@ -46,7 +46,7 @@ component WideDone inherits Rectangle {
     // Save and Cancel.
     done := HorizontalLayout {
         x: parent.width - self.width - 32px;
-        y: parent.height - 88px;
+        y: parent.height - Theme.edge - 52px;
         width: self.preferred-width;
         height: 52px;
         spacing: 12px;
@@ -119,7 +119,7 @@ export component EditScreen inherits Rectangle {
         x: 0;
         y: 0;
         width: parent.width;
-        height: parent.height - (Theme.split ? 60px : Theme.phone ? 96px : 108px);
+        height: parent.height - (Theme.split ? 60px : Theme.phone ? 96px : Theme.edge + 52px + 16px);
     }
 
     if Theme.phone: PhoneDone { }

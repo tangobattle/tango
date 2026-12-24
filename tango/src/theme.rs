@@ -28,6 +28,11 @@ fn mix(a: Color, b: Color, by: f32) -> Color {
     )
 }
 
+/// `color`, let through to `alpha`.
+fn faint(color: Color, alpha: u8) -> Color {
+    Color::from_argb_u8(alpha, color.red(), color.green(), color.blue())
+}
+
 /// The accent, bright on the dark theme and deep on the light.
 fn accent(accent: AccentColor, dark: bool) -> Color {
     rgb(match (accent, dark) {
@@ -51,14 +56,19 @@ pub fn apply(ui: &AppWindow, mode: ThemeMode, chosen: AccentColor) {
     let dark = mode == ThemeMode::Dark;
     let action = accent(chosen, dark);
     if dark {
-        let ground = rgb(0x0e1011);
+        // (Everything has some of the accent in it: more of it the nearer
+        // it stands.)
+        let ground = mix(rgb(0x0a0d10), action, 0.08);
         theme.set_ground(ground);
-        theme.set_bar(rgb(0x08090a));
-        theme.set_panel(rgb(0x141718));
-        theme.set_raised(mix(rgb(0x1b2120), action, 0.02));
-        theme.set_raised_hover(mix(rgb(0x1b2120), action, 0.12));
-        theme.set_inset(rgb(0x060708));
-        theme.set_dead(rgb(0x111314));
+        theme.set_ground_foot(mix(rgb(0x060809), action, 0.02));
+        theme.set_glow(faint(action, 0x29));
+        theme.set_pattern(faint(action, 0x14));
+        theme.set_bar(mix(rgb(0x060809), action, 0.03));
+        theme.set_panel(mix(rgb(0x0d1114), action, 0.08));
+        theme.set_raised(mix(rgb(0x141a1c), action, 0.12));
+        theme.set_raised_hover(mix(rgb(0x141a1c), action, 0.24));
+        theme.set_inset(mix(rgb(0x050708), action, 0.02));
+        theme.set_dead(mix(rgb(0x0d1114), action, 0.04));
         theme.set_shade(rgba(0x060708d6));
         theme.set_ring(rgba(0xffffff0a));
         theme.set_hover(rgba(0xffffff0d));
@@ -105,6 +115,9 @@ pub fn apply(ui: &AppWindow, mode: ThemeMode, chosen: AccentColor) {
         // A warm cream and slate: the same UI under daylight.
         let ground = rgb(0xf3eedc);
         theme.set_ground(ground);
+        theme.set_ground_foot(rgb(0xe9e2cb));
+        theme.set_glow(faint(action, 0x1a));
+        theme.set_pattern(faint(action, 0x1c));
         theme.set_bar(rgb(0xe7e0c8));
         theme.set_panel(rgb(0xfaf7ec));
         theme.set_raised(rgb(0xfffdf6));
