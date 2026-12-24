@@ -33,6 +33,9 @@ export global Layout {
     out property <length> list-gap: 2px;
     out property <length> row-name-size: Theme.phone ? 14px : 13px;
     out property <int> row-name-weight: 600;
+    // The strip that describes what the cursor is on is over the library, at
+    // the right, and not across the page's top.
+    out property <bool> strip-aside: true;
 }
 
 export global Words {
