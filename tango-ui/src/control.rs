@@ -80,12 +80,8 @@ impl Control {
             | C::LobbyReady
             | C::LobbyRetry
             | C::LobbySuggest => Part::Lobby,
-            C::EditAdd
-            | C::EditCancel
-            | C::EditClear
-            | C::EditClose
+            C::EditCancel
             | C::EditFile
-            | C::EditLeft
             | C::EditNavi
             | C::Navi
             | C::NaviPick
@@ -94,10 +90,7 @@ impl Control {
             | C::FormsAll
             | C::FormsNone
             | C::EditName
-            | C::EditRight
             | C::EditSave
-            | C::EditSearch
-            | C::EditSort
             | C::EditTab
             | C::Cell
             | C::Clear

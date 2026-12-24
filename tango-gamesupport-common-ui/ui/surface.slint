@@ -6,14 +6,8 @@ import { Field, TabBar, Theme, Tr } from "@tango_ui";
 import { BuildControls, Control } from "@tango_ui";
 import { KeyCap, Picker } from "@tango_ui";
 import { BuildBody, BuildData, BuildHead } from "build.slint";
-import { ChoicePane, DetailStrip, EditPanes, EditView, PhoneHeld } from "edit.slint";
+import { EditView } from "edit.slint";
 import { BuildTab, EditorTab } from "@tayne-battlenetwork/editor.slint";
-
-// Whether the page shown is whole, what can go in it with it, whatever the
-// window: those Tango shares with Nettai.
-global Whole {
-    out property <bool> page: EditView.page != EditorTab.none;
-}
 
 // A save's build, read only: its head, and under it the page the game puts
 // in.
@@ -122,16 +116,10 @@ component WideHead inherits Rectangle {
     }
 }
 
-// On a phone: what is in the save, or, once something is to go in it, what
-// can; and under either, or in two columns beside it, the row chosen. (A
-// phone has no room for a page but a whole one, which `EditSurface` has: for
-// any other, the list of what is in it.)
+// The same on a phone, over the page.
 component PhoneSurface inherits Rectangle {
     property <length> wide: root.width - 2 * Theme.margin;
-    property <length> strip-wide: Theme.split ? max(300px, (root.wide - 8px) * 0.4) : root.wide;
-    property <length> list-wide: Theme.split ? root.wide - root.strip-wide - 8px : root.wide;
-    property <length> list-end: root.height - 8px - (Theme.split ? 0px : strip.least);
-    if !EditView.adding: HorizontalLayout {
+    HorizontalLayout {
         x: Theme.margin;
         y: 8px;
         width: root.wide;
@@ -155,59 +143,28 @@ component PhoneSurface inherits Rectangle {
         }
     }
 
-    if !EditView.adding: Tabs {
+    Tabs {
         x: Theme.margin;
         y: 50px;
         width: root.wide;
         height: 36px;
     }
-
-    if !EditView.adding && !Whole.page: PhoneHeld {
-        x: Theme.margin;
-        y: 94px;
-        width: root.list-wide;
-        height: root.list-end - self.y;
-    }
-    if EditView.adding: ChoicePane {
-        x: Theme.margin;
-        y: 8px;
-        width: root.list-wide;
-        height: root.list-end - self.y;
-    }
-    strip := DetailStrip {
-        visible: !Whole.page;
-        x: Theme.margin + root.wide - root.strip-wide;
-        y: !Theme.split ? parent.height - self.least : EditView.adding ? 8px : 94px;
-        width: root.strip-wide;
-        height: Theme.split ? root.list-end - self.y : self.least;
-    }
 }
 
-// Editing a save: its head, and under it the page the game puts in, beside
-// what can go in it. A page is for a wide window only, but for a
-// whole one: a phone shows a list for any other. (The window has what goes under it: what was said, and Save and
-// Cancel.)
+// Editing a save: its head, and under it its page: one Tango shares with
+// Nettai, or, for a page of the game's own, what the game puts in. (The window
+// has what goes under it: what was said, and Save and Cancel.)
 export component EditSurface inherits Rectangle {
     if !Theme.phone: WideHead { }
     if Theme.phone: PhoneSurface { }
     Rectangle {
-        x: 0;
-        y: 118px;
-        height: parent.height - self.y;
-        // What is in it, and what the row the focus is on is.
-        @children
-        // What can go in it.
-        if !Theme.phone && !Whole.page: ChoicePane {
-            x: parent.width - self.width - 32px;
-            width: EditPanes.side(parent.width);
-        }
-    }
-
-    if Whole.page: BuildTab {
         x: Theme.margin;
         y: Theme.phone ? 94px : 118px;
         width: parent.width - 2 * Theme.margin;
         height: parent.height - self.y - 8px;
-        page: EditView.page;
+        if EditView.page != EditorTab.none: BuildTab {
+            page: EditView.page;
+        }
+        @children
     }
 }

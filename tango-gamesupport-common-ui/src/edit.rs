@@ -3,15 +3,13 @@
 //! top, the save's writing. A page has the rest: what its lists show, what
 //! a row is, what a key or a click or a row let go does to the save.
 //!
-//! Each tab games share has its page beside its view; a game's own tab is
-//! edited on the two lists its [`OwnLists`](crate::OwnLists) fills
-//! ([`OwnPage`]).
+//! Each tab games share has its page beside its view; a game's own tab has
+//! the game's ([`GameUi::own_page`]).
 
 use crate::rows::list;
 use crate::{auto_battle_data, cards, folder, navi, navicust, party};
 use crate::{AutoBattleView, FolderView, NaviView, NavicustView, PartyView, PatchCardsView};
-use crate::{Choices, Detail, EditRow, EditView, EditorTab, GameUi, Lists, Row, RowActs, SheetView};
-use crate::{State, Tab, Then};
+use crate::{Choices, EditView, GameUi, SheetView, Tab};
 use slint::{Model as _, ModelRc, VecModel};
 use tango_gamesupport_common_dataview::model::{self, Edit, SaveModel};
 use tango_i18n::t;
@@ -42,10 +40,10 @@ pub struct Editor<'a> {
     pub lang: &'a LanguageIdentifier,
     pub model: &'a SaveModel,
     pub game: &'a dyn GameUi,
-    /// What the right list is sorted by: a place in [`Page::sorts`].
+    /// What the library is sorted by: a place in [`Page::sorts`].
     pub sort: usize,
     pub descending: bool,
-    /// What the right list is searched for.
+    /// What the library is searched for.
     pub search: &'a str,
     /// Where the focus is.
     pub focus: Option<Key>,
@@ -55,8 +53,6 @@ pub struct Editor<'a> {
     pub upright: bool,
     /// The keys move the focus. (The pointer puts it where it goes.)
     pub keys: bool,
-    /// On a phone, the list of what can go in is the one showing.
-    pub adding: bool,
     /// The page whose sheet is open.
     pub sheet: SheetView<'a>,
     /// What the NaviCust's page shows.
@@ -108,10 +104,19 @@ pub struct Spot {
 /// Where a row being dragged would go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Landing {
-    /// To a place in the left list, the rows there making room.
+    /// To a place among what the save holds, the rows there making room.
     Between(usize),
-    /// To what a row of the left list holds: in for it, or with it.
+    /// Onto a row of what the save holds: in for what it has, or with it.
     On(usize),
+}
+
+/// What the editor's keys do on a row, for its hints.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RowActs {
+    pub regular: bool,
+    pub tag: bool,
+    pub switch: bool,
+    pub remove: bool,
 }
 
 /// The keys a hint names.
@@ -143,11 +148,9 @@ pub trait Page {
 
     /// Where the focus begins on it, and goes back to (`upright`: with one
     /// column).
-    fn main(&self, _upright: bool) -> Control {
-        Control::EditLeft
-    }
+    fn main(&self, upright: bool) -> Control;
 
-    /// What the right list can be sorted by, the first to begin with.
+    /// What the library can be sorted by, the first to begin with.
     fn sorts(&self, ed: &Editor) -> Vec<String>;
 
     /// Whether it is sorted down, to begin with, by the sort at `sort`.
@@ -168,15 +171,12 @@ pub trait Page {
         pointed.or(focus)
     }
 
-    /// What `at` is, beside the lists.
-    fn detail(&self, ed: &Editor, at: Key) -> Option<Detail>;
+    /// What the page says of the row shown.
+    fn aside(&self, _ed: &Editor, _shown: Option<Key>) {}
 
-    /// What else is beside the lists, for the focus, and for the row shown.
-    fn aside(&self, _ed: &Editor, _shown: Option<Key>, _view: &EditView) {}
-
-    /// What can be done with row `at`, which has its buttons out.
+    /// What can be done with row `at`.
     fn acts(&self, _ed: &Editor, _at: Key) -> RowActs {
-        no_acts()
+        RowActs::default()
     }
 
     /// What Enter does on `at`, in a word; nothing, if it does nothing.
@@ -189,7 +189,7 @@ pub trait Page {
         Hints::Row(row_hints(self, ed))
     }
 
-    /// Whether M moves the left list's rows.
+    /// Whether M moves the rows of what the save holds.
     fn reorders(&self) -> bool {
         false
     }
@@ -216,16 +216,14 @@ pub trait Page {
 
     /// Where Esc takes the focus from where it is; nothing, if Esc leaves
     /// the editor.
-    fn home(&mut self, ed: &Editor) -> Option<Key> {
-        (!ed.on(Control::EditLeft)).then(|| Key::new(Control::EditLeft, 0))
-    }
+    fn home(&mut self, ed: &Editor) -> Option<Key>;
 
     /// Whether its rows are dragged.
     fn drags(&self) -> bool {
         false
     }
 
-    /// Where row `from`, dragged onto row `onto` of the left list, would go.
+    /// Where row `from`, dragged onto row `onto` of what the save holds, would go.
     fn lands(&self, _ed: &Editor, _from: Key, _onto: usize) -> Option<Landing> {
         None
     }
@@ -292,36 +290,17 @@ pub fn page(model: &SaveModel, game: &dyn GameUi, tab: Tab) -> Box<dyn Page> {
         Tab::AutoBattleData => Box::<auto_battle_data::edit::CountsPage>::default(),
         Tab::Own if game.cards().is_some() => Box::new(cards::edit::CardsPage::new(tab)),
         Tab::Own if game.party().is_some() => Box::<party::PartyPage>::default(),
-        Tab::Own => Box::<OwnPage>::default(),
+        Tab::Own => game.own_page().expect("a tab of a game's own has a page"),
     }
 }
 
-/// No row has its buttons out.
-pub fn no_acts() -> RowActs {
-    RowActs {
-        row: -1,
-        ..Default::default()
-    }
-}
-
-/// The buttons of row `at`, with none of them on.
-pub(crate) fn acts_of(at: Key) -> RowActs {
-    RowActs {
-        nav: at.id,
-        row: at.index,
-        ..no_acts()
-    }
-}
-
-/// What the row the focus is on does: Enter, and the keys of its buttons.
+/// What the row the focus is on does: Enter, and the editor's keys.
 pub fn row_hints<P: Page + ?Sized>(page: &P, ed: &Editor) -> Vec<(Keys, String)> {
     let lang = ed.lang;
-    let acts = ed.focus.map(|at| page.acts(ed, at)).unwrap_or_else(no_acts);
+    let acts = ed.focus.map(|at| page.acts(ed, at)).unwrap_or_default();
     // (On a button, or a field, Enter is that.)
     let does = ed.focus.and_then(|at| page.does(ed, at));
     let rows = [
-        Control::EditLeft,
-        Control::EditRight,
         Control::Slot,
         Control::Card,
         Control::Slots,
@@ -349,17 +328,9 @@ pub fn row_hints<P: Page + ?Sized>(page: &P, ed: &Editor) -> Vec<(Keys, String)>
     out
 }
 
-/// The left list's rows, each changed where it stands: made anew, they
-/// would lose the pointer that is on one of them.
-pub(crate) fn set_left(view: &EditView, rows: Vec<EditRow>) {
-    if let Some(rows) = refresh(view.get_left(), rows) {
-        view.set_left(rows);
-    }
-}
-
 /// The rows a list shows, each changed where it stands; or, for a list that
 /// has none yet, its first.
-pub(crate) fn refresh<T: Clone + PartialEq + 'static>(shown: ModelRc<T>, rows: Vec<T>) -> Option<ModelRc<T>> {
+pub fn refresh<T: Clone + PartialEq + 'static>(shown: ModelRc<T>, rows: Vec<T>) -> Option<ModelRc<T>> {
     let Some(model) = shown.as_any().downcast_ref::<VecModel<T>>() else {
         return Some(list(rows));
     };
@@ -376,151 +347,8 @@ pub(crate) fn refresh<T: Clone + PartialEq + 'static>(shown: ModelRc<T>, rows: V
     None
 }
 
-/// The two lists, and what is said over them.
-fn show_lists(view: &EditView, lists: Lists) {
-    set_left(view, lists.left);
-    view.set_left_title(lists.left_title.into());
-    view.set_left_count(lists.left_count.into());
-    view.set_left_short(lists.left_short);
-    view.set_counts(list(lists.counts));
-    view.set_right(list(lists.right));
-    view.set_right_title(lists.right_title.into());
-}
-
-/// What the right list is searched for, as names are matched with it.
-pub(crate) fn matches(search: &str) -> impl Fn(&str) -> bool {
+/// What the library is searched for, as names are matched with it.
+pub fn matches(search: &str) -> impl Fn(&str) -> bool {
     let search = search.to_lowercase();
     move |name| search.is_empty() || name.to_lowercase().contains(&search)
-}
-
-// ---- A game's own tab ----
-
-/// The page of the tab a game alone has, on the lists its
-/// [`OwnLists`](crate::OwnLists) fills.
-#[derive(Default)]
-pub struct OwnPage {
-    state: State,
-}
-
-/// The row of the lists `at` is, if it is one.
-fn row_of(at: Key) -> Option<Row> {
-    match at.id {
-        Control::EditLeft => Some(Row::Left(at.row())),
-        Control::EditRight => Some(Row::Right(at.row())),
-        _ => None,
-    }
-}
-
-/// What the game's own tab said to do, done.
-fn then(ed: &Editor, then: Then) -> Vec<Do> {
-    match then {
-        Then::Nothing => vec![],
-        Then::Right(row) if ed.keys || ed.phone => vec![Do::Focus(Key::new(Control::EditRight, row as i32))],
-        // (The pointer goes there by itself.)
-        Then::Right(_) => vec![],
-        Then::Edit(edits, to) => {
-            let to = to.map(|row| Do::Focus(Key::new(Control::EditLeft, row as i32)));
-            edits.into_iter().map(Do::Edit).chain(to).collect()
-        }
-        Then::Say(why_not) => vec![Do::Say(why_not)],
-        Then::Pick(choices) => vec![Do::Pick(choices)],
-    }
-}
-
-impl Page for OwnPage {
-    fn tab(&self) -> Tab {
-        Tab::Own
-    }
-
-    fn sorts(&self, ed: &Editor) -> Vec<String> {
-        ed.game.own_lists().map(|own| own.sorts(ed.lang)).unwrap_or_default()
-    }
-
-    fn show(&mut self, ed: &Editor, view: &EditView) {
-        let Some(own) = ed.game.own_lists() else { return };
-        view.set_page(EditorTab::None);
-        view.set_drags(true);
-        show_lists(view, own.lists(ed.lang, ed.sort, ed.search, &mut self.state));
-    }
-
-    /// (The slot what is chosen goes in follows the focus.)
-    fn focused(&mut self, ed: &Editor, at: Key) -> bool {
-        if at.id != Control::EditLeft {
-            return false;
-        }
-        let slot = ed.game.own_lists().and_then(|own| own.slot_at(at.row()));
-        let moved = slot.is_some() && slot != self.state.slot;
-        if moved {
-            self.state.slot = slot;
-        }
-        moved
-    }
-
-    fn detail(&self, ed: &Editor, at: Key) -> Option<Detail> {
-        Some(ed.game.own_lists()?.detail(ed.lang, row_of(at)?, &self.state))
-    }
-
-    fn acts(&self, ed: &Editor, at: Key) -> RowActs {
-        let Some(own) = ed.game.own_lists().filter(|_| at.id == Control::EditLeft) else {
-            return no_acts();
-        };
-        RowActs {
-            remove: own.remove(at.row()).is_some(),
-            ..acts_of(at)
-        }
-    }
-
-    fn does(&self, ed: &Editor, at: Key) -> Option<String> {
-        Some(ed.game.own_lists()?.enter_hint(ed.lang, row_of(at)?, &self.state))
-    }
-
-    fn activate(&mut self, ed: &Editor, at: Key) -> Vec<Do> {
-        let (Some(own), Some(row)) = (ed.game.own_lists(), row_of(at)) else {
-            return vec![];
-        };
-        then(ed, own.enter(ed.lang, row, &mut self.state))
-    }
-
-    fn key(&mut self, ed: &Editor, key: EditKey) -> Option<Vec<Do>> {
-        let at = ed.focus.filter(|at| at.id == Control::EditLeft)?.row();
-        let own = ed.game.own_lists()?;
-        let edit = match key {
-            EditKey::Remove => own.remove(at),
-            _ => return None,
-        };
-        Some(edit.map(Do::Edit).into_iter().collect())
-    }
-
-    fn home(&mut self, ed: &Editor) -> Option<Key> {
-        if ed.on(Control::EditLeft) {
-            return None;
-        }
-        let row = ed.game.own_lists().map_or(0, |own| own.back(&mut self.state));
-        Some(Key::new(Control::EditLeft, row as i32))
-    }
-
-    fn drags(&self) -> bool {
-        true
-    }
-
-    fn lands(&self, ed: &Editor, from: Key, onto: usize) -> Option<Landing> {
-        let row = row_of(from)?;
-        ed.game.own_lists()?.lands(row, onto, &self.state).map(Landing::On)
-    }
-
-    fn dropped(&mut self, ed: &Editor, from: Key, to: Landing) -> Vec<Do> {
-        let (Some(own), Some(row), Landing::On(onto)) = (ed.game.own_lists(), row_of(from), to) else {
-            return vec![];
-        };
-        then(ed, own.dropped(ed.lang, row, onto, &mut self.state))
-    }
-
-    fn clear(&mut self, ed: &Editor) -> Option<Edit> {
-        Some(ed.game.own_lists()?.clear(&mut self.state))
-    }
-
-    fn leave(&mut self) -> Vec<Edit> {
-        self.state = State::default();
-        vec![]
-    }
 }

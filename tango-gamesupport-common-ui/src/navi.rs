@@ -5,7 +5,7 @@
 
 use crate::edit::{refresh, Do, EditKey, Editor, Page};
 use crate::rows::{emblem, list, navi_name};
-use crate::{view, Detail, EditView, EditorTab, NaviCard, StatLine, Tab};
+use crate::{view, EditView, EditorTab, NaviCard, StatLine, Tab};
 use tango_gamesupport_common_dataview::model::edit::NaviEdit;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
 use tango_i18n::t;
@@ -68,10 +68,6 @@ impl Page for NaviPage {
             ..Default::default()
         });
         view.set_stats(list(stats.collect()));
-    }
-
-    fn detail(&self, _ed: &Editor, _at: Key) -> Option<Detail> {
-        None
     }
 
     fn does(&self, ed: &Editor, _at: Key) -> Option<String> {

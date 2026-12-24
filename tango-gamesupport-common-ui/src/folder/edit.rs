@@ -5,9 +5,9 @@
 //! the mark goes on to the next.
 
 use super::{counts, limits, memories};
-use crate::edit::{acts_of, matches, refresh, Do, EditKey, Editor, Hints, Keys, Landing, Page};
+use crate::edit::{matches, refresh, Do, EditKey, Editor, Hints, Keys, Landing, Page, RowActs};
 use crate::rows::{chip_cell, list, one_line, picture};
-use crate::{rules, Detail, EditView, EditorTab, RowActs, Tab};
+use crate::{rules, EditView, EditorTab, Tab};
 use crate::{ChipCell, ChipDetail, ChipMark, LibraryRow};
 use std::collections::HashMap;
 use tango_gamesupport_common_dataview::build::{BuildViolationKind, FolderSelections, FolderUsage};
@@ -340,7 +340,7 @@ fn cell(lang: &LanguageIdentifier, model: &SaveModel, chip: &Chip) -> ChipCell {
 }
 
 /// Chip `id` as a library's row has it, `cell` being how it is shown.
-pub(crate) fn library_row(model: &SaveModel, id: usize, cell: ChipCell) -> LibraryRow {
+pub fn library_row(model: &SaveModel, id: usize, cell: ChipCell) -> LibraryRow {
     let info = model.assets.chip(id);
     let mb = info.as_ref().filter(|_| model.assets.chips_have_mb());
     let attack = info.as_ref().map(|i| i.attack_power()).filter(|&attack| attack > 0);
@@ -357,7 +357,7 @@ pub(crate) fn library_row(model: &SaveModel, id: usize, cell: ChipCell) -> Libra
 }
 
 /// Chip `id` as the strip over a page says it, `cell` being how it is shown.
-pub(crate) fn describe(lang: &LanguageIdentifier, model: &SaveModel, id: usize, cell: ChipCell) -> ChipDetail {
+pub fn describe(lang: &LanguageIdentifier, model: &SaveModel, id: usize, cell: ChipCell) -> ChipDetail {
     let info = model.assets.chip(id);
     let description = info.as_ref().and_then(|i| i.description()).map(|d| one_line(&d));
     ChipDetail {
@@ -374,7 +374,7 @@ pub(crate) fn describe(lang: &LanguageIdentifier, model: &SaveModel, id: usize, 
 }
 
 /// Chip `id`'s MB and attack, said.
-fn facts(lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> Vec<String> {
+pub fn facts(lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> Vec<String> {
     let mut facts = vec![];
     if let Some(info) = model.assets.chip(id) {
         if model.assets.chips_have_mb() {
@@ -388,7 +388,7 @@ fn facts(lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> Vec<String>
 }
 
 /// How many of each chip the folder has.
-fn copies(model: &SaveModel) -> HashMap<usize, usize> {
+pub fn copies(model: &SaveModel) -> HashMap<usize, usize> {
     let mut copies = HashMap::new();
     if let Some(view) = model.save.view_chips() {
         let folder = view.equipped_folder_index();
@@ -429,6 +429,7 @@ impl Page for FolderPage {
     fn show(&mut self, ed: &Editor, view: &EditView) {
         self.follow_tags(ed.model);
         view.set_page(EditorTab::Folder);
+        ed.folder.set_names(Default::default());
         self.show_folder(ed);
         self.show_library(ed);
     }
@@ -448,11 +449,7 @@ impl Page for FolderPage {
         moved || said
     }
 
-    fn detail(&self, _ed: &Editor, _at: Key) -> Option<Detail> {
-        None
-    }
-
-    fn aside(&self, ed: &Editor, shown: Option<Key>, _view: &EditView) {
+    fn aside(&self, ed: &Editor, shown: Option<Key>) {
         let (lang, model) = (ed.lang, ed.model);
         let row = shown.filter(|at| at.id == Control::LibRows).map(Key::row);
         let (chip, fault) = match row.and_then(|row| self.entries.get(row)) {
@@ -483,17 +480,17 @@ impl Page for FolderPage {
 
     fn acts(&self, ed: &Editor, at: Key) -> RowActs {
         if at.id != Control::Slot || !holds(ed.model, at.row()) {
-            return crate::edit::no_acts();
+            return RowActs::default();
         }
         let Some(chips) = ed.model.save.view_chips() else {
-            return crate::edit::no_acts();
+            return RowActs::default();
         };
         let folder = chips.equipped_folder_index();
         RowActs {
             regular: chips.regular_chip_index(folder).is_some(),
             tag: chips.tag_chip_indexes(folder).is_some(),
             remove: true,
-            ..acts_of(at)
+            ..Default::default()
         }
     }
 

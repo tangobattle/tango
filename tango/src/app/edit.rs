@@ -16,26 +16,24 @@ use slint::ComponentHandle;
 use std::path::Path;
 use tango_gamesupport_common_dataview::model::{self, Edit, SaveModel};
 use tango_gamesupport_common_ui::edit::{self as pages, Do, EditKey, Editor, Hints, Keys, Landing, Page, Spot};
-use tango_gamesupport_common_ui::{rules, view, Choices, EditView, EditorTab, GameUi, RowAct, RowDrag, SheetView, Tab};
+use tango_gamesupport_common_ui::{rules, view, Choices, EditView, EditorTab, GameUi, SheetView, Tab};
 use tango_gamesupport_common_ui::{NavicustView, PartyView};
 use tango_library::save;
 use tango_library::storage::Storage as _;
-use tango_ui::{Control, Drag, FactLine, Hint, PadButton, Part, PickRow, Screen, Shell, Theme};
+use tango_ui::{Control, Drag, Hint, PadButton, Part, PickRow, Screen, Shell, Theme};
 use tayne_battlenetwork::navicust::{cell_under, Pointer};
 
 pub(super) struct Editing {
     /// A page for each tab of the save's that can be edited.
     pages: Vec<Box<dyn Page>>,
     page: usize,
-    /// What the right list is sorted by, of what the page sorts by.
+    /// What the library is sorted by, of what the page sorts by.
     sort: usize,
     descending: bool,
     search: String,
     /// The row the pointer is on: it shows beside the lists in place of
     /// the one the focus is on.
     hovered: Option<Key>,
-    /// On a phone: what can go in it shows, in place of what is in it.
-    adding: bool,
     message: String,
     changed: bool,
     /// The save's name, as it is typed over the one its file has.
@@ -109,7 +107,9 @@ impl App {
         drop(game);
         let stem = model.save_path.file_stem();
         let name = stem.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let main = pages.get(page).map_or(Control::EditLeft, |p| p.main(upright));
+        let Some(main) = pages.get(page).map(|page| page.main(upright)) else {
+            return;
+        };
         self.editing = Some(Editing {
             pages,
             page,
@@ -117,7 +117,6 @@ impl App {
             descending: false,
             search: String::new(),
             hovered: None,
-            adding: false,
             message: String::new(),
             changed: false,
             file_name: name.clone(),
@@ -148,7 +147,6 @@ impl App {
             phone: self.on_phone(),
             upright: self.upright(),
             keys: self.nav.by_keys(),
-            adding: editing.adding,
             navicust: self.ui.global(),
             folder: self.ui.global(),
             patch_cards: self.ui.global(),
@@ -177,7 +175,6 @@ impl App {
             phone,
             upright,
             keys,
-            adding: editing.adding,
             navicust: self.ui.global(),
             folder: self.ui.global(),
             patch_cards: self.ui.global(),
@@ -214,7 +211,6 @@ impl App {
             self.open_library(None);
         }
         let focus = self.nav.focused().copied();
-        let going = self.nav.going().map(|key| key.id);
         let name_wrong = self.name_wrong();
         let can_rename = !self.loadout_held();
         let (Some(editing), Some(model)) = (&mut self.editing, &mut self.library.model) else {
@@ -228,20 +224,7 @@ impl App {
         let model = &*model;
         let Some(game) = games::of(model) else { return };
         editing.follow(model, game.as_ref(), tabs);
-        // (Whichever of the lists the focus is in, or on its way to.)
-        let adding = match going {
-            _ if !phone => false,
-            Some(Control::EditRight | Control::EditSearch | Control::EditSort) => true,
-            Some(Control::EditLeft | Control::Programs | Control::OpenPrograms) => false,
-            _ => editing.adding,
-        };
-        if adding != editing.adding {
-            // (The row the finger was on goes with its list.)
-            editing.hovered = None;
-            editing.adding = adding;
-        }
         let view = self.ui.global::<EditView>();
-        view.set_adding(adding);
         view.set_name(editing.name.as_str().into());
         view.set_name_wrong(name_wrong.is_some());
         view.set_can_rename(can_rename);
@@ -268,7 +251,6 @@ impl App {
         // (Why it can't have its name stays said until it can.)
         let message = name_wrong.as_deref().unwrap_or(&editing.message);
         view.set_message(message.into());
-        view.set_search(editing.search.as_str().into());
         let ed = Editor {
             lang: &lang,
             model,
@@ -280,7 +262,6 @@ impl App {
             phone,
             upright,
             keys,
-            adding,
             navicust: self.ui.global(),
             folder: self.ui.global(),
             patch_cards: self.ui.global(),
@@ -298,9 +279,6 @@ impl App {
             problems.push(t!(&lang, "edit-not-legal"));
         }
         view.set_problems(problems.join("\n").into());
-        let sorts = page.sorts(&ed);
-        view.set_sort(sorts.get(ed.sort).cloned().unwrap_or_default().into());
-        view.set_drags(false);
         page.show(&ed, &view);
         drop(game);
         self.show_detail();
@@ -338,29 +316,8 @@ impl App {
 
     /// What the row the focus is on (or the pointer) is, beside the lists.
     pub(super) fn show_detail(&self) {
-        let view = self.ui.global::<EditView>();
         let pointed = self.editing.as_ref().and_then(|editing| editing.hovered);
-        let shown = self.ask_page(|page, ed| {
-            let at = page.shown(ed.focus, pointed);
-            page.aside(ed, at, &view);
-            let acts = at.map_or_else(pages::no_acts, |at| page.acts(ed, at));
-            let does = at.and_then(|at| page.does(ed, at));
-            (acts, does, at.and_then(|at| page.detail(ed, at)))
-        });
-        let Some((acts, does, detail)) = shown else { return };
-        view.set_acts(acts);
-        view.set_does(does.unwrap_or_default().into());
-        let detail = detail.unwrap_or_default();
-        view.set_detail_name(detail.name.into());
-        view.set_detail_code(detail.code.into());
-        view.set_detail_text(detail.text.into());
-        view.set_detail_wrong(detail.wrong.join("\n").into());
-        view.set_detail_image(detail.image);
-        let facts = detail.facts.into_iter().map(|(label, value)| FactLine {
-            label: label.into(),
-            value: value.into(),
-        });
-        view.set_detail_facts(list(facts.collect()));
+        self.ask_page(|page, ed| page.aside(ed, page.shown(ed.focus, pointed)));
     }
 
     /// A control of the editor's.
@@ -371,16 +328,6 @@ impl App {
             Control::EditTab => self.edit_page(at),
             Control::EditNavi => self.pick_navi(),
             Control::EditFile => self.pick_file(),
-            Control::EditSort => self.edit_key(EditKey::Sort),
-            Control::EditClear => {
-                self.say(String::new());
-                if let Some(edit) = self.tell_page(|page, ed| page.clear(ed)).flatten() {
-                    self.apply(edit);
-                }
-            }
-            Control::EditClose => {
-                self.edit_back();
-            }
             Control::ProgramsClose => self.open_programs(false),
             Control::LibClose | Control::SheetClose => self.open_library(None),
             Control::LibSort => {
@@ -391,14 +338,6 @@ impl App {
                 if let Some(editing) = &mut self.editing {
                     editing.descending = !editing.descending;
                 }
-            }
-            // (On a phone a tap says what it is: what can be done with it is
-            // under the list.)
-            Control::EditLeft | Control::EditRight if self.on_phone() && !self.nav.by_keys() => {}
-            // (A phone's: it shows what can go in.)
-            Control::EditAdd => {
-                self.enter_on(Key::new(id, at as i32));
-                self.nav.focus(Control::EditRight, 0);
             }
             _ => self.enter_on(Key::new(id, at as i32)),
         }
@@ -510,44 +449,29 @@ impl App {
         self.nav.list_to_top(&self.ui, Control::LibRows);
     }
 
-    /// A row's button clicked: its key, on that row.
-    pub(super) fn act_on_row(&mut self, id: Control, index: i32, act: RowAct) {
+    /// What row `index` of list `id` holds, taken out, as Del does it.
+    pub(super) fn remove_row(&mut self, id: Control, index: i32) {
         let did = self.nav.pointed(id, index);
         self.did(did);
-        self.edit_key(match act {
-            RowAct::Enter => {
-                self.enter_on(Key::new(id, index));
-                self.show_edit();
-                return;
-            }
-            RowAct::Regular | RowAct::Switch => EditKey::Regular,
-            RowAct::Tag => EditKey::Tag,
-            RowAct::Remove => EditKey::Remove,
-        });
+        self.edit_key(EditKey::Remove);
     }
 
     /// Where row `from` of list `id`, being dragged, would go, let go at
     /// `at` in the window.
     fn landing(&self, id: Control, from: usize, at: (f32, f32)) -> Option<Drop> {
         // (`Nav` places what is on the screen in what no notch or bar is
-        // over. Read here: compiled in a library of its own, `RowDrag` would
-        // take what only the app sets for a constant.)
+        // over.)
         let nav = self.ui.global::<tango_ui::Nav>();
         let at = (at.0 - nav.get_safe_left(), at.1 - nav.get_safe_top() + nav.get_lift());
         let onto = {
             let main = self.ask_page(|page, ed| page.main(ed.upright))?;
             let registry = self.nav.registry();
             let registry = registry.borrow();
-            let (held, library, search) = match id {
-                Control::Slot | Control::Slots | Control::Card | Control::LibRows => {
-                    (main, Control::LibRows, Control::LibSearch)
-                }
-                _ => (Control::EditLeft, Control::EditRight, Control::EditSearch),
-            };
-            if id != library && (registry.over(library, at) || registry.over(search, at)) {
+            let library = [Control::LibRows, Control::LibSearch];
+            if id != Control::LibRows && library.into_iter().any(|on| registry.over(on, at)) {
                 return Some(Drop::Out);
             }
-            registry.row_under(held, at)?
+            registry.row_under(main, at)?
         };
         let from = Key::new(id, from as i32);
         self.ask_page(|page, ed| page.lands(ed, from, onto))
@@ -566,19 +490,12 @@ impl App {
             Some(Drop::Out) | None => (-1, false),
         };
         let removing = matches!(landing, Some(Drop::Out));
-        if matches!(id, Control::Slot | Control::Slots | Control::Card | Control::LibRows) {
-            let into = self.ask_page(|page, ed| page.main(ed.upright));
-            let drag = self.ui.global::<Drag>();
-            drag.set_to(to);
-            drag.set_swap(!opens);
-            drag.set_removing(removing);
-            drag.set_into(into.unwrap_or_default());
-            return;
-        }
-        let drag = self.ui.global::<RowDrag>();
+        let into = self.ask_page(|page, ed| page.main(ed.upright));
+        let drag = self.ui.global::<Drag>();
         drag.set_to(to);
-        drag.set_opens(opens);
+        drag.set_swap(!opens);
         drag.set_removing(removing);
+        drag.set_into(into.unwrap_or_default());
     }
 
     /// A row dragged is let go at `at`.
@@ -588,7 +505,7 @@ impl App {
         };
         self.say(String::new());
         match landing {
-            Drop::Out => self.act_on_row(id, from as i32, RowAct::Remove),
+            Drop::Out => self.remove_row(id, from as i32),
             Drop::To(to) => {
                 let from = Key::new(id, from as i32);
                 let done = self.tell_page(|page, ed| page.dropped(ed, from, to));
@@ -903,7 +820,7 @@ impl App {
     pub(super) fn edit_hints(&self) -> Vec<Hint> {
         let Some(editing) = &self.editing else { return vec![] };
         let lang = &self.config.language;
-        let Some((hints, main)) = self.ask_page(|page, ed| (page.hints(ed), page.main(ed.upright))) else {
+        let Some(hints) = self.ask_page(|page, ed| page.hints(ed)) else {
             return vec![];
         };
         let named = |hints: Vec<(Keys, String)>| hints.into_iter().map(|(keys, text)| hint(keys, text));
@@ -926,9 +843,6 @@ impl App {
         let focus = self.nav.focused().map(|k| k.id).unwrap_or_default();
         let back = match focus {
             _ if focus.part() == Some(Part::Library) => t!(lang, "hint-back"),
-            Control::EditRight | Control::EditSearch | Control::EditSort if main == Control::EditLeft => {
-                t!(lang, "hint-back")
-            }
             _ => t!(lang, "save-edit-cancel"),
         };
         hints.push(hint(Keys::Back, back));

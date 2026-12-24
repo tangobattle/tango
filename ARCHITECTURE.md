@@ -74,12 +74,11 @@ Every game has a `-ui` crate, `tango-gamesupport-<game>-ui`, that shows and
 edits its saves. In Rust it implements `tango-gamesupport-common-ui::GameUi`:
 which tabs a save has, and, where it has a tab no other game does (Battle
 Chip Challenge's program deck, BN4's mod cards, BN5 DS's party), that tab as
-an `OwnTab`, which returns plain rows, details and edits. The tabs that games
-share (the folder, the NaviCust, the patch cards, the auto battle data) are
+an `OwnTab`, which returns plain rows, and its editor page
+(`GameUi::own_page`). The tabs that games share (the folder, the NaviCust, the patch cards, the auto battle data) are
 in `tango-gamesupport-common-ui`, a module each: how the tab is shown and
-copied, and its editor page. The editor asks each tab's page (`edit::Page`;
-a game's own tab is edited through `OwnPage`) what its lists show and what a
-key, a click or a row let go does, and the page answers with edits and
+copied, and its editor page. The editor asks each tab's page (`edit::Page`)
+what its lists show and what a key, a click or a row let go does, and the page answers with edits and
 where the focus goes. The app keeps the focus, the keys, the drags and the
 save's writing: `app/edit.rs` is the editor around the pages, and
 `build_view.rs` passes a save to its game's view. `games.rs` asks each
@@ -93,7 +92,9 @@ NaviCust, a party and the navi are ones Tango shares with Nettai, from tayne's
 `edit.rs` (or, for one that is only edited, `party.rs` and `navi.rs`) fills its page's global (`FolderView` and so on) from the save and
 answers its controls. BN4's mod cards, which go in slots, are edited on the
 patch cards' page too, and BN5 DS's party on the party's: their crates say what
-they are (`cards::edit::Cards`, `party::Party`). The pages' colors, layout and
+they are (`cards::edit::Cards`, `party::Party`). Battle Chip Challenge's
+program deck is edited on the folder's parts (`FolderView`, its library and its
+rows) with its cards on the game's board; a phone has the folder's page. The pages' colors, layout and
 words are the app's, in `tango-ui/ui/tayne/battlenetwork.slint`.
 
 In Slint, each game's crate has a library (`ui/lib.slint`) that exports a

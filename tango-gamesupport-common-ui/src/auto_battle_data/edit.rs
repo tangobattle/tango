@@ -5,10 +5,10 @@
 //! with ← and →, and typed over the chips.
 
 use super::sections;
-use crate::edit::{matches, no_acts, refresh, Do, EditKey, Editor, Hints, Keys, Page};
+use crate::edit::{matches, refresh, Do, EditKey, Editor, Hints, Keys, Page};
 use crate::folder::edit::{describe, library_row};
 use crate::rows::{chip_cell, chip_name};
-use crate::{Detail, EditView, EditorTab, LibraryRow, PlaceLine, RowActs, Tab};
+use crate::{EditView, EditorTab, LibraryRow, PlaceLine, Tab};
 use tango_gamesupport_common_dataview::model::{AutoBattleDataEdit, Edit, SaveModel};
 use tango_gamesupport_common_dataview::rom::ChipClass;
 use tango_i18n::t;
@@ -269,18 +269,10 @@ impl Page for CountsPage {
         }
     }
 
-    fn detail(&self, _ed: &Editor, _at: Key) -> Option<Detail> {
-        None
-    }
-
-    fn aside(&self, ed: &Editor, shown: Option<Key>, _view: &EditView) {
+    fn aside(&self, ed: &Editor, shown: Option<Key>) {
         let id = shown.and_then(|at| self.chip_at(at));
         let detail = id.map(|id| describe(ed.lang, ed.model, id, chip_cell(ed.lang, ed.model, id)));
         ed.auto_battle.set_detail(detail.unwrap_or_default());
-    }
-
-    fn acts(&self, _ed: &Editor, _at: Key) -> RowActs {
-        no_acts()
     }
 
     fn hints(&self, ed: &Editor) -> Hints {

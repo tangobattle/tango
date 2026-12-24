@@ -6,9 +6,9 @@
 //! Who can be in the party, and what the programs are, is the game's
 //! ([`Party`], [`GameUi::party`](crate::GameUi::party)).
 
-use crate::edit::{acts_of, matches, no_acts, refresh, Do, EditKey, Editor, Landing, Page};
+use crate::edit::{matches, refresh, Do, EditKey, Editor, Landing, Page, RowActs};
 use crate::rows::list;
-use crate::{rules, Detail, EditView, EditorTab, RowActs, Tab};
+use crate::{rules, EditView, EditorTab, Tab};
 use crate::{PartyDetail, PartyRow, PartySlot, PartySlotKind, StatLine};
 use slint::{Color, Image};
 use tango_gamesupport_common_dataview::model::Edit;
@@ -545,11 +545,7 @@ impl Page for PartyPage {
         moved || said
     }
 
-    fn detail(&self, _ed: &Editor, _at: Key) -> Option<Detail> {
-        None
-    }
-
-    fn aside(&self, ed: &Editor, shown: Option<Key>, _view: &EditView) {
+    fn aside(&self, ed: &Editor, shown: Option<Key>) {
         let Some(now) = Now::of(ed) else { return };
         let offered = shown.filter(|at| at.id == Control::LibRows);
         let offered = offered.and_then(|at| self.entries.get(at.row()).copied());
@@ -582,9 +578,9 @@ impl Page for PartyPage {
         match at.id == Control::Slots && Now::of(ed).is_some_and(held) {
             true => RowActs {
                 remove: true,
-                ..acts_of(at)
+                ..Default::default()
             },
-            false => no_acts(),
+            false => RowActs::default(),
         }
     }
 

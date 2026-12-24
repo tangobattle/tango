@@ -1,7 +1,6 @@
 //! What a build is drawn from: a chip's line, a navi's name, a page of
 //! cards.
 
-use crate::Detail;
 use crate::{BuildCount, BuildData, BuildLine, BuildPage, ChipCell, ChipKind, ShownPatchCard};
 use slint::{Image, ModelRc, VecModel};
 use tango_gamesupport_common_dataview::model::SaveModel;
@@ -110,28 +109,6 @@ pub fn chip_line(lang: &LanguageIdentifier, model: &SaveModel, id: Option<usize>
 pub fn chip_name(lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> String {
     let name = model.assets.chip(id).and_then(|info| info.name());
     name.unwrap_or_else(|| t!(lang, "build-chip-unknown", id = id as i64))
-}
-
-/// A chip, beside the editor's lists.
-pub fn chip_detail(lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> Detail {
-    let info = model.assets.chip(id);
-    let mut facts = vec![];
-    if let Some(info) = &info {
-        if info.attack_power() > 0 {
-            facts.push((t!(lang, "folder-sort-attack"), info.attack_power().to_string()));
-        }
-        if model.assets.chips_have_mb() {
-            facts.push((t!(lang, "folder-sort-mb"), format!("{} MB", info.mb())));
-        }
-    }
-    let text = info.as_ref().and_then(|i| i.description()).map(|d| one_line(&d));
-    Detail {
-        name: chip_name(lang, model, id),
-        text: text.unwrap_or_default(),
-        image: info.as_ref().map(|i| picture(&i.image())).unwrap_or_default(),
-        facts,
-        ..Default::default()
-    }
 }
 
 /// A chip's icon without the frame around it.

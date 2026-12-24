@@ -7,10 +7,10 @@
 //! ([`List`]); a game whose cards are its own has its own ([`GameUi::cards`]).
 
 use super::name;
-use crate::edit::{acts_of, matches, no_acts, refresh, Do, EditKey, Editor, Hints, Landing, Page};
+use crate::edit::{matches, refresh, Do, EditKey, Editor, Hints, Landing, Page, RowActs};
 use crate::folder::edit::moving_hints;
 use crate::rows::list;
-use crate::{rules, Detail, EditView, EditorTab, RowActs, Tab};
+use crate::{rules, EditView, EditorTab, Tab};
 use crate::{EffectKind, EffectLine, PatchCardCounts, PatchCardDetail, PatchCardLine, PatchCardRow};
 use slint::ModelRc;
 use tango_gamesupport_common_dataview::build;
@@ -549,11 +549,7 @@ impl Page for CardsPage {
         moved || said
     }
 
-    fn detail(&self, _ed: &Editor, _at: Key) -> Option<Detail> {
-        None
-    }
-
-    fn aside(&self, ed: &Editor, shown: Option<Key>, _view: &EditView) {
+    fn aside(&self, ed: &Editor, shown: Option<Key>) {
         let lang = ed.lang;
         let detail = with(ed, |cards| {
             let row = shown.filter(|at| at.id == Control::LibRows).map(Key::row);
@@ -596,16 +592,15 @@ impl Page for CardsPage {
 
     fn acts(&self, ed: &Editor, at: Key) -> RowActs {
         if at.id != Control::Card {
-            return no_acts();
+            return RowActs::default();
         }
         with(ed, |cards| match cards.held().get(at.row()).copied().flatten() {
-            Some(card) => RowActs {
+            Some(_) => RowActs {
                 switch: cards.switch(at.row()).is_some(),
-                is_on: card.enabled,
                 remove: true,
-                ..acts_of(at)
+                ..Default::default()
             },
-            None => no_acts(),
+            None => RowActs::default(),
         })
     }
 

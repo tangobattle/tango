@@ -54,7 +54,7 @@ export global Words {
     out property <string> regular: Tr.t("hint-regular");
     out property <string> tag: Tr.t("hint-tag");
     public pure function folder-count(kind: int) -> string {
-        return kind == 0 ? Tr.t("folder-count-chips") : kind == 1 ? Tr.t("folder-count-navi") : kind == 2 ? Tr.t("folder-count-mega") : kind == 3 ? Tr.t("folder-count-giga") : kind == 4 ? Tr.t("folder-count-dark") : kind == 5 ? Tr.t("folder-count-regular") : Tr.t("folder-count-tag");
+        return kind == 0 ? Tr.t("folder-count-chips") : kind == 1 ? Tr.t("folder-count-navi") : kind == 2 ? Tr.t("folder-count-mega") : kind == 3 ? Tr.t("folder-count-giga") : kind == 4 ? Tr.t("folder-count-dark") : kind == 5 ? Tr.t("folder-count-regular") : kind == 6 ? Tr.t("folder-count-tag") : kind == 7 ? Tr.t("folder-count-run") : Tr.t("folder-count-slot-in");
     }
     // The patch cards'; their sorts, by their places in their page's
     // (`cards::edit::SORTS`).

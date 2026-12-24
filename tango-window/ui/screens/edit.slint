@@ -5,7 +5,7 @@
 import { Theme, Tr } from "@tango_ui";
 import { Icon, Sign } from "@tango_ui";
 import { Button, ButtonKind } from "@tango_ui";
-import { EditView, LiftedRow, NavicustView, RowDrag } from "@tango_gamesupport_common_ui";
+import { EditView, NavicustView } from "@tango_gamesupport_common_ui";
 import { GameEdit } from "games.slint";
 import { Control, Nav } from "@tango_ui";
 
@@ -124,8 +124,4 @@ export component EditScreen inherits Rectangle {
 
     if Theme.phone: PhoneDone { }
     if !Theme.phone: WideDone { }
-    LiftedRow {
-        visible: RowDrag.on;
-        origin: root.absolute-position;
-    }
 }

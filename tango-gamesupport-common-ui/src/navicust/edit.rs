@@ -10,7 +10,7 @@
 use super::{colors, Grid};
 use crate::edit::{matches, Do, EditKey, Editor, Hints, Keys, Page, Spot};
 use crate::rows::{color, list, one_line};
-use crate::{BoardCell, CellKind, ColorSlot, Crossing, Detail, EditView, EditorTab, PieceCell};
+use crate::{BoardCell, CellKind, ColorSlot, Crossing, EditView, EditorTab, PieceCell};
 use crate::{ProgramColor, ProgramDetail, ProgramRow, ProgramState, Tab};
 use std::collections::{HashMap, HashSet};
 use tango_gamesupport_common_dataview::model::{rules, Edit, NavicustEdit, SaveModel};
@@ -607,11 +607,7 @@ impl Page for NavicustPage {
         true
     }
 
-    fn detail(&self, _ed: &Editor, _at: Key) -> Option<Detail> {
-        None
-    }
-
-    fn aside(&self, ed: &Editor, shown: Option<Key>, _view: &EditView) {
+    fn aside(&self, ed: &Editor, shown: Option<Key>) {
         let (view, model) = (&ed.navicust, ed.model);
         let under = self.held.is_none().then(|| self.under_focus(ed)).flatten();
         view.set_on_piece(under.is_some());
