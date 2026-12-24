@@ -460,10 +460,6 @@ navicust-put-away = Put away
 navicust-click-to-put-away = Click to put away
 navicust-compressed = Compressed
 navicust-uncompressed = Uncompressed
-patch-card-edit-count = { $count ->
-    [one] 1 card
-   *[other] { $count } cards
-}
 patch-card-edit-mb = { $mb }MB / { $limit }MB
 patch-card-sort-id = ID
 patch-card-sort-name = ABCDE
@@ -545,10 +541,6 @@ auto-battle-data-combos = Combos
 auto-battle-data-program-advance = Program advance
 auto-battle-data-edit-used = Used
 auto-battle-data-edit-secondary = Sec.
-auto-battle-data-edit-count = { $count ->
-    [one] 1 chip
-   *[other] { $count } chips
-}
 save-tab-program-deck = Program Deck
 save-tab-party = Party
 deck-mb = { $used }/{ $capacity }MB
@@ -654,7 +646,6 @@ hint-switch = Turn on/off
 hint-count = Count
 hint-type-count = Type a count
 hint-zero = Zero
-edit-off = OFF
 edit-slot = Slot
 edit-effects = Effects
 edit-bugs = Bugs
@@ -664,7 +655,6 @@ edit-empty = Empty
 edit-up = Up
 edit-down = Down
 edit-cost = Cost
-edit-chips = Chips
 edit-navis = Navis
 edit-programs = Programs
 edit-file = File

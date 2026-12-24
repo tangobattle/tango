@@ -72,6 +72,12 @@ export global Words {
     public pure function numbered(number: string) -> string {
         return "#" + number;
     }
+    // The auto battle data's; its sorts, by their places in its page's
+    // (`auto_battle_data::edit::SORTS`).
+    out property <string> auto-battle: Tr.t("save-tab-auto-battle-data");
+    out property <[string]> auto-battle-sorts: [Tr.t("folder-sort-id"), Tr.t("folder-sort-name"), Tr.t("auto-battle-data-edit-used")];
+    out property <string> used: Tr.t("auto-battle-data-edit-used");
+    out property <string> used-second: Tr.t("auto-battle-data-edit-secondary");
     // The NaviCust's.
     out property <string> navicust: Tr.t("navicust-edit-grid");
     out property <string> board: Tr.t("navicust-board");

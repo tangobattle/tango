@@ -65,8 +65,7 @@ export enum EditPage {
     navicust,
     folder,
     patch-cards,
-    // A list with counts to set beside it: the auto battle data.
-    counts,
+    auto-battle,
     // The game's own: its `SaveEdit` has what shows it.
     own,
 }
@@ -140,11 +139,6 @@ export global EditView {
     // A bar of blocks, for a page that draws one: each in its color, an
     // empty one's see-through.
     in property <[color]> detail-gauge;
-    // The auto battle data: the chip's uses, and second uses.
-    in property <bool> counting;
-    in property <string> used;
-    in property <string> second;
-    in property <bool> has-second;
 
     // The pointer came onto a row or a card (true), or left it: what it is
     // shows beside the lists while it is there.
@@ -512,7 +506,7 @@ component EditItem inherits Rectangle {
                 vertical-alignment: center;
             }
             // (A tap on the row only shows what it is: this puts it in.)
-            if Theme.phone && root.nav == Control.edit-right && !root.item.title && EditView.page != EditPage.counts: VerticalLayout {
+            if Theme.phone && root.nav == Control.edit-right && !root.item.title: VerticalLayout {
                 alignment: center;
                 RowButton {
                     width: 40px;
@@ -853,30 +847,6 @@ component StripButton inherits Rectangle {
     }
 }
 
-// One of a chip's two counts, there.
-component CountField inherits HorizontalLayout {
-    in property <string> name;
-    in property <string> text;
-    in property <Control> nav;
-    spacing: 8px;
-    Text {
-        horizontal-stretch: 1;
-        text: root.name;
-        color: Theme.muted;
-        font-size: 12px;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-
-    Field {
-        width: 72px;
-        height: 36px;
-        text: root.text;
-        placeholder: "0";
-        nav: root.nav;
-    }
-}
-
 // Under the list, on a phone, or beside it: the row chosen, what it is and
 // what can be done with it. (Its height never changes, nor where its lines
 // are.)
@@ -1021,16 +991,6 @@ export component DetailStrip inherits Pane {
                     EditView.act(EditView.acts.nav, EditView.acts.row, RowAct.remove);
                 }
             }
-            if EditView.page == EditPage.counts && EditView.counting: CountField {
-                name: Tr.t("auto-battle-data-edit-used");
-                text: EditView.used;
-                nav: Control.edit-used;
-            }
-            if EditView.page == EditPage.counts && EditView.counting && EditView.has-second: CountField {
-                name: Tr.t("auto-battle-data-edit-secondary");
-                text: EditView.second;
-                nav: Control.edit-second;
-            }
         }
     }
 }
@@ -1062,42 +1022,6 @@ export component ListsPage inherits Rectangle {
         width: root.width - 2 * EditPanes.side(root.width) - 96px;
         @children
 
-        if EditView.page == EditPage.counts && EditView.counting: HorizontalLayout {
-            height: 40px;
-            spacing: 10px;
-            Text {
-                width: 96px;
-                text: Tr.t("auto-battle-data-edit-used");
-                color: Theme.muted;
-                font-size: 13px;
-                vertical-alignment: center;
-            }
-
-            Field {
-                width: 120px;
-                text: EditView.used;
-                placeholder: "0";
-                nav: Control.edit-used;
-            }
-        }
-        if EditView.page == EditPage.counts && EditView.counting && EditView.has-second: HorizontalLayout {
-            height: 40px;
-            spacing: 10px;
-            Text {
-                width: 96px;
-                text: Tr.t("auto-battle-data-edit-secondary");
-                color: Theme.muted;
-                font-size: 13px;
-                vertical-alignment: center;
-            }
-
-            Field {
-                width: 120px;
-                text: EditView.second;
-                placeholder: "0";
-                nav: Control.edit-second;
-            }
-        }
     }
 }
 

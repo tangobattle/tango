@@ -16,7 +16,7 @@ use slint::ComponentHandle;
 use tango_gamesupport_common_dataview::model::{self, Edit, NaviEdit, SaveModel};
 use tango_gamesupport_common_ui::edit::{self as pages, Do, EditKey, Editor, Hints, Keys, Landing, Page, Spot};
 use tango_gamesupport_common_ui::{rules, view, Choices, EditPage, EditView, GameUi, RowAct, RowDrag, Tab};
-use tango_gamesupport_common_ui::{FolderView, NavicustView, PatchCardsView};
+use tango_gamesupport_common_ui::{AutoBattleView, FolderView, NavicustView, PatchCardsView};
 use tango_library::storage::Storage as _;
 use tango_ui::{Control, Drag, FactLine, Hint, PadButton, Part, PickRow, Screen, Shell, Theme};
 use tayne_battlenetwork::navicust::{cell_under, Pointer};
@@ -139,6 +139,7 @@ impl App {
             navicust: self.ui.global(),
             folder: self.ui.global(),
             patch_cards: self.ui.global(),
+            auto_battle: self.ui.global(),
         };
         Some(ask(editing.pages.get(editing.page)?.as_ref(), &ed))
     }
@@ -164,6 +165,7 @@ impl App {
             navicust: self.ui.global(),
             folder: self.ui.global(),
             patch_cards: self.ui.global(),
+            auto_battle: self.ui.global(),
         };
         Some(tell(editing.pages.get_mut(editing.page)?.as_mut(), &ed))
     }
@@ -265,6 +267,7 @@ impl App {
             navicust: self.ui.global(),
             folder: self.ui.global(),
             patch_cards: self.ui.global(),
+            auto_battle: self.ui.global(),
         };
         let Some(page) = editing.pages.get_mut(editing.page) else {
             return;
@@ -637,7 +640,9 @@ impl App {
     }
 
     fn library_open(&self) -> bool {
-        self.ui.global::<FolderView>().get_sheet() || self.ui.global::<PatchCardsView>().get_sheet()
+        self.ui.global::<FolderView>().get_sheet()
+            || self.ui.global::<PatchCardsView>().get_sheet()
+            || self.ui.global::<AutoBattleView>().get_sheet()
     }
 
     /// The library opened on its sheet, the focus on `on`; or shut.
@@ -652,6 +657,9 @@ impl App {
         self.ui
             .global::<PatchCardsView>()
             .set_sheet(opens(EditPage::PatchCards));
+        self.ui
+            .global::<AutoBattleView>()
+            .set_sheet(opens(EditPage::AutoBattle));
         match on {
             Some(on) => self.nav.open(Part::Library, on),
             None => self.nav.close(Part::Library),
@@ -855,9 +863,7 @@ impl App {
         let focus = self.nav.focused().map(|k| k.id).unwrap_or_default();
         let back = match focus {
             _ if focus.part() == Some(Part::Library) => t!(lang, "hint-back"),
-            Control::EditRight | Control::EditSearch | Control::EditSort | Control::EditUsed | Control::EditSecond
-                if main == Control::EditLeft =>
-            {
+            Control::EditRight | Control::EditSearch | Control::EditSort if main == Control::EditLeft => {
                 t!(lang, "hint-back")
             }
             _ => t!(lang, "save-edit-cancel"),

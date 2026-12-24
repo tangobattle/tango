@@ -90,10 +90,8 @@ impl Control {
             | C::EditRight
             | C::EditSave
             | C::EditSearch
-            | C::EditSecond
             | C::EditSort
             | C::EditTab
-            | C::EditUsed
             | C::Cell
             | C::Clear
             | C::Color
@@ -101,6 +99,8 @@ impl Control {
             | C::Drag
             | C::OpenPrograms
             | C::Remove
+            | C::PlacesPage
+            | C::PlacesPlace
             | C::Card
             | C::Slot
             | C::Turn
@@ -114,7 +114,10 @@ impl Control {
             | C::LibRows
             | C::LibSearch
             | C::LibSort
+            | C::LibSecond
+            | C::LibStep
             | C::LibTag
+            | C::LibUsed
             | C::LibUp => Part::Library,
             C::PatchesAction
             | C::PatchesFavorite

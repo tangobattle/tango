@@ -287,27 +287,16 @@ impl FolderPage {
         let mut entries = chip_entries(model, self.sort(ed), ed.descending);
         entries.retain(|(_, name, _)| found(name));
         let adding = Adding::to(model, self.filling);
-        let have_mb = model.assets.chips_have_mb();
         let held = copies(model);
         let rows = entries.iter().map(|(id, _, code)| {
             let chip = cell(lang, model, &Chip { id: *id, code: *code });
-            let info = model.assets.chip(*id);
             let why_not = adding.as_ref().and_then(|adding| adding.breaks(lang, model, *id));
             let refused = why_not.is_some();
             let held = held.get(id).map(|n| format!("×{n}"));
-            let mb = info.as_ref().filter(|_| have_mb).map(|i| format!("{} MB", i.mb()));
-            let attack = info.as_ref().map(|i| i.attack_power()).filter(|&attack| attack > 0);
             LibraryRow {
-                icon: chip.icon,
-                name: chip.name,
-                kind: chip.kind,
                 note: why_not.or(held).unwrap_or_default().into(),
                 refused,
-                megabytes: mb.unwrap_or_default().into(),
-                attack: attack.map(|a| a.to_string()).unwrap_or_default().into(),
-                element: chip.element,
-                code: chip.code,
-                version: Default::default(),
+                ..library_row(model, *id, chip)
             }
         });
         if let Some(rows) = refresh(view.get_rows(), rows.collect()) {
@@ -348,6 +337,54 @@ fn cell(lang: &LanguageIdentifier, model: &SaveModel, chip: &Chip) -> ChipCell {
         code: chip.code.to_string().into(),
         ..chip_cell(lang, model, chip.id)
     }
+}
+
+/// Chip `id` as a library's row has it, `cell` being how it is shown.
+pub(crate) fn library_row(model: &SaveModel, id: usize, cell: ChipCell) -> LibraryRow {
+    let info = model.assets.chip(id);
+    let mb = info.as_ref().filter(|_| model.assets.chips_have_mb());
+    let attack = info.as_ref().map(|i| i.attack_power()).filter(|&attack| attack > 0);
+    LibraryRow {
+        icon: cell.icon,
+        name: cell.name,
+        kind: cell.kind,
+        megabytes: mb.map(|i| format!("{} MB", i.mb())).unwrap_or_default().into(),
+        attack: attack.map(|a| a.to_string()).unwrap_or_default().into(),
+        element: cell.element,
+        code: cell.code,
+        ..Default::default()
+    }
+}
+
+/// Chip `id` as the strip over a page says it, `cell` being how it is shown.
+pub(crate) fn describe(lang: &LanguageIdentifier, model: &SaveModel, id: usize, cell: ChipCell) -> ChipDetail {
+    let info = model.assets.chip(id);
+    let description = info.as_ref().and_then(|i| i.description()).map(|d| one_line(&d));
+    ChipDetail {
+        there: true,
+        art: info.map(|i| picture(&i.image())).unwrap_or_default(),
+        name: cell.name,
+        kind: cell.kind,
+        code: cell.code,
+        element: cell.element,
+        description: description.unwrap_or_default().into(),
+        facts: list(facts(lang, model, id).into_iter().map(Into::into).collect()),
+        ..Default::default()
+    }
+}
+
+/// Chip `id`'s MB and attack, said.
+fn facts(lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> Vec<String> {
+    let mut facts = vec![];
+    if let Some(info) = model.assets.chip(id) {
+        if model.assets.chips_have_mb() {
+            facts.push(format!("{} MB", info.mb()));
+        }
+        if info.attack_power() > 0 {
+            facts.push(format!("{} {}", t!(lang, "folder-sort-attack"), info.attack_power()));
+        }
+    }
+    facts
 }
 
 /// How many of each chip the folder has.
@@ -431,36 +468,16 @@ impl Page for FolderPage {
                 (chip, rules::on_slot(lang, model, Tab::Folder, slot).join(" · "))
             }
         };
-        let mut detail = ChipDetail {
-            problem: self.notice.as_str().into(),
-            fault: fault.into(),
-            ..Default::default()
-        };
+        let mut detail = ChipDetail::default();
         if let Some(chip) = chip {
-            let info = model.assets.chip(chip.id);
-            let info = info.as_deref();
-            let mut facts = vec![];
-            if let Some(info) = info {
-                if model.assets.chips_have_mb() {
-                    facts.push(format!("{} MB", info.mb()));
-                }
-                if info.attack_power() > 0 {
-                    facts.push(format!("{} {}", t!(lang, "folder-sort-attack"), info.attack_power()));
-                }
-            }
+            detail = describe(lang, model, chip.id, cell(lang, model, &chip));
+            let mut facts = facts(lang, model, chip.id);
             let held = copies(model).get(&chip.id).copied().unwrap_or(0);
             facts.push(format!("{} {held}", t!(lang, "edit-copies")));
-            let cell = cell(lang, model, &chip);
-            detail.there = true;
-            detail.art = info.map(|i| picture(&i.image())).unwrap_or_default();
-            detail.name = cell.name;
-            detail.kind = cell.kind;
-            detail.code = cell.code;
-            detail.element = cell.element;
-            let description = info.and_then(|i| i.description()).map(|d| one_line(&d));
-            detail.description = description.unwrap_or_default().into();
             detail.facts = list(facts.into_iter().map(Into::into).collect());
         }
+        detail.problem = self.notice.as_str().into();
+        detail.fault = fault.into();
         ed.folder.set_detail(detail);
     }
 

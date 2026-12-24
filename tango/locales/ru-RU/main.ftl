@@ -464,11 +464,6 @@ navicust-put-away = Убрать
 navicust-click-to-put-away = Нажмите, чтобы убрать
 navicust-compressed = Сжато
 navicust-uncompressed = Без сжатия
-patch-card-edit-count = { $count ->
-    [one] { $count } карта
-    [few] { $count } карты
-   *[other] { $count } карт
-}
 patch-card-edit-mb = { $mb }MB / { $limit }MB
 patch-card-sort-id = ID
 patch-card-sort-name = Название
@@ -550,11 +545,6 @@ auto-battle-data-combos = Комбо
 auto-battle-data-program-advance = Продвинутые программы
 auto-battle-data-edit-used = Использовано
 auto-battle-data-edit-secondary = Втор.
-auto-battle-data-edit-count = { $count ->
-    [one] { $count } чип
-    [few] { $count } чипа
-   *[other] { $count } чипов
-}
 save-tab-program-deck = Колода программ
 save-tab-party = Отряд
 deck-mb = { $used }/{ $capacity }MB
@@ -661,7 +651,6 @@ hint-switch = Вкл./выкл.
 hint-count = Счёт
 hint-type-count = Ввести число
 hint-zero = Обнулить
-edit-off = ВЫКЛ
 edit-slot = Слот
 edit-effects = Эффекты
 edit-bugs = Баги
@@ -671,7 +660,6 @@ edit-empty = Пусто
 edit-up = Вверх
 edit-down = Вниз
 edit-cost = Стоимость
-edit-chips = Чипы
 edit-navis = Нави
 edit-programs = Программы
 edit-file = Файл

@@ -9,8 +9,8 @@
 
 use crate::rows::{emblem, emblem_tint, list, navi_name};
 use crate::{auto_battle_data, cards, folder, navicust};
+use crate::{AutoBattleView, FolderView, NavicustView, PatchCardsView};
 use crate::{Choices, Detail, EditPage, EditRow, EditView, GameUi, Lists, NaviPlate, Row, RowActs};
-use crate::{FolderView, NavicustView, PatchCardsView};
 use crate::{State, Tab, Then};
 use slint::{Model as _, ModelRc, VecModel};
 use tango_gamesupport_common_dataview::model::{self, Edit, SaveModel};
@@ -63,6 +63,8 @@ pub struct Editor<'a> {
     pub folder: FolderView<'a>,
     /// And the patch cards'.
     pub patch_cards: PatchCardsView<'a>,
+    /// And the auto battle data's.
+    pub auto_battle: AutoBattleView<'a>,
 }
 
 impl Editor<'_> {
@@ -311,6 +313,7 @@ pub fn row_hints<P: Page + ?Sized>(page: &P, ed: &Editor) -> Vec<(Keys, String)>
         Control::EditRight,
         Control::Slot,
         Control::Card,
+        Control::PlacesPlace,
         Control::LibRows,
     ];
     let on_row = rows.into_iter().any(|id| ed.on(id));

@@ -1165,7 +1165,7 @@ impl App {
                     Control::EditSearch | Control::ProgramsSearch | Control::LibSearch
                 ) {
                     self.search_edit(text);
-                } else if key.id == Control::EditUsed || key.id == Control::EditSecond {
+                } else if key.id == Control::LibUsed || key.id == Control::LibSecond {
                     // (What is typed counts once it is done.)
                     if done {
                         self.edit_typed(key.id, &text);
@@ -2097,7 +2097,10 @@ fn wire(app: &Rc<RefCell<App>>) {
     let me = Rc::downgrade(app);
     nav.on_hover(move |id, index, on| {
         with(&me, move |app| {
-            if matches!(id, Control::Programs | Control::Slot | Control::Card | Control::LibRows) {
+            if matches!(
+                id,
+                Control::Programs | Control::Slot | Control::Card | Control::PlacesPlace | Control::LibRows
+            ) {
                 app.edit_hovered(id, index, on);
             }
         })

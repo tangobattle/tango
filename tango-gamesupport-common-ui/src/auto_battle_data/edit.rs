@@ -1,16 +1,18 @@
-//! The auto battle data, edited: how often each chip was used, which deals
-//! the deck. The left list is the deck those counts make; the right, the
-//! chips that can be counted, each with its uses, which ← and → step and
-//! which can be typed beside the lists.
+//! The auto battle data, edited, on the page Tango shares with Nettai
+//! (`@tayne-battlenetwork/auto-battle.slint`): the places the game deals by
+//! how often each chip was used, and the chips that can be counted beside
+//! them, with their uses. The uses of the chip the focus is on are stepped
+//! with ← and →, and typed over the chips.
 
 use super::sections;
-use crate::edit::{matches, set_left, Do, EditKey, Editor, Hints, Keys, Page};
-use crate::rows::{chip_detail, chip_line, list};
-use crate::{Detail, EditPage, EditRow, EditView, Tab};
+use crate::edit::{matches, no_acts, refresh, Do, EditKey, Editor, Hints, Keys, Page};
+use crate::folder::edit::{describe, library_row};
+use crate::rows::{chip_cell, chip_name};
+use crate::{Detail, EditPage, EditView, LibraryRow, PlaceLine, RowActs, Tab};
 use tango_gamesupport_common_dataview::model::{AutoBattleDataEdit, Edit, SaveModel};
 use tango_gamesupport_common_dataview::rom::ChipClass;
 use tango_i18n::t;
-use tango_ui::{Control, Direction, Key};
+use tango_ui::{Control, Direction, Key, Part};
 
 /// A count's most: what the save holds one in.
 const MOST: usize = u16::MAX as usize;
@@ -23,21 +25,25 @@ enum Sort {
     Used,
 }
 
+/// (By their places in the page's own: `Words.auto-battle-sorts`.)
 const SORTS: [Sort; 3] = [Sort::Id, Sort::Name, Sort::Used];
 
 #[derive(Default)]
 pub struct CountsPage {
-    /// The chips on the left list, which has headings and empty places
-    /// among them.
+    /// What each place was dealt.
     dealt: Vec<Option<usize>>,
-    /// The chip whose uses are being counted, and its row in the list.
-    counting: Option<(usize, usize)>,
-    /// What each row of the right list is.
+    /// The place the cursor was last on.
+    place: usize,
+    /// The chip whose uses are being counted.
+    counting: Option<usize>,
+    /// What each row of the library is.
     entries: Vec<usize>,
+    /// The library's row the focus was last on.
+    row: usize,
 }
 
 impl CountsPage {
-    /// The right list's row that counts chip `id`'s uses.
+    /// The library's row that counts chip `id`'s uses.
     fn row_counting(&self, id: usize) -> Option<usize> {
         self.entries.iter().position(|&counted| counted == id)
     }
@@ -45,30 +51,118 @@ impl CountsPage {
     /// The chip the focus is on, or whose counts it is on.
     fn chip_at(&self, at: Key) -> Option<usize> {
         match at.id {
-            Control::EditRight => self.entries.get(at.row()).copied(),
-            Control::EditUsed | Control::EditSecond => self.counting.map(|(id, _)| id),
-            Control::EditLeft => self.dealt.get(at.row()).copied().flatten(),
+            Control::LibRows => self.entries.get(at.row()).copied(),
+            Control::PlacesPlace => self.dealt.get(at.row()).copied().flatten(),
+            id if id.part() == Some(Part::Library) => self.counting,
             _ => None,
         }
     }
 
-    /// Left or right on a chip's uses: one fewer or one more. Nothing, if
-    /// the focus isn't on any.
-    fn step(&self, ed: &Editor, by: i64) -> Option<Vec<Do>> {
-        let at = ed.focus?;
-        let (id, second) = match at.id {
-            Control::EditRight => (*self.entries.get(at.row())?, false),
-            Control::EditUsed => (self.counting?.0, false),
-            Control::EditSecond => (self.counting?.0, true),
-            _ => return None,
-        };
+    /// Chip `id`'s uses, or its second ones, stepped `by`.
+    fn stepped(ed: &Editor, id: usize, second: bool, by: i64) -> Vec<Do> {
         let (used, secondary) = counts(ed.model, id);
         let edit = match (second, secondary) {
             (false, _) => set_used(id, stepped(used, by)),
             (true, Some(n)) => set_second(id, stepped(n, by)),
-            (true, None) => return Some(vec![]),
+            (true, None) => return vec![],
         };
-        Some(vec![Do::Edit(edit)])
+        vec![Do::Edit(edit)]
+    }
+
+    /// The places, under their sections' titles.
+    fn show_places(&mut self, ed: &Editor) {
+        let (lang, model, view) = (ed.lang, ed.model, &ed.auto_battle);
+        let columns = if ed.phone { 1 } else { 2 };
+        let mut lines = vec![];
+        let mut row = 0;
+        self.dealt.clear();
+        for section in sections(lang, model) {
+            lines.push(PlaceLine {
+                title: true,
+                text: section.title.into(),
+                row: row as i32,
+                ..Default::default()
+            });
+            row += 1;
+            let runs = section.runs.into_iter();
+            let places: Vec<Option<usize>> = runs
+                .flat_map(|(chip, count)| std::iter::repeat_n(chip, count))
+                .collect();
+            for (at, chip) in places.iter().enumerate() {
+                lines.push(PlaceLine {
+                    number: at as i32 + 1,
+                    chip: chip.map(|id| chip_cell(ed.lang, ed.model, id)).unwrap_or_default(),
+                    place: self.dealt.len() as i32,
+                    column: (at % columns) as i32,
+                    row: (row + at / columns) as i32,
+                    ..Default::default()
+                });
+                self.dealt.push(*chip);
+            }
+            row += places.len().div_ceil(columns);
+        }
+        if let Some(lines) = refresh(view.get_lines(), lines) {
+            view.set_lines(lines);
+        }
+        view.set_rows(row as i32);
+        view.set_place(self.place as i32);
+        view.set_filled(self.dealt.iter().flatten().count() as i32);
+        view.set_places(self.dealt.len() as i32);
+    }
+
+    /// The chips that can be counted, and their uses.
+    fn show_library(&mut self, ed: &Editor) {
+        let (model, view) = (ed.model, &ed.auto_battle);
+        let assets = model.assets.as_ref();
+        let found = matches(ed.search);
+        let mut chips: Vec<(usize, String, usize)> = vec![];
+        for id in 0..assets.num_chips() {
+            let Some(info) = assets.chip(id) else { continue };
+            if !offered(info.class(), model.chip_is_legal(id)) {
+                continue;
+            }
+            let Some(name) = info.name().filter(|n| !n.trim().is_empty()) else {
+                continue;
+            };
+            if found(&name) {
+                chips.push((id, name, counts(model, id).0));
+            }
+        }
+        chips.sort_by(|a, b| {
+            let by = match SORTS.get(ed.sort).copied().unwrap_or(Sort::Id) {
+                Sort::Id => a.0.cmp(&b.0),
+                Sort::Name => a.1.cmp(&b.1),
+                Sort::Used => a.2.cmp(&b.2),
+            };
+            let by = if ed.descending { by.reverse() } else { by };
+            by.then(a.0.cmp(&b.0))
+        });
+        let rows = chips.iter().map(|(id, _, used)| LibraryRow {
+            note: match counts(model, *id).1 {
+                Some(second) => format!("{used} · {second}"),
+                None => used.to_string(),
+            }
+            .into(),
+            ..library_row(model, *id, chip_cell(ed.lang, ed.model, *id))
+        });
+        if let Some(rows) = refresh(view.get_chips(), rows.collect()) {
+            view.set_chips(rows);
+        }
+        self.entries = chips.into_iter().map(|(id, _, _)| id).collect();
+        view.set_search(ed.search.into());
+        view.set_sort(ed.sort as i32);
+        view.set_descending(ed.descending);
+    }
+
+    /// The chip whose uses are counted, and those.
+    fn show_uses(&self, ed: &Editor) {
+        let view = &ed.auto_battle;
+        let name = self.counting.map(|id| chip_name(ed.lang, ed.model, id));
+        let (used, second) = self.counting.map(|id| counts(ed.model, id)).unwrap_or_default();
+        view.set_counting(name.unwrap_or_default().into());
+        view.set_used(used.to_string().into());
+        view.set_has_second(second.is_some());
+        view.set_second(second.unwrap_or(0).to_string().into());
     }
 }
 
@@ -116,6 +210,10 @@ impl Page for CountsPage {
         Tab::AutoBattleData
     }
 
+    fn main(&self, _upright: bool) -> Control {
+        Control::PlacesPlace
+    }
+
     fn sorts(&self, ed: &Editor) -> Vec<String> {
         let name = |sort| match sort {
             Sort::Id => t!(ed.lang, "folder-sort-id"),
@@ -125,96 +223,38 @@ impl Page for CountsPage {
         SORTS.into_iter().map(name).collect()
     }
 
-    fn show(&mut self, ed: &Editor, view: &EditView) {
-        let (lang, model) = (ed.lang, ed.model);
-        view.set_page(EditPage::Counts);
-        // The deck the counts deal.
-        let mut rows = vec![];
-        let mut dealt = vec![];
-        let mut distinct = std::collections::HashSet::new();
-        for section in sections(lang, model) {
-            rows.push(EditRow {
-                title: true,
-                name: section.title.into(),
-                ..Default::default()
-            });
-            dealt.push(None);
-            for (chip, count) in section.runs {
-                let line = chip_line(lang, model, chip);
-                rows.push(EditRow {
-                    place: format!("{count}×").into(),
-                    icon: line.chip.icon,
-                    name: line.chip.name,
-                    kind: line.chip.kind,
-                    off: chip.is_none(),
-                    ..Default::default()
-                });
-                dealt.push(chip);
-                distinct.extend(chip);
-            }
-        }
-        self.dealt = dealt;
-        set_left(view, rows);
-        view.set_left_title(t!(lang, "save-tab-auto-battle-data").into());
-        view.set_left_count(t!(lang, "auto-battle-data-edit-count", count = distinct.len() as i64).into());
-        view.set_left_short(false);
-        view.set_counts(list(vec![]));
-
-        // The chips, and their uses.
-        let assets = model.assets.as_ref();
-        let found = matches(ed.search);
-        let mut chips: Vec<(usize, String, usize)> = vec![];
-        for id in 0..assets.num_chips() {
-            let Some(info) = assets.chip(id) else { continue };
-            if !offered(info.class(), model.chip_is_legal(id)) {
-                continue;
-            }
-            let Some(name) = info.name().filter(|n| !n.trim().is_empty()) else {
-                continue;
-            };
-            if found(&name) {
-                chips.push((id, name, counts(model, id).0));
-            }
-        }
-        match SORTS.get(ed.sort).copied().unwrap_or(Sort::Id) {
-            Sort::Name => chips.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0))),
-            Sort::Used => chips.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0))),
-            Sort::Id => {}
-        }
-        let rows = chips.iter().map(|(id, _, used)| {
-            let line = chip_line(lang, model, Some(*id));
-            let side = match counts(model, *id).1 {
-                Some(second) => format!("{used} · {second}"),
-                None => used.to_string(),
-            };
-            EditRow {
-                icon: line.chip.icon,
-                name: line.chip.name,
-                kind: line.chip.kind,
-                side: side.into(),
-                ..Default::default()
-            }
-        });
-        view.set_right(list(rows.collect()));
-        view.set_right_title(t!(lang, "edit-chips").into());
-        self.entries = chips.into_iter().map(|(id, _, _)| id).collect();
+    /// (The most used first.)
+    fn descends(&self, sort: usize) -> bool {
+        SORTS.get(sort) == Some(&Sort::Used)
     }
 
-    /// (The chip whose uses are counted follows the focus: its counts show
-    /// for a chip of the deck too, and can be typed.)
-    fn focused(&mut self, _ed: &Editor, at: Key) -> bool {
+    fn show(&mut self, ed: &Editor, view: &EditView) {
+        view.set_page(EditPage::AutoBattle);
+        let page = &ed.auto_battle;
+        page.set_counted(true);
+        page.set_used_nav(Control::LibUsed);
+        page.set_second_nav(Control::LibSecond);
+        page.set_step_nav(Control::LibStep);
+        self.show_places(ed);
+        self.show_library(ed);
+        self.show_uses(ed);
+    }
+
+    /// (The chip whose uses are counted follows the focus.)
+    fn focused(&mut self, ed: &Editor, at: Key) -> bool {
+        let view = &ed.auto_battle;
+        view.set_in_library(at.id.part() == Some(Part::Library));
         match at.id {
-            Control::EditRight => {
-                if let Some(&id) = self.entries.get(at.row()) {
-                    self.counting = Some((id, at.row()));
-                }
+            Control::LibRows => self.row = at.row(),
+            Control::PlacesPlace => {
+                self.place = at.row();
+                view.set_place(at.index);
             }
-            Control::EditLeft => {
-                if let Some(id) = self.dealt.get(at.row()).copied().flatten() {
-                    self.counting = Some((id, self.row_counting(id).unwrap_or(0)));
-                }
-            }
-            _ => {}
+            _ => return false,
+        }
+        if let Some(id) = self.chip_at(at) {
+            self.counting = Some(id);
+            self.show_uses(ed);
         }
         false
     }
@@ -222,57 +262,75 @@ impl Page for CountsPage {
     /// (Not the pointer's, while a count is being typed.)
     fn shown(&self, focus: Option<Key>, pointed: Option<Key>) -> Option<Key> {
         match focus.map(|k| k.id) {
-            Some(Control::EditUsed | Control::EditSecond) => focus,
+            Some(Control::LibUsed | Control::LibSecond) => focus,
             _ => pointed.or(focus),
         }
     }
 
-    fn detail(&self, ed: &Editor, at: Key) -> Option<Detail> {
-        Some(chip_detail(ed.lang, ed.model, self.chip_at(at)?))
+    fn detail(&self, _ed: &Editor, _at: Key) -> Option<Detail> {
+        None
     }
 
-    /// (The counts of the chip the focus is on, to type.)
-    fn aside(&self, ed: &Editor, _shown: Option<Key>, view: &EditView) {
-        let Some(id) = ed.focus.and_then(|at| self.chip_at(at)) else {
-            view.set_counting(false);
-            return;
-        };
-        let (used, second) = counts(ed.model, id);
-        view.set_counting(true);
-        view.set_used(used.to_string().into());
-        view.set_has_second(second.is_some());
-        view.set_second(second.unwrap_or(0).to_string().into());
+    fn aside(&self, ed: &Editor, shown: Option<Key>, _view: &EditView) {
+        let id = shown.and_then(|at| self.chip_at(at));
+        let detail = id.map(|id| describe(ed.lang, ed.model, id, chip_cell(ed.lang, ed.model, id)));
+        ed.auto_battle.set_detail(detail.unwrap_or_default());
+    }
+
+    fn acts(&self, _ed: &Editor, _at: Key) -> RowActs {
+        no_acts()
     }
 
     fn hints(&self, ed: &Editor) -> Hints {
         let lang = ed.lang;
-        let counted = [Control::EditRight, Control::EditUsed, Control::EditSecond];
+        let counted = [Control::LibRows, Control::LibUsed, Control::LibSecond];
         if !counted.into_iter().any(|id| ed.on(id)) {
             return Hints::Row(crate::edit::row_hints(self, ed));
         }
         let mut out = vec![(Keys::LeftRight, t!(lang, "hint-count"))];
-        if ed.on(Control::EditRight) {
+        if ed.on(Control::LibRows) {
             out.push((Keys::Enter, t!(lang, "hint-type-count")));
         }
         out.push((Keys::Edit(EditKey::Remove), t!(lang, "hint-zero")));
         Hints::Row(out)
     }
 
-    fn activate(&mut self, _ed: &Editor, at: Key) -> Vec<Do> {
+    fn does(&self, ed: &Editor, at: Key) -> Option<String> {
+        (at.id == Control::PlacesPlace).then(|| t!(ed.lang, "edit-library"))
+    }
+
+    fn activate(&mut self, ed: &Editor, at: Key) -> Vec<Do> {
         match at.id {
-            Control::EditLeft => {
-                let row = self.dealt.get(at.row()).copied().flatten();
-                let row = row.and_then(|id| self.row_counting(id));
-                row.map(|row| Do::Focus(Key::new(Control::EditRight, row as i32)))
-                    .into_iter()
-                    .collect()
-            }
-            Control::EditRight => {
-                let Some(&id) = self.entries.get(at.row()) else {
-                    return vec![];
+            // The keys go on to the chip in the library, and a phone's
+            // opens. The pointer goes there by itself.
+            Control::PlacesPlace => {
+                let counted = self.chip_at(at).and_then(|id| self.row_counting(id));
+                let row = counted.unwrap_or(self.row).min(self.entries.len().saturating_sub(1));
+                let library = match self.entries.is_empty() {
+                    true => Key::new(Control::LibSearch, 0),
+                    false => Key::new(Control::LibRows, row as i32),
                 };
-                self.counting = Some((id, at.row()));
-                vec![Do::Focus(Key::new(Control::EditUsed, 0))]
+                match (ed.upright, ed.keys) {
+                    (true, _) => vec![Do::Library(Some(library))],
+                    (false, true) => vec![Do::Focus(library)],
+                    (false, false) => vec![],
+                }
+            }
+            Control::LibRows if ed.keys => vec![Do::Focus(Key::new(Control::LibUsed, 0))],
+            // (The buttons, in a row: one fewer and one more of each count.)
+            Control::LibStep => {
+                let by = if at.index % 2 == 0 { -1 } else { 1 };
+                let id = self.counting;
+                id.map_or(vec![], |id| CountsPage::stepped(ed, id, at.index >= 2, by))
+            }
+            Control::Clear => {
+                self.place = 0;
+                let clear = Edit::AutoBattleData(AutoBattleDataEdit::ClearAll);
+                vec![
+                    Do::Edit(clear),
+                    Do::Library(None),
+                    Do::Focus(Key::new(Control::PlacesPlace, 0)),
+                ]
             }
             _ => vec![],
         }
@@ -280,52 +338,62 @@ impl Page for CountsPage {
 
     /// (Delete: the chip's uses are none.)
     fn key(&mut self, ed: &Editor, key: EditKey) -> Option<Vec<Do>> {
-        let at = ed.focus?;
-        if key != EditKey::Remove || ![Control::EditRight, Control::EditUsed, Control::EditSecond].contains(&at.id) {
-            return None;
+        let at = ed.focus.filter(|_| key == EditKey::Remove)?;
+        let id = self.chip_at(at)?;
+        let mut done = vec![Do::Edit(set_used(id, 0))];
+        if counts(ed.model, id).1.is_some() {
+            done.push(Do::Edit(set_second(id, 0)));
         }
-        let id = self.chip_at(at);
-        Some(id.map_or(vec![], |id| {
-            vec![Do::Edit(set_used(id, 0)), Do::Edit(set_second(id, 0))]
-        }))
+        Some(done)
     }
 
+    /// Left and right on a chip's uses: one fewer, or one more.
     fn go(&mut self, ed: &Editor, dir: Direction) -> Option<Vec<Do>> {
-        match dir {
-            Direction::Left => self.step(ed, -1),
-            Direction::Right => self.step(ed, 1),
-            Direction::Up | Direction::Down => None,
-        }
+        let by = match dir {
+            Direction::Left => -1,
+            Direction::Right => 1,
+            Direction::Up | Direction::Down => return None,
+        };
+        let at = ed.focus?;
+        let second = match at.id {
+            Control::LibRows | Control::LibUsed => false,
+            Control::LibSecond => true,
+            _ => return None,
+        };
+        Some(CountsPage::stepped(ed, self.chip_at(at)?, second, by))
     }
 
-    /// (From a chip's counts, back to the chip: on a phone, the deck's, if
-    /// the deck shows.)
+    /// (From a chip's counts, back to the chip.)
     fn escape(&mut self, ed: &Editor) -> Option<Vec<Do>> {
-        if !ed.on(Control::EditUsed) && !ed.on(Control::EditSecond) {
+        if !ed.on(Control::LibUsed) && !ed.on(Control::LibSecond) {
             return None;
         }
-        let (id, row) = self.counting.unzip();
-        let to = match ed.phone && !ed.adding {
-            true => {
-                let row = self.dealt.iter().position(|dealt| *dealt == id);
-                Key::new(Control::EditLeft, row.unwrap_or(0) as i32)
-            }
-            false => Key::new(Control::EditRight, row.unwrap_or(0) as i32),
-        };
-        Some(vec![Do::Focus(to)])
+        let row = self.counting.and_then(|id| self.row_counting(id));
+        let row = row.unwrap_or(0) as i32;
+        Some(vec![Do::Focus(Key::new(Control::LibRows, row))])
+    }
+
+    fn home(&mut self, ed: &Editor) -> Option<Key> {
+        (!ed.on(Control::PlacesPlace)).then(|| Key::new(Control::PlacesPlace, self.place as i32))
     }
 
     fn clear(&mut self, _ed: &Editor) -> Option<Edit> {
         Some(Edit::AutoBattleData(AutoBattleDataEdit::ClearAll))
     }
 
+    fn leave(&mut self) -> Vec<Edit> {
+        self.place = 0;
+        self.row = 0;
+        vec![]
+    }
+
     fn typed(&mut self, _ed: &Editor, field: Control, text: &str) -> Vec<Do> {
-        let Some((id, _)) = self.counting else {
+        let Some(id) = self.counting else {
             return vec![];
         };
         let count = parse_count(text);
         vec![Do::Edit(match field {
-            Control::EditUsed => set_used(id, count),
+            Control::LibUsed => set_used(id, count),
             _ => set_second(id, count),
         })]
     }
