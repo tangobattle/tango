@@ -61,7 +61,11 @@ export struct RowActs {
 }
 
 export global EditView {
-    in property <string> title;
+    // The save's name, a field that renames it once it is saved; and whether
+    // it can't have the name typed (`message` says why).
+    in property <string> name;
+    in property <bool> name-wrong;
+    in property <bool> can-rename;
     in property <[Tab]> tabs;
     in property <int> tab;
     // (None of the shared ones: the game's own, which its `SaveEdit` shows.)

@@ -53,7 +53,6 @@ impl Control {
             | C::SaveChoose
             | C::SaveEdit
             | C::SaveMenu
-            | C::SaveName
             | C::SaveNew
             | C::Patch
             | C::PatchFetch
@@ -94,6 +93,7 @@ impl Control {
             | C::Form
             | C::FormsAll
             | C::FormsNone
+            | C::EditName
             | C::EditRight
             | C::EditSave
             | C::EditSearch

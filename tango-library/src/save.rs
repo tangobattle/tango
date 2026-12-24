@@ -302,15 +302,21 @@ pub fn duplicate(storage: &dyn Storage, src: &Path, new_stem: &str) -> Result<Pa
 /// Rename `src` to use `new_stem` (extension preserved). Renaming to the
 /// same name is a no-op; any other existing destination is refused.
 pub fn rename(storage: &dyn Storage, src: &Path, new_stem: &str) -> Result<PathBuf, Error> {
+    let dst = renamed(storage, src, new_stem)?;
+    if dst != src {
+        storage.rename(src, &dst)?;
+    }
+    Ok(dst)
+}
+
+/// Where `src` would be, renamed to `new_stem`: `src` itself if that is its
+/// name. Refuses what [`rename`] does.
+pub fn renamed(storage: &dyn Storage, src: &Path, new_stem: &str) -> Result<PathBuf, Error> {
     validate_stem(new_stem)?;
     let dst = sibling(src.parent().ok_or(Error::NoParent)?, src, new_stem);
-    if dst == src {
-        return Ok(dst);
-    }
-    if storage.is_file(&dst) {
+    if dst != src && storage.is_file(&dst) {
         return Err(Error::Exists);
     }
-    storage.rename(src, &dst)?;
     Ok(dst)
 }
 

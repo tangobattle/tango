@@ -13,10 +13,12 @@ use crate::library::STORAGE;
 use crate::nav::{Direction, Key};
 use crate::{games, t};
 use slint::ComponentHandle;
+use std::path::Path;
 use tango_gamesupport_common_dataview::model::{self, Edit, SaveModel};
 use tango_gamesupport_common_ui::edit::{self as pages, Do, EditKey, Editor, Hints, Keys, Landing, Page, Spot};
 use tango_gamesupport_common_ui::{rules, view, Choices, EditView, EditorTab, GameUi, RowAct, RowDrag, SheetView, Tab};
 use tango_gamesupport_common_ui::{NavicustView, PartyView};
+use tango_library::save;
 use tango_library::storage::Storage as _;
 use tango_ui::{Control, Drag, FactLine, Hint, PadButton, Part, PickRow, Screen, Shell, Theme};
 use tayne_battlenetwork::navicust::{cell_under, Pointer};
@@ -36,9 +38,16 @@ pub(super) struct Editing {
     adding: bool,
     message: String,
     changed: bool,
+    /// The save's name, as it is typed over the one its file has.
+    name: String,
+    file_name: String,
 }
 
 impl Editing {
+    fn renamed(&self) -> bool {
+        self.name.trim() != self.file_name
+    }
+
     fn tabs(&self) -> Vec<Tab> {
         self.pages.iter().map(|page| page.tab()).collect()
     }
@@ -98,6 +107,8 @@ impl App {
         let of = |&tab: &Tab| pages::page(model, game.as_ref(), tab);
         let pages: Vec<Box<dyn Page>> = tabs.iter().map(of).collect();
         drop(game);
+        let stem = model.save_path.file_stem();
+        let name = stem.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let main = pages.get(page).map_or(Control::EditLeft, |p| p.main(upright));
         self.editing = Some(Editing {
             pages,
@@ -109,6 +120,8 @@ impl App {
             adding: false,
             message: String::new(),
             changed: false,
+            file_name: name.clone(),
+            name,
         });
         self.close();
         self.screen = Screen::Edit;
@@ -202,6 +215,8 @@ impl App {
         }
         let focus = self.nav.focused().copied();
         let going = self.nav.going().map(|key| key.id);
+        let name_wrong = self.name_wrong();
+        let can_rename = !self.loadout_held();
         let (Some(editing), Some(model)) = (&mut self.editing, &mut self.library.model) else {
             return;
         };
@@ -227,7 +242,9 @@ impl App {
         }
         let view = self.ui.global::<EditView>();
         view.set_adding(adding);
-        view.set_title(crate::library::save_name(&self.config, &model.save_path).into());
+        view.set_name(editing.name.as_str().into());
+        view.set_name_wrong(name_wrong.is_some());
+        view.set_can_rename(can_rename);
         view.set_face(build_view::face(model).into());
         view.set_game(game.key().into());
         let broken = view::broken(model, game.as_ref());
@@ -246,9 +263,11 @@ impl App {
         let files = game.files(&lang);
         view.set_can_file(files.as_ref().is_some_and(|files| files.rows.len() > 1));
         view.set_file(files.map(|files| files.now()).unwrap_or_default().into());
-        view.set_changed(editing.changed);
-        view.set_legal(broken.is_empty());
-        view.set_message(editing.message.as_str().into());
+        view.set_changed(editing.changed || editing.renamed());
+        view.set_legal(broken.is_empty() && name_wrong.is_none());
+        // (Why it can't have its name stays said until it can.)
+        let message = name_wrong.as_deref().unwrap_or(&editing.message);
+        view.set_message(message.into());
         view.set_search(editing.search.as_str().into());
         let ed = Editor {
             lang: &lang,
@@ -752,8 +771,9 @@ impl App {
         for edit in back {
             self.apply(edit);
         }
+        let named = self.name_wrong().is_none();
         let Some(model) = &mut self.library.model else { return };
-        if !build_view::broken(model).is_empty() {
+        if !named || !build_view::broken(model).is_empty() {
             self.show_edit();
             return;
         }
@@ -768,6 +788,17 @@ impl App {
             return;
         }
         log::info!("saved edited save: {}", path.display());
+        if let Err(e) = self.rename_edited(&path) {
+            log::error!("the save wasn't renamed: {e}");
+            // (What was changed in it is saved.)
+            if let Some(editing) = &mut self.editing {
+                editing.changed = false;
+            }
+            self.say(self.explain(&e));
+            self.show_edit();
+            return;
+        }
+        let Some(model) = &self.library.model else { return };
         let snapshot = tango_gamesupport_common_dataview::model::session_sram(model.save.as_ref());
         self.leave_edit();
         // (Ready over the save as it was: ready again over it as it is.)
@@ -779,9 +810,42 @@ impl App {
         self.rescan();
     }
 
+    /// The save's file given the name typed for it, if it is another.
+    fn rename_edited(&mut self, path: &Path) -> Result<(), save::Error> {
+        let Some(name) = self.editing.as_ref().filter(|e| e.renamed()).map(|e| e.name.trim()) else {
+            return Ok(());
+        };
+        let path = save::rename(&STORAGE, path, name)?;
+        log::info!("renamed the save: {}", path.display());
+        if let Some(model) = &mut self.library.model {
+            model.save_path = path.clone();
+        }
+        self.library.selection.follow_save_file(path);
+        self.library.selection.persist(&mut self.config.library);
+        self.config.save(&STORAGE);
+        Ok(())
+    }
+
+    /// Why the save can't have the name typed for it.
+    fn name_wrong(&self) -> Option<String> {
+        let editing = self.editing.as_ref().filter(|e| e.renamed())?;
+        let path = &self.library.model.as_ref()?.save_path;
+        let wrong = save::renamed(&STORAGE, path, editing.name.trim()).err()?;
+        Some(self.explain(&wrong))
+    }
+
+    /// The save's name, typed: its file has it once the save is saved.
+    pub(super) fn name_edited_save(&mut self, text: String) {
+        if let Some(editing) = &mut self.editing {
+            editing.name = text;
+            editing.message.clear();
+        }
+        self.show_edit();
+    }
+
     /// Cancel: what was changed asked about, then forgotten.
     pub(super) fn cancel_edit(&mut self) {
-        let changed = self.editing.as_ref().is_some_and(|e| e.changed);
+        let changed = self.editing.as_ref().is_some_and(|e| e.changed || e.renamed());
         if changed && !matches!(self.over, Over::Ask(_)) {
             self.ask_discard();
             return;

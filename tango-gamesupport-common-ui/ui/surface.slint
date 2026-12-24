@@ -2,7 +2,7 @@
 // and room under it for the pages the game puts in (its children), with the
 // pages that games share among them as parts of their own.
 
-import { Heading, TabBar, Theme, Tr } from "@tango_ui";
+import { Field, TabBar, Theme, Tr } from "@tango_ui";
 import { BuildControls, Control } from "@tango_ui";
 import { KeyCap, Picker } from "@tango_ui";
 import { BuildBody, BuildData, BuildHead } from "build.slint";
@@ -55,16 +55,26 @@ component Tabs inherits TabBar {
     chosen: EditView.tab;
 }
 
+// The save's name, which is typed over to rename it.
+component NameField inherits Field {
+    text: EditView.name;
+    placeholder: Tr.t("save-name-placeholder");
+    family: Theme.display;
+    face: 18px;
+    weight: 700;
+    worded: true;
+    error: EditView.name-wrong;
+    enabled: EditView.can-rename;
+    nav: Control.edit-name;
+}
+
 // The editor's head: the save's name, who it plays and the file played,
 // and its tabs, Q and W apart.
 component WideHead inherits Rectangle {
-    Heading {
+    NameField {
         x: 32px;
-        y: 22px;
-        width: parent.width - (EditView.can-file ? 612px : 420px);
-        text: EditView.title;
-        letter-spacing: 0px;
-        overflow: elide;
+        y: 18px;
+        width: min(420px, parent.width - 64px - 24px - (EditView.can-navi ? 300px : 0px) - (EditView.can-file ? 192px : 0px));
     }
 
     if EditView.can-file: Picker {
@@ -127,12 +137,8 @@ component PhoneSurface inherits Rectangle {
         width: root.wide;
         height: 40px;
         spacing: 8px;
-        Heading {
+        NameField {
             horizontal-stretch: 1;
-            text: EditView.title;
-            letter-spacing: 0px;
-            font-size: 18px;
-            vertical-alignment: center;
         }
 
         if EditView.can-file: Picker {
