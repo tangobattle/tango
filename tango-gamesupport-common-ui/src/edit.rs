@@ -4,13 +4,13 @@
 //! a row is, what a key or a click or a row let go does to the save.
 //!
 //! Each tab games share has its page beside its view; a game's own tab is
-//! edited on the two lists its [`OwnTab`](crate::OwnTab) fills
+//! edited on the two lists its [`OwnLists`](crate::OwnLists) fills
 //! ([`OwnPage`]).
 
 use crate::rows::{emblem, emblem_tint, list, navi_name};
 use crate::{auto_battle_data, cards, folder, navicust};
 use crate::{Choices, Detail, EditPage, EditRow, EditView, GameUi, Lists, NaviPlate, Row, RowActs};
-use crate::{FolderView, NavicustView};
+use crate::{FolderView, NavicustView, PatchCardsView};
 use crate::{State, Tab, Then};
 use slint::{Model as _, ModelRc, VecModel};
 use tango_gamesupport_common_dataview::model::{self, Edit, SaveModel};
@@ -61,6 +61,8 @@ pub struct Editor<'a> {
     pub navicust: NavicustView<'a>,
     /// And the folder's.
     pub folder: FolderView<'a>,
+    /// And the patch cards'.
+    pub patch_cards: PatchCardsView<'a>,
 }
 
 impl Editor<'_> {
@@ -270,12 +272,13 @@ pub fn editable(model: &mut SaveModel, tabs: Vec<Tab>) -> Vec<Tab> {
 }
 
 /// The page `tab` is edited on.
-pub fn page(model: &SaveModel, tab: Tab) -> Box<dyn Page> {
+pub fn page(model: &SaveModel, game: &dyn GameUi, tab: Tab) -> Box<dyn Page> {
     match tab {
         Tab::Navicust => Box::<navicust::edit::NavicustPage>::default(),
         Tab::Folder => Box::new(folder::edit::FolderPage::new(model)),
-        Tab::PatchCards => Box::<cards::edit::CardsPage>::default(),
+        Tab::PatchCards => Box::new(cards::edit::CardsPage::new(tab)),
         Tab::AutoBattleData => Box::<auto_battle_data::edit::CountsPage>::default(),
+        Tab::Own if game.cards().is_some() => Box::new(cards::edit::CardsPage::new(tab)),
         Tab::Own => Box::<OwnPage>::default(),
     }
 }
@@ -303,7 +306,13 @@ pub fn row_hints<P: Page + ?Sized>(page: &P, ed: &Editor) -> Vec<(Keys, String)>
     let acts = ed.focus.map(|at| page.acts(ed, at)).unwrap_or_else(no_acts);
     // (On a button, or a field, Enter is that.)
     let does = ed.focus.and_then(|at| page.does(ed, at));
-    let rows = [Control::EditLeft, Control::EditRight, Control::Slot, Control::LibRows];
+    let rows = [
+        Control::EditLeft,
+        Control::EditRight,
+        Control::Slot,
+        Control::Card,
+        Control::LibRows,
+    ];
     let on_row = rows.into_iter().any(|id| ed.on(id));
     let does = does.or_else(|| (!on_row).then(|| t!(lang, "hint-choose")));
     let mut out: Vec<(Keys, String)> = does.map(|does| (Keys::Enter, does)).into_iter().collect();
@@ -372,7 +381,7 @@ pub(crate) fn matches(search: &str) -> impl Fn(&str) -> bool {
 // ---- A game's own tab ----
 
 /// The page of the tab a game alone has, on the lists its
-/// [`OwnTab`](crate::OwnTab) fills.
+/// [`OwnLists`](crate::OwnLists) fills.
 #[derive(Default)]
 pub struct OwnPage {
     state: State,
@@ -409,11 +418,11 @@ impl Page for OwnPage {
     }
 
     fn sorts(&self, ed: &Editor) -> Vec<String> {
-        ed.game.own().map(|own| own.sorts(ed.lang)).unwrap_or_default()
+        ed.game.own_lists().map(|own| own.sorts(ed.lang)).unwrap_or_default()
     }
 
     fn show(&mut self, ed: &Editor, view: &EditView) {
-        let Some(own) = ed.game.own() else { return };
+        let Some(own) = ed.game.own_lists() else { return };
         view.set_page(match own.drawn() {
             true => EditPage::Own,
             false => EditPage::Lists,
@@ -427,7 +436,7 @@ impl Page for OwnPage {
         if at.id != Control::EditLeft {
             return false;
         }
-        let slot = ed.game.own().and_then(|own| own.slot_at(at.row()));
+        let slot = ed.game.own_lists().and_then(|own| own.slot_at(at.row()));
         let moved = slot.is_some() && slot != self.state.slot;
         if moved {
             self.state.slot = slot;
@@ -436,28 +445,25 @@ impl Page for OwnPage {
     }
 
     fn detail(&self, ed: &Editor, at: Key) -> Option<Detail> {
-        Some(ed.game.own()?.detail(ed.lang, row_of(at)?, &self.state))
+        Some(ed.game.own_lists()?.detail(ed.lang, row_of(at)?, &self.state))
     }
 
     fn acts(&self, ed: &Editor, at: Key) -> RowActs {
-        let Some(own) = ed.game.own().filter(|_| at.id == Control::EditLeft) else {
+        let Some(own) = ed.game.own_lists().filter(|_| at.id == Control::EditLeft) else {
             return no_acts();
         };
-        let switch = own.switch(at.row());
         RowActs {
-            switch: switch.is_some(),
-            is_on: switch.is_some_and(|(on, _)| on),
             remove: own.remove(at.row()).is_some(),
             ..acts_of(at)
         }
     }
 
     fn does(&self, ed: &Editor, at: Key) -> Option<String> {
-        Some(ed.game.own()?.enter_hint(ed.lang, row_of(at)?, &self.state))
+        Some(ed.game.own_lists()?.enter_hint(ed.lang, row_of(at)?, &self.state))
     }
 
     fn activate(&mut self, ed: &Editor, at: Key) -> Vec<Do> {
-        let (Some(own), Some(row)) = (ed.game.own(), row_of(at)) else {
+        let (Some(own), Some(row)) = (ed.game.own_lists(), row_of(at)) else {
             return vec![];
         };
         then(ed, own.enter(ed.lang, row, &mut self.state))
@@ -465,10 +471,9 @@ impl Page for OwnPage {
 
     fn key(&mut self, ed: &Editor, key: EditKey) -> Option<Vec<Do>> {
         let at = ed.focus.filter(|at| at.id == Control::EditLeft)?.row();
-        let own = ed.game.own()?;
+        let own = ed.game.own_lists()?;
         let edit = match key {
             EditKey::Remove => own.remove(at),
-            EditKey::Regular => own.switch(at).map(|(_, edit)| edit),
             _ => return None,
         };
         Some(edit.map(Do::Edit).into_iter().collect())
@@ -478,7 +483,7 @@ impl Page for OwnPage {
         if ed.on(Control::EditLeft) {
             return None;
         }
-        let row = ed.game.own().map_or(0, |own| own.back(&mut self.state));
+        let row = ed.game.own_lists().map_or(0, |own| own.back(&mut self.state));
         Some(Key::new(Control::EditLeft, row as i32))
     }
 
@@ -488,18 +493,18 @@ impl Page for OwnPage {
 
     fn lands(&self, ed: &Editor, from: Key, onto: usize) -> Option<Landing> {
         let row = row_of(from)?;
-        ed.game.own()?.lands(row, onto, &self.state).map(Landing::On)
+        ed.game.own_lists()?.lands(row, onto, &self.state).map(Landing::On)
     }
 
     fn dropped(&mut self, ed: &Editor, from: Key, to: Landing) -> Vec<Do> {
-        let (Some(own), Some(row), Landing::On(onto)) = (ed.game.own(), row_of(from), to) else {
+        let (Some(own), Some(row), Landing::On(onto)) = (ed.game.own_lists(), row_of(from), to) else {
             return vec![];
         };
         then(ed, own.dropped(ed.lang, row, onto, &mut self.state))
     }
 
     fn clear(&mut self, ed: &Editor) -> Option<Edit> {
-        Some(ed.game.own()?.clear(&mut self.state))
+        Some(ed.game.own_lists()?.clear(&mut self.state))
     }
 
     fn leave(&mut self) -> Vec<Edit> {

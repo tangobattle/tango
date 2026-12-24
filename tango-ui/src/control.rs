@@ -101,18 +101,21 @@ impl Control {
             | C::Drag
             | C::OpenPrograms
             | C::Remove
+            | C::Card
             | C::Slot
             | C::Turn
             | C::TurnBack => Part::Edit,
             C::Programs | C::ProgramsClose | C::ProgramsSearch => Part::Programs,
             C::LibClose
             | C::LibDirection
+            | C::LibDown
             | C::LibRegular
             | C::LibRemove
             | C::LibRows
             | C::LibSearch
             | C::LibSort
-            | C::LibTag => Part::Library,
+            | C::LibTag
+            | C::LibUp => Part::Library,
             C::PatchesAction
             | C::PatchesFavorite
             | C::PatchesFilter

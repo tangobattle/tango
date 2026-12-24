@@ -22,7 +22,7 @@ pub mod view;
 pub mod words;
 
 mod auto_battle_data;
-mod cards;
+pub mod cards;
 mod folder;
 mod navicust;
 
@@ -94,6 +94,17 @@ pub trait GameUi {
         None
     }
 
+    /// The lists that tab is edited on, if it is.
+    fn own_lists(&self) -> Option<&dyn OwnLists> {
+        None
+    }
+
+    /// The game's patch cards, where they aren't the list BN5 and BN6 have:
+    /// its own tab is edited on their page.
+    fn cards(&self) -> Option<&dyn cards::edit::Cards> {
+        None
+    }
+
     /// Who the save plays, where that isn't the navi the shared view has.
     fn identity(&self, _lang: &LanguageIdentifier) -> Option<Identity> {
         None
@@ -112,21 +123,13 @@ pub trait GameUi {
 }
 
 /// A tab a game's saves have and no other's do ([`Tab::Own`]): what the
-/// shared views can't fill. It is edited on two lists ([`edit::OwnPage`]):
-/// what the save has, on the left, and what it could have, on the right.
+/// shared views can't fill.
 pub trait OwnTab {
     fn title(&self, lang: &LanguageIdentifier) -> String;
 
     // ---- The build, to look at ----
 
     fn show(&self, lang: &LanguageIdentifier, data: &mut BuildData);
-
-    /// Whether the editor's page for the tab is the game's own markup, on
-    /// `EditPage.own` (and the build view's, where [`OwnTab::show`] says
-    /// so). If not, it is the lists that games share.
-    fn drawn(&self) -> bool {
-        false
-    }
 
     /// The tab as it is copied.
     fn text(&self, lang: &LanguageIdentifier) -> String;
@@ -136,13 +139,22 @@ pub trait OwnTab {
 
     /// What does, a line each.
     fn problems(&self, lang: &LanguageIdentifier) -> Vec<String>;
+}
 
-    // ---- The build, edited ----
+/// A game's own tab, edited on two lists ([`edit::OwnPage`]): what the save
+/// has, on the left, and what it could have, on the right.
+pub trait OwnLists {
+    /// Whether the editor's page for the tab is the game's own markup, on
+    /// `EditPage.own` (and the build view's, where [`OwnTab::show`] says
+    /// so). If not, it is the lists that games share.
+    fn drawn(&self) -> bool {
+        false
+    }
 
     /// What the list on the right can be sorted by, the first to begin with.
     fn sorts(&self, lang: &LanguageIdentifier) -> Vec<String>;
 
-    /// Both lists, the one on the right sorted by [`OwnTab::sorts`]' `sort`
+    /// Both lists, the one on the right sorted by [`OwnLists::sorts`]' `sort`
     /// and with only what `search` finds.
     fn lists(&self, lang: &LanguageIdentifier, sort: usize, search: &str, state: &mut State) -> Lists;
 
@@ -156,12 +168,6 @@ pub trait OwnTab {
     /// nothing.
     fn remove(&self, at: usize) -> Option<Edit>;
 
-    /// Whether what row `at` of the left list holds is on, and the edit that
-    /// turns it the other way; nothing, if it can't be.
-    fn switch(&self, _at: usize) -> Option<(bool, Edit)> {
-        None
-    }
-
     /// The row of the left list that would take row `from`, of either list,
     /// dragged onto row `onto` of the left one; nothing, if none would.
     fn lands(&self, _from: Row, _onto: usize, _state: &State) -> Option<usize> {
@@ -169,7 +175,7 @@ pub trait OwnTab {
     }
 
     /// Row `from` let go on row `onto` of the left list, which
-    /// [`OwnTab::lands`] says takes it.
+    /// [`OwnLists::lands`] says takes it.
     fn dropped(&self, _lang: &LanguageIdentifier, _from: Row, _onto: usize, _state: &mut State) -> Then {
         Then::Nothing
     }

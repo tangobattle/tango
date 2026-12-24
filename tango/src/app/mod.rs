@@ -2097,7 +2097,7 @@ fn wire(app: &Rc<RefCell<App>>) {
     let me = Rc::downgrade(app);
     nav.on_hover(move |id, index, on| {
         with(&me, move |app| {
-            if matches!(id, Control::Programs | Control::Slot | Control::LibRows) {
+            if matches!(id, Control::Programs | Control::Slot | Control::Card | Control::LibRows) {
                 app.edit_hovered(id, index, on);
             }
         })

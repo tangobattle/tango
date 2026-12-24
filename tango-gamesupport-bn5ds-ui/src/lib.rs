@@ -15,7 +15,7 @@ use tango_gamesupport_common_dataview::model::edit::GameEdit;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
 use tango_gamesupport_common_ui::rows::{self, navi_name};
 use tango_gamesupport_common_ui::{
-    shared_tabs, words, Choices, Detail, GameUi, Identity, Lists, OwnTab, Row, State, Tab, Then,
+    shared_tabs, words, Choices, Detail, GameUi, Identity, Lists, OwnLists, OwnTab, Row, State, Tab, Then,
 };
 use tango_gamesupport_common_ui::{BuildData, BuildLine, EditRow};
 use tango_i18n::t;
@@ -300,6 +300,10 @@ impl GameUi for Party<'_> {
         Some(self)
     }
 
+    fn own_lists(&self) -> Option<&dyn OwnLists> {
+        Some(self)
+    }
+
     /// Always MegaMan: what is said is who he is crossed with, and whose
     /// team he leads.
     fn identity(&self, lang: &LanguageIdentifier) -> Option<Identity> {
@@ -340,10 +344,6 @@ impl OwnTab for Party<'_> {
         t!(lang, "save-tab-party")
     }
 
-    fn drawn(&self) -> bool {
-        true
-    }
-
     fn show(&self, lang: &LanguageIdentifier, data: &mut BuildData) {
         rows::lines(data, vec![], self.lines(lang, 0), self.lines(lang, 1));
     }
@@ -380,6 +380,12 @@ impl OwnTab for Party<'_> {
                 words::said(lang, &subject, reason(lang, self.cost(v.program), v.kind))
             })
             .collect()
+    }
+}
+
+impl OwnLists for Party<'_> {
+    fn drawn(&self) -> bool {
+        true
     }
 
     fn sorts(&self, lang: &LanguageIdentifier) -> Vec<String> {

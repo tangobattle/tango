@@ -8,8 +8,9 @@ use tango_gamesupport_bn4_dataview::edit::PatchCard4Edit;
 use tango_gamesupport_bn4_dataview::rom::{Assets, PatchCard4Info};
 use tango_gamesupport_bn4_dataview::save::Save;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
-use tango_gamesupport_common_ui::{rows, shared_tabs, words, Detail, GameUi, Lists, OwnTab, Row, State, Tab, Then};
-use tango_gamesupport_common_ui::{BuildData, CardRow, EditRow};
+use tango_gamesupport_common_ui::cards::edit::{Card, Cards, Effect, Held};
+use tango_gamesupport_common_ui::{rows, shared_tabs, words, GameUi, OwnTab, Tab};
+use tango_gamesupport_common_ui::{BuildData, CardRow};
 use tango_i18n::t;
 use unic_langid::LanguageIdentifier;
 
@@ -102,6 +103,10 @@ impl GameUi for ModCards<'_> {
     fn own(&self) -> Option<&dyn OwnTab> {
         Some(self)
     }
+
+    fn cards(&self) -> Option<&dyn Cards> {
+        Some(self)
+    }
 }
 
 impl OwnTab for ModCards<'_> {
@@ -151,149 +156,77 @@ impl OwnTab for ModCards<'_> {
             .map(|v| words::said(lang, &self.name(v.id), reason(lang, v.slot, v.kind)))
             .collect()
     }
+}
 
-    fn sorts(&self, lang: &LanguageIdentifier) -> Vec<String> {
-        vec![t!(lang, "folder-sort-id"), t!(lang, "folder-sort-name")]
+impl Cards for ModCards<'_> {
+    fn slots(&self) -> &'static [&'static str] {
+        &SLOTS
     }
 
-    fn lists(&self, lang: &LanguageIdentifier, sort: usize, search: &str, state: &mut State) -> Lists {
-        let bad = self.bad();
-        let view = self.save.view_patch_card4s();
-        let cards: Vec<_> = (0..SLOTS.len()).map(|slot| view.patch_card(slot)).collect();
-        let left = SLOTS.iter().zip(&cards).enumerate().map(|(slot, (label, card))| {
-            let info = card.as_ref().and_then(|c| self.assets.patch_card4(c.id));
-            EditRow {
-                place: (*label).into(),
-                name: match card {
-                    Some(card) => self.name(card.id),
-                    None => t!(lang, "patch-card4-none"),
-                }
-                .into(),
-                side: info.map(|i| self.effect(lang, &i)).unwrap_or_default().into(),
-                note: match card {
-                    Some(c) if !c.enabled => t!(lang, "edit-off"),
-                    _ => String::new(),
-                }
-                .into(),
-                off: !card.as_ref().is_some_and(|c| c.enabled),
-                bad: bad.contains(&slot),
-                ..Default::default()
-            }
-        });
+    fn held(&self) -> Vec<Option<Held>> {
+        let cards = self.save.view_patch_card4s();
+        let held = |slot| {
+            let card = cards.patch_card(slot)?;
+            Some(Held {
+                id: card.id,
+                enabled: card.enabled,
+            })
+        };
+        (0..SLOTS.len()).map(held).collect()
+    }
 
-        // Every card, by the slot it goes in.
-        let search = search.to_lowercase();
-        let mut all: Vec<(usize, PatchCard4Info)> = (0..self.assets.num_patch_card4s())
-            .filter_map(|id| Some((id, self.assets.patch_card4(id)?)))
-            .filter(|(_, info)| (info.slot as usize) < SLOTS.len())
-            .filter(|(id, info)| search.is_empty() || name_of(info, *id).to_lowercase().contains(&search))
+    /// (By the slot they go in, and in each by their numbers.)
+    fn all(&self) -> Vec<usize> {
+        let slot = |id: usize| Some(self.assets.patch_card4(id)?.slot as usize).filter(|&slot| slot < SLOTS.len());
+        let mut all: Vec<(usize, usize)> = (0..self.assets.num_patch_card4s())
+            .filter_map(|id| Some((slot(id)?, id)))
             .collect();
-        match sort {
-            1 => all.sort_by_key(|(id, info)| (name_of(info, *id), *id)),
-            _ => all.sort_by_key(|(id, info)| (info.slot, *id)),
-        }
-        let right = all.iter().map(|(id, info)| {
-            let slot = info.slot as usize;
-            EditRow {
-                place: SLOTS[slot].into(),
-                name: format!("{id:03} {}", name_of(info, *id)).into(),
-                side: self.effect(lang, info).into(),
-                // (The one in now.)
-                picked: cards[slot].as_ref().is_some_and(|c| c.id == *id),
-                ..Default::default()
-            }
+        all.sort_unstable();
+        all.into_iter().map(|(_, id)| id).collect()
+    }
+
+    fn card(&self, lang: &LanguageIdentifier, id: usize) -> Card {
+        let info = self.assets.patch_card4(id);
+        let does = info.as_ref().map(|info| Effect {
+            text: self.effect(lang, info),
+            bug: false,
         });
-        state.offered = all.iter().map(|(id, _)| *id).collect();
-        let filled = cards.iter().flatten().count();
-        Lists {
-            left: left.collect(),
-            left_title: self.title(lang),
-            left_count: t!(lang, "patch-card-edit-count", count = filled as i64),
-            right: right.collect(),
-            right_title: t!(lang, "edit-cards"),
-            ..Default::default()
-        }
-    }
-
-    fn detail(&self, lang: &LanguageIdentifier, row: Row, state: &State) -> Detail {
-        let id = match row {
-            Row::Left(slot) => match self.save.view_patch_card4s().patch_card(slot) {
-                Some(card) => card.id,
-                None => {
-                    return Detail {
-                        name: t!(lang, "patch-card4-none"),
-                        ..Default::default()
-                    }
-                }
-            },
-            Row::Right(at) => match state.offered.get(at) {
-                Some(id) => *id,
-                None => return Detail::default(),
-            },
-        };
-        let mut detail = Detail {
+        let bugs = info.as_ref().map(|info| info.bugs.iter()).into_iter().flatten();
+        let bugs = bugs.map(|bug| Effect {
+            text: effects::bug(lang, *bug),
+            bug: true,
+        });
+        Card {
+            number: format!("{id:03}"),
             name: self.name(id),
-            ..Default::default()
-        };
-        if let Some(info) = self.assets.patch_card4(id) {
-            let bugs = info.bugs.iter().map(|b| effects::bug(lang, *b));
-            let lines: Vec<String> = std::iter::once(self.effect(lang, &info)).chain(bugs).collect();
-            detail.text = lines.join("\n");
-            let slot = SLOTS.get(info.slot as usize).copied().unwrap_or("?");
-            detail.facts = vec![(t!(lang, "edit-slot"), slot.to_string())];
-        }
-        if let Row::Left(slot) = row {
-            let bad = patch_card4_violations(self.save, self.assets).into_iter();
-            let bad = bad.filter(|v| v.slot == slot);
-            detail.wrong = bad.map(|v| reason(lang, slot, v.kind)).collect();
-        }
-        detail
-    }
-
-    fn enter(&self, _lang: &LanguageIdentifier, row: Row, state: &mut State) -> Then {
-        match row {
-            // (To the cards that go in this slot.)
-            Row::Left(slot) => {
-                let goes_in = |id: &usize| self.assets.patch_card4(*id).is_some_and(|c| c.slot as usize == slot);
-                Then::Right(state.offered.iter().position(goes_in).unwrap_or(0))
-            }
-            Row::Right(at) => match state.offered.get(at) {
-                Some(id) => Then::Edit(vec![edit(PatchCard4Edit::AddCard { id: *id })], None),
-                None => Then::Nothing,
-            },
+            mb: None,
+            slot: info.as_ref().map(|info| info.slot as usize),
+            effects: does.into_iter().chain(bugs).collect(),
         }
     }
 
-    /// A card goes in its own slot, wherever it is let go.
-    fn lands(&self, from: Row, _onto: usize, state: &State) -> Option<usize> {
-        match from {
-            Row::Right(at) => Some(self.assets.patch_card4(*state.offered.get(at)?)?.slot as usize),
-            Row::Left(_) => None,
-        }
+    fn wrong(&self, lang: &LanguageIdentifier, slot: usize) -> Vec<String> {
+        let found = patch_card4_violations(self.save, self.assets).into_iter();
+        found
+            .filter(|v| v.slot == slot)
+            .map(|v| reason(lang, slot, v.kind))
+            .collect()
     }
 
-    fn dropped(&self, lang: &LanguageIdentifier, from: Row, _onto: usize, state: &mut State) -> Then {
-        self.enter(lang, from, state)
+    fn put(&self, id: usize) -> Edit {
+        edit(PatchCard4Edit::AddCard { id })
     }
 
-    fn remove(&self, slot: usize) -> Option<Edit> {
+    fn remove(&self, slot: usize) -> Edit {
+        edit(PatchCard4Edit::RemoveCard { slot })
+    }
+
+    fn switch(&self, slot: usize) -> Option<Edit> {
         self.save.view_patch_card4s().patch_card(slot)?;
-        Some(edit(PatchCard4Edit::RemoveCard { slot }))
+        Some(edit(PatchCard4Edit::ToggleCard { slot }))
     }
 
-    fn switch(&self, slot: usize) -> Option<(bool, Edit)> {
-        let card = self.save.view_patch_card4s().patch_card(slot)?;
-        Some((card.enabled, edit(PatchCard4Edit::ToggleCard { slot })))
-    }
-
-    fn clear(&self, _state: &mut State) -> Edit {
+    fn clear(&self) -> Edit {
         edit(PatchCard4Edit::ClearAll)
-    }
-
-    fn enter_hint(&self, lang: &LanguageIdentifier, row: Row, _state: &State) -> String {
-        match row {
-            Row::Left(_) => t!(lang, "hint-replace"),
-            Row::Right(_) => t!(lang, "hint-put-in"),
-        }
     }
 }

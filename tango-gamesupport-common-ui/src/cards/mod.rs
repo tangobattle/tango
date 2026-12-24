@@ -1,7 +1,7 @@
 //! BN5's and BN6's patch cards: a list, in order, of cards with their
 //! parameters and abilities, and the MB they take of what the game allows.
 
-pub(crate) mod edit;
+pub mod edit;
 
 use crate::rows::{self, list};
 use crate::{BuildCount, BuildData, CardEffect, CardRow};

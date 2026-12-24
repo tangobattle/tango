@@ -36,9 +36,9 @@ export global Layout {
 }
 
 export global Words {
-    // (The NaviCust's effects, which Tango doesn't work out.)
+    // Things in a row, the first few: a phone's line has no room for more.
     public pure function join(items: [string]) -> string {
-        return "";
+        return items.length == 0 ? "" : items.length == 1 ? items[0] : items.length == 2 ? items[0] + ", " + items[1] : items.length == 3 ? items[0] + ", " + items[1] + ", " + items[2] : items[0] + ", " + items[1] + ", " + items[2] + ", …";
     }
     // A library's.
     out property <string> library: Tr.t("edit-library");
@@ -55,6 +55,22 @@ export global Words {
     out property <string> tag: Tr.t("hint-tag");
     public pure function folder-count(kind: int) -> string {
         return kind == 0 ? Tr.t("folder-count-chips") : kind == 1 ? Tr.t("folder-count-navi") : kind == 2 ? Tr.t("folder-count-mega") : kind == 3 ? Tr.t("folder-count-giga") : kind == 4 ? Tr.t("folder-count-dark") : kind == 5 ? Tr.t("folder-count-regular") : Tr.t("folder-count-tag");
+    }
+    // The patch cards'; their sorts, by their places in their page's
+    // (`cards::edit::SORTS`).
+    out property <string> patch-cards: Tr.t("save-tab-patch-cards");
+    out property <string> search-patch-cards: Tr.t("edit-search");
+    out property <[string]> patch-card-sorts: [Tr.t("patch-card-sort-id"), Tr.t("patch-card-sort-name"), Tr.t("patch-card-sort-mb")];
+    out property <[string]> patch-card-slot-sorts: [Tr.t("patch-card-sort-id"), Tr.t("patch-card-sort-name"), Tr.t("edit-slot")];
+    out property <string> cards: Tr.t("edit-cards");
+    out property <string> megabytes: Tr.t("patch-card-sort-mb");
+    out property <string> slots: Tr.t("edit-slots");
+    out property <string> empty: Tr.t("edit-empty");
+    out property <string> empty-slot: Tr.t("hint-remove");
+    out property <string> move-up: Tr.t("edit-up");
+    out property <string> move-down: Tr.t("edit-down");
+    public pure function numbered(number: string) -> string {
+        return "#" + number;
     }
     // The NaviCust's.
     out property <string> navicust: Tr.t("navicust-edit-grid");
@@ -76,10 +92,10 @@ export global Words {
     out property <string> uncompress: Tr.t("navicust-edit-uncompress");
     out property <string> compressed: Tr.t("navicust-compressed");
     out property <string> uncompressed: Tr.t("navicust-uncompressed");
-    // (Never shown: no rules here hold a program back, and the effects and
-    // the bugs aren't said.)
+    // (Never shown: no rules here hold a program back.)
     out property <string> not-allowed: "";
-    out property <string> effects: "";
-    out property <string> bugs: "";
-    out property <string> none: "";
+    // What the cards add up to.
+    out property <string> effects: Tr.t("edit-effects");
+    out property <string> bugs: Tr.t("edit-bugs");
+    out property <string> none: Tr.t("patch-card4-none");
 }

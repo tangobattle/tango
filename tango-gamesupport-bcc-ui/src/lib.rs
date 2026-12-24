@@ -12,7 +12,7 @@ use tango_gamesupport_common_dataview::save::{Chip, ChipCode};
 use tango_gamesupport_common_ui::rows::{chip_detail, chip_line, chip_name, list};
 use tango_gamesupport_common_ui::words::{grouped, named, said};
 use tango_gamesupport_common_ui::{BuildCount, BuildData, BuildLine, BuildPage, EditRow};
-use tango_gamesupport_common_ui::{Detail, GameUi, Lists, OwnTab, Row, State, Tab, Then};
+use tango_gamesupport_common_ui::{Detail, GameUi, Lists, OwnLists, OwnTab, Row, State, Tab, Then};
 use tango_i18n::t;
 use unic_langid::LanguageIdentifier;
 
@@ -204,6 +204,10 @@ impl GameUi for ProgramDeck<'_> {
     fn own(&self) -> Option<&dyn OwnTab> {
         Some(self)
     }
+
+    fn own_lists(&self) -> Option<&dyn OwnLists> {
+        Some(self)
+    }
 }
 
 impl OwnTab for ProgramDeck<'_> {
@@ -215,10 +219,6 @@ impl OwnTab for ProgramDeck<'_> {
         data.counts = list(self.counts(lang));
         data.left = list(self.cards(lang));
         data.page = BuildPage::Own;
-    }
-
-    fn drawn(&self) -> bool {
-        true
     }
 
     fn text(&self, lang: &LanguageIdentifier) -> String {
@@ -263,6 +263,12 @@ impl OwnTab for ProgramDeck<'_> {
             out.push(said(lang, &subject, reason(lang, kind)));
         }
         out
+    }
+}
+
+impl OwnLists for ProgramDeck<'_> {
+    fn drawn(&self) -> bool {
+        true
     }
 
     fn sorts(&self, lang: &LanguageIdentifier) -> Vec<String> {

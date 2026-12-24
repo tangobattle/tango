@@ -15,7 +15,8 @@ use crate::{games, t};
 use slint::ComponentHandle;
 use tango_gamesupport_common_dataview::model::{self, Edit, NaviEdit, SaveModel};
 use tango_gamesupport_common_ui::edit::{self as pages, Do, EditKey, Editor, Hints, Keys, Landing, Page, Spot};
-use tango_gamesupport_common_ui::{rules, view, Choices, EditView, FolderView, NavicustView, RowAct, RowDrag, Tab};
+use tango_gamesupport_common_ui::{rules, view, Choices, EditPage, EditView, GameUi, RowAct, RowDrag, Tab};
+use tango_gamesupport_common_ui::{FolderView, NavicustView, PatchCardsView};
 use tango_library::storage::Storage as _;
 use tango_ui::{Control, Drag, FactLine, Hint, PadButton, Part, PickRow, Screen, Shell, Theme};
 use tayne_battlenetwork::navicust::{cell_under, Pointer};
@@ -43,7 +44,7 @@ impl Editing {
     }
 
     /// A page for each of `tabs`: those it has, kept, and new ones.
-    fn follow(&mut self, model: &SaveModel, tabs: Vec<Tab>) {
+    fn follow(&mut self, model: &SaveModel, game: &dyn GameUi, tabs: Vec<Tab>) {
         if tabs == self.tabs() {
             return;
         }
@@ -51,7 +52,7 @@ impl Editing {
         let mut had = std::mem::take(&mut self.pages);
         let page = |tab| match had.iter().position(|page| page.tab() == tab) {
             Some(at) => had.swap_remove(at),
-            None => pages::page(model, tab),
+            None => pages::page(model, game, tab),
         };
         self.pages = tabs.into_iter().map(page).collect();
         self.page = self
@@ -93,7 +94,10 @@ impl App {
         let tabs = pages::editable(model, tabs);
         let page_of = |tab| tabs.iter().position(|t| Some(*t) == tab);
         let page = page_of(shown).or_else(|| page_of(Some(Tab::Folder))).unwrap_or(0);
-        let pages: Vec<Box<dyn Page>> = tabs.iter().map(|&tab| pages::page(model, tab)).collect();
+        let Some(game) = games::of(model) else { return };
+        let of = |&tab: &Tab| pages::page(model, game.as_ref(), tab);
+        let pages: Vec<Box<dyn Page>> = tabs.iter().map(of).collect();
+        drop(game);
         let main = pages.get(page).map_or(Control::EditLeft, |p| p.main(upright));
         self.editing = Some(Editing {
             pages,
@@ -134,6 +138,7 @@ impl App {
             adding: editing.adding,
             navicust: self.ui.global(),
             folder: self.ui.global(),
+            patch_cards: self.ui.global(),
         };
         Some(ask(editing.pages.get(editing.page)?.as_ref(), &ed))
     }
@@ -158,6 +163,7 @@ impl App {
             adding: editing.adding,
             navicust: self.ui.global(),
             folder: self.ui.global(),
+            patch_cards: self.ui.global(),
         };
         Some(tell(editing.pages.get_mut(editing.page)?.as_mut(), &ed))
     }
@@ -196,7 +202,9 @@ impl App {
             return;
         };
         let tabs = pages::editable(model, tabs);
-        editing.follow(model, tabs);
+        let model = &*model;
+        let Some(game) = games::of(model) else { return };
+        editing.follow(model, game.as_ref(), tabs);
         // (Whichever of the lists the focus is in, or on its way to.)
         let adding = match going {
             _ if !phone => false,
@@ -209,8 +217,6 @@ impl App {
             editing.hovered = None;
             editing.adding = adding;
         }
-        let model = &*model;
-        let Some(game) = games::of(model) else { return };
         let view = self.ui.global::<EditView>();
         view.set_adding(adding);
         view.set_title(crate::library::save_name(&self.config, &model.save_path).into());
@@ -258,6 +264,7 @@ impl App {
             adding,
             navicust: self.ui.global(),
             folder: self.ui.global(),
+            patch_cards: self.ui.global(),
         };
         let Some(page) = editing.pages.get_mut(editing.page) else {
             return;
@@ -501,10 +508,11 @@ impl App {
         let nav = self.ui.global::<tango_ui::Nav>();
         let at = (at.0 - nav.get_safe_left(), at.1 - nav.get_safe_top() + nav.get_lift());
         let onto = {
+            let main = self.ask_page(|page, ed| page.main(ed.upright))?;
             let registry = self.nav.registry();
             let registry = registry.borrow();
             let (held, library, search) = match id {
-                Control::Slot | Control::LibRows => (Control::Slot, Control::LibRows, Control::LibSearch),
+                Control::Slot | Control::Card | Control::LibRows => (main, Control::LibRows, Control::LibSearch),
                 _ => (Control::EditLeft, Control::EditRight, Control::EditSearch),
             };
             if id != library && (registry.over(library, at) || registry.over(search, at)) {
@@ -527,12 +535,13 @@ impl App {
             Some(Drop::Out) | None => (-1, false),
         };
         let removing = matches!(landing, Some(Drop::Out));
-        if matches!(id, Control::Slot | Control::LibRows) {
+        if matches!(id, Control::Slot | Control::Card | Control::LibRows) {
+            let into = self.ask_page(|page, ed| page.main(ed.upright));
             let drag = self.ui.global::<Drag>();
             drag.set_to(to);
             drag.set_swap(!opens);
             drag.set_removing(removing);
-            drag.set_into(Control::Slot);
+            drag.set_into(into.unwrap_or_default());
             return;
         }
         let drag = self.ui.global::<RowDrag>();
@@ -583,7 +592,7 @@ impl App {
             self.open_programs(false);
             return true;
         }
-        if self.ui.global::<FolderView>().get_sheet() {
+        if self.library_open() {
             self.open_library(None);
             return true;
         }
@@ -627,13 +636,22 @@ impl App {
         self.show_hints();
     }
 
+    fn library_open(&self) -> bool {
+        self.ui.global::<FolderView>().get_sheet() || self.ui.global::<PatchCardsView>().get_sheet()
+    }
+
     /// The library opened on its sheet, the focus on `on`; or shut.
     fn open_library(&mut self, on: Option<Key>) {
-        let view = self.ui.global::<FolderView>();
-        if view.get_sheet() == on.is_some() {
+        if self.library_open() == on.is_some() {
             return;
         }
-        view.set_sheet(on.is_some());
+        // (Each page has a sheet of its own.)
+        let page = self.ui.global::<EditView>().get_page();
+        let opens = |its| on.is_some() && page == its;
+        self.ui.global::<FolderView>().set_sheet(opens(EditPage::Folder));
+        self.ui
+            .global::<PatchCardsView>()
+            .set_sheet(opens(EditPage::PatchCards));
         match on {
             Some(on) => self.nav.open(Part::Library, on),
             None => self.nav.close(Part::Library),
