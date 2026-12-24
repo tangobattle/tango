@@ -55,7 +55,8 @@ impl App {
         self.show();
     }
 
-    /// Fight: by the link code typed, or by one made up and copied.
+    /// Fight: by the link code typed, or by one made up, copied and put in
+    /// the field.
     pub(super) fn start_fight(&mut self) {
         if self.in_lobby() || self.playing.is_some() || !self.can_play() {
             return;
@@ -96,6 +97,7 @@ impl App {
         self.default_match_type();
         self.fight.state.lobby.blind_setup = self.config.host.last_blind_setup;
         if made {
+            self.fight.code = code.clone();
             self.copy_text(code);
         }
         self.follow_connection();
