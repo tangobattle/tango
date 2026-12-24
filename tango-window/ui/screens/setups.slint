@@ -4,7 +4,7 @@
 
 import { GameSheet } from "games.slint";
 import { Theme } from "@tango_ui";
-import { Icon, Label, Sign } from "@tango_ui";
+import { Icon, Label, Scrollbar, Sign } from "@tango_ui";
 import { BuildData } from "@tango_gamesupport_common_ui";
 import { Stat } from "play.slint";
 
@@ -29,7 +29,8 @@ export global Setups {
     in property <SetupSheet> theirs;
     // Which way they scroll, for as long as that is held (-1 up, 1 down).
     in property <int> by;
-    // How far both are scrolled: zero, or less.
+    // How far both are scrolled: zero, or less. (Kept while they are away, and
+    // for as long as the match goes on.)
     in-out property <length> at;
     callback close();
 }
@@ -125,14 +126,19 @@ component Sheet inherits Rectangle {
         }
     }
 
-    // Where it is, along its edge.
-    if root.span > 0.5px: Rectangle {
-        x: parent.width - 5px;
-        y: 1px + (root.height - 2px) * (-root.at / all.preferred-height);
-        width: 4px;
-        height: (root.height - 2px) * root.height / all.preferred-height;
-        background: Theme.control;
+    // Where it is, along its edge. (Both go with it.)
+    Scrollbar {
+        x: parent.width - self.width - 1px;
+        y: 1px;
+        height: parent.height - 2px;
+        view: root.height;
+        content: all.preferred-height;
+        scroll: -root.at;
+        scroll-to(y) => {
+            Setups.at = clamp(-y, -root.span, 0px);
+        }
     }
+
     if Setups.kept: Rectangle {
         x: parent.width - self.width - 6px;
         y: 6px;
@@ -163,12 +169,9 @@ export component SetupsLayer inherits Rectangle {
     property <length> span: max(mine.span, theirs.span);
 
     function scroll(by: length) {
-        Setups.at = clamp(Setups.at + by, -root.span, 0px);
+        Setups.at = clamp(max(Setups.at, -root.span) + by, -root.span, 0px);
     }
 
-    changed span => {
-        root.scroll(0px);
-    }
     Timer {
         interval: 16ms;
         running: Setups.by != 0;
@@ -187,7 +190,7 @@ export component SetupsLayer inherits Rectangle {
         }
         pointer-event(e) => {
             if e.kind == PointerEventKind.down {
-                self.held-at = Setups.at;
+                self.held-at = max(Setups.at, -root.span);
                 self.dragged = false;
             }
         }

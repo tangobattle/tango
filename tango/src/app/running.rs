@@ -384,6 +384,8 @@ impl App {
         crate::phone::keep_awake(false);
         self.ui.global::<Shell>().set_in_game(false);
         self.fight.setups = Default::default();
+        // (The next match's show from their tops.)
+        self.ui.global::<Setups>().set_at(0.0);
         self.fight.opponent_broken.clear();
         self.show_warnings();
         let kind = playing.running.kind;
@@ -846,14 +848,13 @@ impl App {
         self.push_input();
     }
 
-    /// The builds over a match: whether they show, from their tops, and
-    /// what is in them.
+    /// The builds over a match: whether they show, scrolled as they were
+    /// left, and what is in them.
     fn show_setups(&self) {
         let Some(playing) = &self.playing else { return };
         let ui = self.ui.global::<Setups>();
         let shown = playing.peek || playing.kept;
         if shown && !ui.get_shown() {
-            ui.set_at(0.0);
             let lang = &self.config.language;
             let them = playing.running_fight().map(|f| f.remote_nickname.as_str());
             ui.set_mine(self.setup_sheet(0, t!(lang, "session-self")));
