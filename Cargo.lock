@@ -8161,6 +8161,7 @@ dependencies = [
 name = "tango-gamesupport-exeoss"
 version = "0.5.0"
 dependencies = [
+ "image",
  "log",
  "tango-backend-melonds",
  "tango-gamesupport",

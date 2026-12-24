@@ -121,6 +121,13 @@ enum SaveAct {
     Delete,
 }
 
+/// A game's logo, by its version, at each size it is shown.
+struct Logo {
+    variant: u8,
+    tile: Image,
+    cover: Image,
+}
+
 pub struct App {
     me: Weak<RefCell<App>>,
     ui: AppWindow,
@@ -145,7 +152,7 @@ pub struct App {
     choose_when_scanned: Option<(GameRef, PathBuf)>,
     families: Vec<library::FamilyEntry>,
     /// Each family's logos, by the version they are of, in its order.
-    logos: HashMap<&'static str, Vec<(u8, Image)>>,
+    logos: HashMap<&'static str, Vec<Logo>>,
     saves: Vec<library::SaveEntry>,
     /// The build's tab, by what it is: it stays as another save is chosen.
     tab: Option<build_view::Tab>,
@@ -422,26 +429,32 @@ impl App {
     }
 
     /// The games' logos, read off the window's thread and no larger than
-    /// they are shown.
+    /// they are shown: on a game's tile, and on a build's cover, where a
+    /// screen may have two pixels to each of its 360.
     fn decode_logos(&mut self) {
         let work = crate::host::blocking(|| {
-            let mut out: Vec<(&'static str, u8, image::RgbaImage)> = vec![];
+            let mut out: Vec<(&'static str, u8, [image::RgbaImage; 2])> = vec![];
             for game in game::GAMES.iter() {
                 let (family, variant) = game.family_and_variant();
                 let seen = out.iter().any(|(f, v, _)| (*f, *v) == (family, variant));
                 let Some(logo) = game.logo_image.filter(|_| !seen) else {
                     continue;
                 };
-                out.push((family, variant, logo.thumbnail(320, 320).to_rgba8()));
+                let sizes = [320, 720].map(|most| match logo.width().max(logo.height()) > most {
+                    true => logo.thumbnail(most, most).to_rgba8(),
+                    false => logo.to_rgba8(),
+                });
+                out.push((family, variant, sizes));
             }
             out
         });
         self.after(work, |app, logos| {
             app.logos.clear();
-            for (family, variant, logo) in logos.unwrap_or_default() {
+            for (family, variant, sizes) in logos.unwrap_or_default() {
+                let [tile, cover] = sizes.map(|logo| build_view::picture(&logo));
                 let of = app.logos.entry(family).or_default();
-                of.push((variant, build_view::picture(&logo)));
-                of.sort_by_key(|(v, _)| *v);
+                of.push(Logo { variant, tile, cover });
+                of.sort_by_key(|logo| logo.variant);
             }
             app.show_games();
             app.show();
@@ -451,7 +464,7 @@ impl App {
     /// A family's logos, at most the first two.
     fn logo_pair(&self, family: &str) -> (Image, Image) {
         let logos = self.logos.get(family).map(Vec::as_slice).unwrap_or_default();
-        let logo = |at: usize| logos.get(at).map(|(_, l)| l.clone()).unwrap_or_default();
+        let logo = |at: usize| logos.get(at).map(|logo| logo.tile.clone()).unwrap_or_default();
         (logo(0), logo(1))
     }
 
@@ -684,8 +697,8 @@ impl App {
                 // (The logo of the save's own version.)
                 let (family, variant) = model.game.family_and_variant();
                 let logos = self.logos.get(family).map(Vec::as_slice).unwrap_or_default();
-                let cover = logos.iter().find(|(v, _)| *v == variant).or(logos.first());
-                data.cover = cover.map(|(_, l)| l.clone()).unwrap_or_default();
+                let logo = logos.iter().find(|logo| logo.variant == variant).or(logos.first());
+                data.cover = logo.map(|logo| logo.cover.clone()).unwrap_or_default();
                 data
             }
             None => build_view::nothing(lang),

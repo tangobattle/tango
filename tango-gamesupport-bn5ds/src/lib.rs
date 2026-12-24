@@ -39,6 +39,8 @@ static ENGINE_PVP_A5TE_00: tango_backend_melonds::DsBackend = tango_backend_melo
 static ENGINE_PVP_A5TJ_00: tango_backend_melonds::DsBackend = tango_backend_melonds::DsBackend::new(&pvp::JP);
 
 static BN5DS_LOGO: LazyImage = LazyLock::new(|| image::load_from_memory(include_bytes!("logos/bn5ds-0.png")).unwrap());
+static EXE5DS_LOGO: LazyImage =
+    LazyLock::new(|| image::load_from_memory(include_bytes!("logos/exe5ds-0.png")).unwrap());
 
 /// The bundled cartridge: a finished US cart, stripped to its two
 /// files' live block pairs — one file per team, both stories cleared.
@@ -154,7 +156,7 @@ pub static EXE5DS: Game = Game {
 
     pvp: &ENGINE_PVP_A5TJ_00,
     save_templates: Some(&BN5DS_T),
-    logo_image: None,
+    logo_image: Some(&EXE5DS_LOGO),
     background: Some(BACKGROUND),
 };
 

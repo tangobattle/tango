@@ -15,7 +15,9 @@ pub use tango_gamesupport_exeoss_dataview as dataview;
 pub mod pvp;
 
 use std::sync::LazyLock;
-use tango_gamesupport::{BackgroundRef, Family, Game, Region, SaveTemplates, Volume};
+use tango_gamesupport::{BackgroundRef, Family, Game, LazyImage, Region, SaveTemplates, Volume};
+
+static LOGO: LazyImage = LazyLock::new(|| image::load_from_memory(include_bytes!("logos/exeoss-0.png")).unwrap());
 
 /// One mode with one subtype, until the cart's own comm screens say
 /// otherwise. BN1 had a single battle mode and this is its remake; what
@@ -94,7 +96,7 @@ pub static EXEOSS: Game = Game {
 
     pvp: &ENGINE_PVP_B6XJ_00,
     save_templates: Some(&EXEOSS_T),
-    logo_image: None,
+    logo_image: Some(&LOGO),
     // No BNLC release to borrow art from — the remake never shipped in
     // the Legacy Collection.
     background: Some(BACKGROUND),

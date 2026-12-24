@@ -20,6 +20,7 @@ tango-gamesupport-exeoss-dataview = { path = "../tango-gamesupport-exeoss-datavi
 tango-gamesupport-common-dataview = { path = "../tango-gamesupport-common-dataview" }
 tango-match = { path = "../tango-match" }
 tango-backend-melonds = { path = "../tango-backend-melonds" }
+image = { workspace = true, features = ["png"] }
 log.workspace = true
 
 [lints]
