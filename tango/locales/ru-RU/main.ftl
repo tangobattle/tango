@@ -132,7 +132,6 @@ session-results-watch-replay = Смотреть повтор
 session-results-done = Готово
 save-copy = Копировать
 copied = Скопировано!
-navicust-parts = Установленные детали
 # Patch card editor
 save-empty = В этом сохранении нет данных для этого вида.
 replays-filter-all-games = Все игры

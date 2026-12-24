@@ -8,6 +8,7 @@ import { Theme, Tr } from "@tango_ui";
 import { BuildControls, Control, Nav } from "@tango_ui";
 import { Icon, Sign } from "@tango_ui";
 import { Button, Check, KeyCap, Label, ScrollPage, Tab, TabBar } from "@tango_ui";
+import { NavicustBuild, NavicustPage, NavicustSheet } from "@tayne-battlenetwork/navicust_view.slint";
 
 // What class of chip a line is: the color of its name.
 export enum LineKind {
@@ -37,33 +38,6 @@ export struct BuildLine {
 export struct BuildCount {
     text: string,
     over: bool,
-}
-
-// One square of the NaviCust. An edge is where the part in it ends.
-export struct GridCell {
-    // Outside the board's corners: nothing is drawn.
-    hidden: bool,
-    // The ring around the board, where a part may hang over.
-    outside: bool,
-    filled: bool,
-    // A plus part: crossed lines.
-    plus: bool,
-    color: color,
-    shade: color,
-    top: bool,
-    left: bool,
-    bottom: bool,
-    right: bool,
-    // The four squares that meet at its lower right corner are all its
-    // part's.
-    corner: bool,
-}
-
-export struct GridPart {
-    color: color,
-    plus: bool,
-    name: string,
-    text: string,
 }
 
 export struct CardEffect {
@@ -119,13 +93,7 @@ export struct BuildData {
     copied: Copied,
     left: [BuildLine],
     right: [BuildLine],
-    columns: int,
-    rows: int,
-    command-line: int,
-    cells: [GridCell],
-    bar: [color],
-    style-name: string,
-    parts: [GridPart],
+    navicust: NavicustBuild,
     cards: [CardRow],
     cards-height: length,
     // The game whose library's `SaveView` shows it (`GameUi::key`); none
@@ -252,247 +220,6 @@ component LinesBody inherits Rectangle {
             y: (root.narrow ? root.data.left.length + i : i) * 22px;
             width: page.column;
             line: line;
-        }
-    }
-}
-
-// The NaviCust's squares, `pitch` apart. The gaps between them are dark
-// where a part ends and its darker color where it goes on, so each part
-// is outlined, even beside another of its color; a square of the ring
-// with a part in it is shaded, as the game shades what hangs over the
-// board. The command line's two lines run over its row.
-export component NaviGrid inherits Rectangle {
-    in property <[GridCell]> cells;
-    in property <int> columns;
-    in property <int> rows;
-    in property <int> command-line;
-    in property <length> pitch: 50px;
-    out property <length> gap: root.pitch >= 40px ? 4px : 3px;
-    out property <length> cell: root.pitch - root.gap;
-    width: root.pitch * root.columns + root.gap;
-    height: root.pitch * root.rows + root.gap;
-
-    // (The board under the squares: dark round each, the cut corners
-    // left out.)
-    for cell[i] in root.cells: Rectangle {
-        x: mod(i, root.columns) * root.pitch;
-        y: floor(i / root.columns) * root.pitch;
-        width: root.pitch + root.gap;
-        height: root.pitch + root.gap;
-        visible: !cell.hidden;
-        background: #000000;
-    }
-
-    for cell[i] in root.cells: Rectangle {
-        x: root.gap + mod(i, root.columns) * root.pitch;
-        y: root.gap + floor(i / root.columns) * root.pitch;
-        width: root.cell;
-        height: root.cell;
-        visible: !cell.hidden;
-        background: cell.filled ? cell.color : cell.outside ? #151818 : #242a28;
-        if cell.filled && cell.plus: Rectangle {
-            x: (parent.width - 3px) / 2;
-            width: 3px;
-            background: cell.shade;
-        }
-        if cell.filled && cell.plus: Rectangle {
-            y: (parent.height - 3px) / 2;
-            height: 3px;
-            background: cell.shade;
-        }
-        if cell.filled && !cell.right: Rectangle {
-            x: parent.width;
-            width: root.gap;
-            background: cell.shade;
-        }
-        if cell.filled && !cell.bottom: Rectangle {
-            y: parent.height;
-            height: root.gap;
-            background: cell.shade;
-        }
-        if cell.filled && cell.corner: Rectangle {
-            x: parent.width;
-            y: parent.height;
-            width: root.gap;
-            height: root.gap;
-            background: cell.shade;
-        }
-        if cell.filled && cell.outside: Rectangle {
-            x: 0;
-            y: 0;
-            width: parent.width + (cell.right ? 0px : root.gap);
-            height: parent.height + (cell.bottom ? 0px : root.gap);
-            background: #00000080;
-        }
-    }
-
-    for at in [0.25, 0.75]: Rectangle {
-        x: 0;
-        y: root.gap + root.command-line * root.pitch + at * root.cell - 1px;
-        width: root.width;
-        height: 2px;
-        visible: root.cells.length > 0;
-        background: #f4f4f4c8;
-    }
-}
-
-// The colors the parts are in, over the board; and a BN3 save's style.
-component GridBar inherits HorizontalLayout {
-    in property <BuildData> data;
-    height: 22px;
-    spacing: 6px;
-    alignment: start;
-    for color in root.data.bar: Rectangle {
-        width: 34px;
-        background: #202020;
-        border-width: 1px;
-        border-color: #000000;
-        Rectangle {
-            width: parent.width - 4px;
-            height: parent.height - 4px;
-            background: color;
-        }
-    }
-    if root.data.style-name != "": Text {
-        text: "  " + root.data.style-name;
-        color: Theme.text;
-        font-family: root.data.face;
-        font-size: 13px;
-        font-weight: 700;
-        vertical-alignment: center;
-    }
-}
-
-// The parts installed: each one's name, and what it does.
-component GridParts inherits Rectangle {
-    in property <BuildData> data;
-    height: 24px + root.data.parts.length * 30px;
-    Label {
-        x: 0;
-        y: 0;
-        height: 20px;
-        text: Tr.up("navicust-parts");
-    }
-
-    for part[i] in root.data.parts: HorizontalLayout {
-        x: 0;
-        y: 24px + i * 30px;
-        width: parent.width;
-        height: 30px;
-        spacing: 10px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 12px;
-                height: 12px;
-                background: part.color;
-                if part.plus: Rectangle {
-                    Rectangle {
-                        width: 2px;
-                        background: #00000059;
-                    }
-
-                    Rectangle {
-                        height: 2px;
-                        background: #00000059;
-                    }
-                }
-            }
-        }
-
-        Text {
-            width: 96px;
-            text: part.name;
-            color: Theme.text;
-            font-family: root.data.face;
-            font-size: 13px;
-            font-weight: 700;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-
-        Text {
-            horizontal-stretch: 1;
-            text: part.text;
-            color: Theme.muted;
-            font-family: root.data.face;
-            font-size: 13px;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-    }
-}
-
-component GridBody inherits Rectangle {
-    in property <BuildData> data;
-    in property <Control> nav;
-    // As narrow as a phone, the board is as wide as there is room for, and
-    // it all scrolls.
-    property <bool> narrow: root.width < 440px;
-    // The parts are beside the board, or under it with the board a little
-    // over half the height: whichever leaves the board larger.
-    property <length> widest: min(50px, 350px / max(1, root.data.columns));
-    property <length> cell-beside: min(min(root.widest, (root.height - 34px) / max(1, root.data.rows)), (root.width - 4px - 24px - 240px) / max(1, root.data.columns));
-    property <length> cell-over: min(root.widest, (root.height * 0.55 - 34px) / max(1, root.data.rows));
-    property <bool> under: root.cell-over > root.cell-beside;
-    property <length> cell: root.narrow
-        ? min(50px, (root.width - 12px) / max(1, root.data.columns))
-        : max(root.cell-over, root.cell-beside);
-    property <length> grid-width: root.cell * root.data.columns + 4px;
-    property <length> grid-height: root.cell * root.data.rows + 4px;
-    if !root.narrow: GridBar {
-        x: 0;
-        y: 0;
-        data: root.data;
-    }
-    if !root.narrow: NaviGrid {
-        x: 0;
-        y: 34px;
-        cells: root.data.cells;
-        columns: root.data.columns;
-        rows: root.data.rows;
-        command-line: root.data.command-line;
-        pitch: root.cell;
-    }
-    if !root.narrow: list := ScrollPage {
-        property <length> column: 24px + root.grid-width;
-        x: root.under ? 0px : self.column;
-        y: root.under ? 34px + root.grid-height + 16px : 0px;
-        width: root.under ? root.width : root.width - self.column;
-        height: root.height - self.y;
-        nav: root.nav;
-        content-height: 24px + root.data.parts.length * 30px;
-        GridParts {
-            x: 0;
-            y: 0;
-            width: list.view-width;
-            data: root.data;
-        }
-    }
-    if root.narrow: all := ScrollPage {
-        nav: root.nav;
-        content-height: 34px + root.grid-height + 16px + 24px + root.data.parts.length * 30px;
-        GridBar {
-            x: 0;
-            y: 0;
-            data: root.data;
-        }
-
-        NaviGrid {
-            x: (all.view-width - self.width) / 2;
-            y: 34px;
-            cells: root.data.cells;
-            columns: root.data.columns;
-            rows: root.data.rows;
-            command-line: root.data.command-line;
-            pitch: root.cell;
-        }
-
-        GridParts {
-            x: 0;
-            y: 34px + root.grid-height + 16px;
-            width: all.view-width;
-            data: root.data;
         }
     }
 }
@@ -855,7 +582,7 @@ export component BuildBody inherits Rectangle {
     in property <BuildData> data;
     in property <Control> nav;
     if root.data.page == BuildPage.lines: LinesBody { data: root.data; nav: root.nav; }
-    if root.data.page == BuildPage.navicust: GridBody { data: root.data; nav: root.nav; }
+    if root.data.page == BuildPage.navicust: NavicustPage { build: root.data.navicust; face: root.data.face; nav: root.nav; }
     if root.data.page == BuildPage.cards: CardsBody { data: root.data; nav: root.nav; }
     if root.data.page == BuildPage.none: Text {
         text: root.data.empty;
@@ -975,27 +702,7 @@ export component SheetBody inherits VerticalLayout {
             line: line;
         }
     }
-    if root.data.page == BuildPage.navicust: VerticalLayout {
-        spacing: 10px;
-        GridBar {
-            data: root.data;
-        }
-
-        HorizontalLayout {
-            alignment: center;
-            NaviGrid {
-                cells: root.data.cells;
-                columns: root.data.columns;
-                rows: root.data.rows;
-                command-line: root.data.command-line;
-                pitch: min(40px, 280px / max(1, root.data.columns));
-            }
-        }
-
-        GridParts {
-            data: root.data;
-        }
-    }
+    if root.data.page == BuildPage.navicust: NavicustSheet { build: root.data.navicust; face: root.data.face; }
     if root.data.page == BuildPage.cards: VerticalLayout {
         for card in root.data.cards: NarrowCard {
             face: root.data.face;

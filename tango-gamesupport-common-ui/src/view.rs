@@ -20,8 +20,6 @@ pub fn broken(model: &SaveModel, game: &dyn GameUi) -> HashSet<Tab> {
 /// Tab `tab` (a place among `game`'s tabs) of a build, to show.
 pub fn data(lang: &LanguageIdentifier, model: &SaveModel, game: &dyn GameUi, tab: usize, grouped: bool) -> BuildData {
     let mut data = BuildData {
-        columns: 7,
-        rows: 7,
         game: game.key().into(),
         ..Default::default()
     };

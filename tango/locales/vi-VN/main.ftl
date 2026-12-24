@@ -128,7 +128,6 @@ session-results-watch-replay = Xem replay
 session-results-done = Xong
 save-copy = Sao chép
 copied = Đã sao chép!
-navicust-parts = Bộ phận đã lắp
 # Patch card editor
 save-empty = Save này không có dữ liệu cho mục này.
 replays-filter-all-games = Tất cả game

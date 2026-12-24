@@ -21,7 +21,7 @@ use tango_ui::{Control, Direction, Key};
 use tayne_battlenetwork::navicust::{boxed, cells, edges, rotate, Cell, Pointer, Shape, Wheel};
 
 /// The colors a NaviCust takes with no bug: the color bar's slots.
-const BAR_SLOTS: usize = 4;
+pub(super) const BAR_SLOTS: usize = 4;
 
 /// A program: the parts that are it, by their colors, in the ROM's order.
 struct Program {
@@ -173,7 +173,7 @@ fn piece(cells: &[Cell], from: Cell) -> Vec<PieceCell> {
 }
 
 /// The board's cells, with what is on them.
-fn board(grid: &Grid) -> Vec<BoardCell> {
+pub(super) fn board(grid: &Grid) -> Vec<BoardCell> {
     let cells = (0..grid.rows).flat_map(|y| (0..grid.columns).map(move |x| (x, y)));
     let cells = cells.map(|(x, y)| {
         let cell = grid.cell(x, y);
@@ -206,6 +206,16 @@ fn board(grid: &Grid) -> Vec<BoardCell> {
         }
     });
     cells.collect()
+}
+
+/// The color bar's boxes: the colors placed, then its empty slots.
+pub(super) fn color_bar(grid: &Grid) -> Vec<ColorSlot> {
+    let bar: Vec<_> = grid.bar.iter().flatten().collect();
+    let slot = |at: usize| ColorSlot {
+        tone: bar.get(at).map(|c| color(**c)).unwrap_or_default(),
+        filled: at < bar.len(),
+    };
+    (0..bar.len().max(BAR_SLOTS)).map(slot).collect()
 }
 
 impl NavicustPage {
@@ -445,12 +455,7 @@ impl NavicustPage {
         view.set_board_rows(grid.rows as i32 - 2 * ring);
         view.set_placed(on.len() as i32);
         view.set_clearable(!on.is_empty() || self.held.as_ref().is_some_and(|held| held.from.is_some()));
-        let bar: Vec<_> = grid.bar.iter().flatten().collect();
-        let slot = |at: usize| ColorSlot {
-            tone: bar.get(at).map(|c| color(**c)).unwrap_or_default(),
-            filled: at < bar.len(),
-        };
-        view.set_color_bar(list((0..bar.len().max(BAR_SLOTS)).map(slot).collect()));
+        view.set_color_bar(list(color_bar(grid)));
         view.set_bar_slots(BAR_SLOTS as i32);
         let all = self.programs.iter().flatten().flat_map(|program| &program.colors);
         let all: HashSet<_> = all.map(|(color, _)| color).collect();

@@ -900,7 +900,8 @@ impl App {
         sheet.stats = build_view::list(stats.collect());
         let parts = (0..build_view::tabs(model).len()).map(|tab| build_view::data(lang, model, tab, true));
         let some = |data: &BuildData| {
-            data.left.row_count() + data.right.row_count() + data.parts.row_count() + data.cards.row_count() > 0
+            data.left.row_count() + data.right.row_count() + data.navicust.programs.row_count() + data.cards.row_count()
+                > 0
         };
         sheet.parts = build_view::list(parts.filter(some).collect());
         sheet

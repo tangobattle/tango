@@ -132,7 +132,6 @@ session-results-done = 完成
 # Folder pane
 save-copy = 複製
 copied = 已複製！
-navicust-parts = 已安裝的程式零件
 # Common
 save-empty = 此存檔沒有此檢視的資料。
 # Replays

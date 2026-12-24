@@ -133,7 +133,6 @@ session-results-done = 完了
 # Folder pane
 save-copy = コピー
 copied = コピーしました！
-navicust-parts = 設定済みパーツ
 # Common
 save-empty = このセーブにはこのビューのデータがありません。
 # Replays

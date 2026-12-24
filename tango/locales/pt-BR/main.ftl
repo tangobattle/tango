@@ -131,7 +131,6 @@ session-results-watch-replay = Assistir replay
 session-results-done = Concluído
 save-copy = Copiar
 copied = Copiado!
-navicust-parts = Peças instaladas
 # Patch card editor
 save-empty = Este save não tem dados para esta visualização.
 replays-filter-all-games = Todos os jogos

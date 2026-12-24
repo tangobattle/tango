@@ -6,7 +6,7 @@ pub(crate) mod edit;
 mod picture;
 
 use crate::rows::{color, list, one_line};
-use crate::{BuildData, BuildPage, GridCell, GridPart};
+use crate::{BuildData, BuildPage, NavicustBuild, PlacedProgram};
 use tango_gamesupport_common_dataview::model::SaveModel;
 use tango_gamesupport_common_dataview::rom::NavicustPartColor;
 use tango_i18n::t;
@@ -48,9 +48,6 @@ pub(crate) struct Cell {
     pub part: Option<(Rgba, Rgba, bool)>,
     /// Whether the part ends at each side: top, left, bottom, right.
     pub ends: [bool; 4],
-    /// Whether the four squares that meet at its lower right corner are all
-    /// its part's.
-    pub corner: bool,
 }
 
 pub(crate) struct Grid {
@@ -122,36 +119,8 @@ impl Grid {
             outside: self.has_ring && (side || end),
             part: style.map(|s| (s.fill, s.line, s.solid)),
             ends: [(c, r - 1), (c - 1, r), (c, r + 1), (c + 1, r)].map(|(c, r)| self.slot(c, r) != slot),
-            corner: slot.is_some()
-                && [(c + 1, r), (c, r + 1), (c + 1, r + 1)]
-                    .iter()
-                    .all(|&(c, r)| self.slot(c, r) == slot),
         }
     }
-}
-
-/// The NaviCust's squares, as the view draws them.
-pub(crate) fn grid_cells(grid: &Grid) -> Vec<GridCell> {
-    let cells = (0..grid.rows).flat_map(|row| (0..grid.columns).map(move |column| (column, row)));
-    let cells = cells.map(|(column, row)| {
-        let cell = grid.cell(column, row);
-        let [top, left, bottom, right] = cell.ends;
-        let (fill, line, solid) = cell.part.unwrap_or_default();
-        GridCell {
-            hidden: cell.hidden,
-            outside: cell.outside,
-            filled: cell.part.is_some(),
-            plus: !solid,
-            color: color(fill),
-            shade: color(line),
-            top,
-            left,
-            bottom,
-            right,
-            corner: cell.corner,
-        }
-    });
-    cells.collect()
 }
 
 pub(crate) fn show(data: &mut BuildData, lang: &LanguageIdentifier, model: &SaveModel) {
@@ -161,27 +130,32 @@ pub(crate) fn show(data: &mut BuildData, lang: &LanguageIdentifier, model: &Save
     let parts = (0..view.count()).filter_map(|i| {
         let part = view.navicust_part(i)?;
         let info = model.assets.navicust_part(part.id)?;
-        Some(GridPart {
-            color: info.color().map(|c| color(colors(&c).0)).unwrap_or_default(),
+        Some(PlacedProgram {
+            tone: info.color().map(|c| color(colors(&c).0)).unwrap_or_default(),
             plus: !info.is_solid(),
             name: info
                 .name()
                 .unwrap_or_else(|| t!(lang, "build-navicust-part-unknown", id = part.id as i64))
                 .into(),
-            text: one_line(&info.description().unwrap_or_default()).into(),
+            description: one_line(&info.description().unwrap_or_default()).into(),
         })
     });
-    // (Four colors are a NaviCust's own; there is a place for each.)
-    let mut bar: Vec<slint::Color> = grid.bar.iter().flatten().map(|c| color(*c)).collect();
-    bar.resize(bar.len().max(4), color([0x20, 0x20, 0x20, 0xff]));
+    let ring = i32::from(grid.has_ring());
     data.counts = Default::default();
-    data.columns = grid.columns as i32;
-    data.rows = grid.rows as i32;
-    data.command_line = grid.command_line as i32;
-    data.cells = list(grid_cells(&grid));
-    data.parts = list(parts.collect());
-    data.bar = list(bar);
-    data.style_name = grid.style.clone().unwrap_or_default().into();
+    data.navicust = NavicustBuild {
+        columns: grid.columns as i32,
+        cells: list(edit::board(&grid)),
+        command: grid.command_line as i32,
+        ring: grid.has_ring(),
+        board_x: ring,
+        board_y: ring,
+        board_columns: grid.columns as i32 - 2 * ring,
+        board_rows: grid.rows as i32 - 2 * ring,
+        color_bar: list(edit::color_bar(&grid)),
+        bar_slots: edit::BAR_SLOTS as i32,
+        style: grid.style.clone().unwrap_or_default().into(),
+        programs: list(parts.collect()),
+    };
     data.page = BuildPage::Navicust;
 }
 
