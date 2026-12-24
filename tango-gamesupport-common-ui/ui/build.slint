@@ -8,53 +8,14 @@ import { Theme, Tr } from "@tango_ui";
 import { BuildControls, Control, Nav } from "@tango_ui";
 import { Icon, Sign } from "@tango_ui";
 import { Button, Check, KeyCap, Label, ScrollPage, Tab, TabBar } from "@tango_ui";
+import { FolderCount, FolderCountBox } from "@tayne-battlenetwork/folder.slint";
+import { BuildLine, LinesPage, LinesSheet } from "@tayne-battlenetwork/lines.slint";
+import { PatchCardsPage, PatchCardsSheet, ShownPatchCard } from "@tayne-battlenetwork/patch-cards_view.slint";
 import { NavicustBuild, NavicustPage, NavicustSheet } from "@tayne-battlenetwork/navicust_view.slint";
-
-// What class of chip a line is: the color of its name.
-export enum LineKind {
-    plain,
-    mega,
-    giga,
-    dark,
-}
-
-// One line of a build: a chip of a folder, a card, a program; or a
-// heading over the lines under it.
-export struct BuildLine {
-    title: bool,
-    place: string,
-    icon: image,
-    name: string,
-    kind: LineKind,
-    regular: bool,
-    tag: bool,
-    note: string,
-    code: string,
-    // Switched off, or a slot with nothing in it.
-    off: bool,
-    bad: bool,
-}
 
 export struct BuildCount {
     text: string,
     over: bool,
-}
-
-export struct CardEffect {
-    text: string,
-    bad: bool,
-}
-
-export struct CardRow {
-    place: string,
-    name: string,
-    mb: string,
-    parameters: [CardEffect],
-    abilities: [CardEffect],
-    off: bool,
-    over: bool,
-    y: length,
-    height: length,
 }
 
 export enum BuildPage {
@@ -84,6 +45,8 @@ export struct BuildData {
     // words in the Japanese one, whatever the app's language.
     face: string,
     counts: [BuildCount],
+    // A folder's, which are drawn as its editor's.
+    folder-counts: [FolderCount],
     // What on this tab breaks the game's rules, a line each.
     problems: [string],
     can-group: bool,
@@ -94,8 +57,7 @@ export struct BuildData {
     left: [BuildLine],
     right: [BuildLine],
     navicust: NavicustBuild,
-    cards: [CardRow],
-    cards-height: length,
+    cards: [ShownPatchCard],
     // The game whose library's `SaveView` shows it (`GameUi::key`); none
     // when there is no save to show. (Its own pages' lines are in `left`
     // and `right`.)
@@ -110,283 +72,6 @@ export struct BuildData {
 // match are its own (`Setups`).
 export global Build {
     in property <BuildData> data;
-}
-
-export component LineRow inherits Rectangle {
-    in property <string> face;
-    in property <BuildLine> line;
-    // Its place, where that is a sign.
-    in property <Sign> mark;
-    height: 22px;
-    if root.line.title: Label {
-        x: 0;
-        y: 4px;
-        height: 18px;
-        text: root.line.name;
-        color: root.line.bad ? Theme.bad : Theme.muted;
-    }
-    if !root.line.title: HorizontalLayout {
-        spacing: 10px;
-        if root.mark != Sign.none: Icon {
-            width: 18px;
-            sign: root.mark;
-            ink: Theme.dim;
-            size: 12px;
-        }
-
-        if root.mark == Sign.none: Text {
-            width: 18px;
-            text: root.line.place;
-            color: Theme.dim;
-            font-size: 11px;
-            vertical-alignment: center;
-            wrap: no-wrap;
-        }
-
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 0;
-            Image {
-                width: 14px;
-                height: 14px;
-                source: root.line.icon;
-                image-rendering: pixelated;
-            }
-        }
-
-        Text {
-            horizontal-stretch: 1;
-            text: root.line.name;
-            color: root.line.bad ? Theme.bad : root.line.off ? Theme.dim : root.line.kind == LineKind.mega ? Theme.mega : root.line.kind == LineKind.giga ? Theme.giga : root.line.kind == LineKind.dark ? Theme.dark : Theme.text;
-            font-family: root.face;
-            font-size: 13px;
-            font-weight: 700;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-
-        if root.line.regular: Label {
-            text: "REG";
-            color: Theme.regular;
-            font-size: 10px;
-            font-weight: 700;
-            letter-spacing: 0.8px;
-        }
-        if root.line.tag: Label {
-            text: "TAG";
-            color: Theme.tag;
-            font-size: 10px;
-            font-weight: 700;
-            letter-spacing: 0.8px;
-        }
-        if root.line.note != "": Text {
-            text: root.line.note;
-            color: Theme.muted;
-            font-size: 12px;
-            vertical-alignment: center;
-        }
-        if root.line.code != "": Text {
-            width: 14px;
-            text: root.line.code;
-            color: Theme.code;
-            font-size: 13px;
-            font-weight: 700;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-    }
-}
-
-// In two columns, or, as narrow as a phone, one under the other.
-component LinesBody inherits Rectangle {
-    in property <BuildData> data;
-    in property <Control> nav;
-    property <bool> narrow: root.width < 440px;
-    property <int> most: root.narrow ? root.data.left.length + root.data.right.length : max(root.data.left.length, root.data.right.length);
-    page := ScrollPage {
-        property <length> column: root.narrow ? self.view-width - (self.view-width < root.width ? 6px : 0px) : (self.view-width - 32px) / 2;
-        nav: root.nav;
-        content-height: root.most * 22px;
-        for line[i] in root.data.left: LineRow {
-            face: root.data.face;
-            x: 0;
-            y: i * 22px;
-            width: page.column;
-            line: line;
-        }
-        for line[i] in root.data.right: LineRow {
-            face: root.data.face;
-            x: root.narrow ? 0px : page.column + 32px;
-            y: (root.narrow ? root.data.left.length + i : i) * 22px;
-            width: page.column;
-            line: line;
-        }
-    }
-}
-
-component EffectText inherits Text {
-    in property <string> face;
-    in property <CardEffect> effect;
-    in property <bool> off;
-    height: 18px;
-    text: root.effect.text;
-    color: root.off ? Theme.dim : root.effect.bad ? #cf8df0 : Theme.code;
-    font-family: root.face;
-    font-size: 12px;
-    vertical-alignment: center;
-    overflow: elide;
-}
-
-// A card where there is little width: what it does under its name.
-component NarrowCard inherits Rectangle {
-    in property <string> face;
-    in property <CardRow> card;
-    height: 34px + (root.card.parameters.length + root.card.abilities.length) * 18px;
-    Rectangle {
-        y: root.height - 1px;
-        height: 1px;
-        background: #ffffff12;
-    }
-
-    HorizontalLayout {
-        x: 0;
-        y: 6px;
-        height: 20px;
-        padding-right: 8px;
-        spacing: 4px;
-        Text {
-            width: 24px;
-            text: root.card.place;
-            color: Theme.dim;
-            font-size: 11px;
-            vertical-alignment: center;
-        }
-
-        Text {
-            horizontal-stretch: 1;
-            text: root.card.name;
-            color: root.card.over ? Theme.bad : root.card.off ? Theme.dim : Theme.text;
-            font-family: root.face;
-            font-size: 13px;
-            font-weight: 700;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-
-        Text {
-            text: root.card.mb;
-            color: root.card.over ? Theme.bad : Theme.muted;
-            font-size: 12px;
-            vertical-alignment: center;
-        }
-    }
-
-    for effect[j] in root.card.parameters: EffectText {
-        x: 28px;
-        y: 27px + j * 18px;
-        width: root.width - 28px;
-        face: root.face;
-        effect: effect;
-        off: root.card.off;
-    }
-    for effect[j] in root.card.abilities: EffectText {
-        x: 28px;
-        y: 27px + (root.card.parameters.length + j) * 18px;
-        width: root.width - 28px;
-        face: root.face;
-        effect: effect;
-        off: root.card.off;
-    }
-}
-
-// Its cards, what each does beside its name; or, as narrow as a phone,
-// under it.
-component CardsBody inherits Rectangle {
-    in property <BuildData> data;
-    in property <Control> nav;
-    if root.width < 440px: narrow := ScrollPage {
-        nav: root.nav;
-        content-height: cards.preferred-height;
-        cards := VerticalLayout {
-            x: 0;
-            y: 0;
-            width: narrow.view-width;
-            height: self.preferred-height;
-            for card in root.data.cards: NarrowCard {
-                face: root.data.face;
-                card: card;
-            }
-        }
-    }
-    if root.width >= 440px: page := ScrollPage {
-        nav: root.nav;
-        content-height: root.data.cards-height;
-        for card[i] in root.data.cards: Rectangle {
-            x: 0;
-            y: card.y;
-            width: page.view-width;
-            height: card.height;
-            Rectangle {
-                y: parent.height - 1px;
-                height: 1px;
-                background: #ffffff12;
-            }
-
-            Text {
-                x: 0;
-                y: 6px;
-                width: 24px;
-                height: 18px;
-                text: card.place;
-                color: Theme.dim;
-                font-size: 11px;
-                vertical-alignment: center;
-            }
-
-            Text {
-                x: 28px;
-                y: 6px;
-                width: 190px;
-                height: 18px;
-                text: card.name;
-                color: card.over ? Theme.bad : card.off ? Theme.dim : Theme.text;
-                font-family: root.data.face;
-                font-size: 13px;
-                font-weight: 700;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-
-            Text {
-                x: 222px;
-                y: 6px;
-                width: 48px;
-                height: 18px;
-                text: card.mb;
-                color: card.over ? Theme.bad : Theme.muted;
-                font-size: 12px;
-                horizontal-alignment: right;
-                vertical-alignment: center;
-            }
-
-            for effect[j] in card.parameters: EffectText {
-                face: root.data.face;
-                x: 294px;
-                y: 6px + j * 18px;
-                width: (parent.width - 304px) / 2;
-                effect: effect;
-                off: card.off;
-            }
-            for effect[j] in card.abilities: EffectText {
-                face: root.data.face;
-                x: 304px + (parent.width - 304px) / 2;
-                y: 6px + j * 18px;
-                width: (parent.width - 304px) / 2;
-                effect: effect;
-                off: card.off;
-            }
-        }
-    }
 }
 
 // As wide as a button's words are, to tell whether they fit.
@@ -526,12 +211,16 @@ export component BuildHead inherits Rectangle {
         }
     }
 
-    if root.data.counts.length > 0 || (!root.narrow && root.data.can-group): HorizontalLayout {
+    if root.data.counts.length + root.data.folder-counts.length > 0 || (!root.narrow && root.data.can-group): HorizontalLayout {
         x: 0;
         y: 46px + root.copy-row;
         width: parent.width;
         height: 24px;
         spacing: 16px;
+        for count in root.data.folder-counts: VerticalLayout {
+            alignment: center;
+            FolderCountBox { count: count; }
+        }
         for count in root.data.counts: Text {
             text: count.text;
             color: count.over ? Theme.bad : Theme.soft;
@@ -548,7 +237,7 @@ export component BuildHead inherits Rectangle {
         }
     }
     problems := VerticalLayout {
-        property <bool> headed: root.data.counts.length > 0 || (!root.narrow && root.data.can-group);
+        property <bool> headed: root.data.counts.length + root.data.folder-counts.length > 0 || (!root.narrow && root.data.can-group);
         x: 0;
         y: (self.headed ? 76px : 48px) + root.copy-row;
         width: parent.width;
@@ -581,9 +270,9 @@ export component BuildHead inherits Rectangle {
 export component BuildBody inherits Rectangle {
     in property <BuildData> data;
     in property <Control> nav;
-    if root.data.page == BuildPage.lines: LinesBody { data: root.data; nav: root.nav; }
+    if root.data.page == BuildPage.lines: LinesPage { left: root.data.left; right: root.data.right; face: root.data.face; nav: root.nav; }
     if root.data.page == BuildPage.navicust: NavicustPage { build: root.data.navicust; face: root.data.face; nav: root.nav; }
-    if root.data.page == BuildPage.cards: CardsBody { data: root.data; nav: root.nav; }
+    if root.data.page == BuildPage.cards: PatchCardsPage { cards: root.data.cards; face: root.data.face; nav: root.nav; }
     if root.data.page == BuildPage.none: Text {
         text: root.data.empty;
         color: Theme.muted;
@@ -680,6 +369,16 @@ export component SheetSurface inherits VerticalLayout {
         counts: root.data.counts;
     }
 
+    // (A folder's, three to a line.)
+    if root.data.folder-counts.length > 0: Rectangle {
+        height: ceil(root.data.folder-counts.length / 3) * 20px;
+        for count[i] in root.data.folder-counts: FolderCountBox {
+            x: mod(i, 3) * parent.width / 3;
+            y: floor(i / 3) * 20px;
+            count: count;
+        }
+    }
+
     for problem in root.data.problems: Text {
         text: problem;
         color: Theme.bad;
@@ -692,23 +391,9 @@ export component SheetSurface inherits VerticalLayout {
 // The parts of a build that games share, as they are on a sheet.
 export component SheetBody inherits VerticalLayout {
     in property <BuildData> data;
-    if root.data.page == BuildPage.lines: VerticalLayout {
-        for line in root.data.left: LineRow {
-            face: root.data.face;
-            line: line;
-        }
-        for line in root.data.right: LineRow {
-            face: root.data.face;
-            line: line;
-        }
-    }
+    if root.data.page == BuildPage.lines: LinesSheet { left: root.data.left; right: root.data.right; face: root.data.face; }
     if root.data.page == BuildPage.navicust: NavicustSheet { build: root.data.navicust; face: root.data.face; }
-    if root.data.page == BuildPage.cards: VerticalLayout {
-        for card in root.data.cards: NarrowCard {
-            face: root.data.face;
-            card: card;
-        }
-    }
+    if root.data.page == BuildPage.cards: PatchCardsSheet { cards: root.data.cards; face: root.data.face; }
     if root.data.page == BuildPage.none: Text {
         text: root.data.empty;
         color: Theme.muted;

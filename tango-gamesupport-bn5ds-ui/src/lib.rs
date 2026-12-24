@@ -17,7 +17,7 @@ use tango_gamesupport_common_ui::rows::{self, navi_name};
 use tango_gamesupport_common_ui::{
     shared_tabs, words, Choices, Detail, GameUi, Identity, Lists, OwnLists, OwnTab, Row, State, Tab, Then,
 };
-use tango_gamesupport_common_ui::{BuildData, BuildLine, EditRow};
+use tango_gamesupport_common_ui::{BuildData, BuildLine, ChipCell, EditRow};
 use tango_i18n::t;
 use unic_langid::LanguageIdentifier;
 
@@ -154,6 +154,11 @@ impl Party<'_> {
 
     /// One slot, to look at: who it fields, and what they carry.
     fn lines(&self, lang: &LanguageIdentifier, slot: usize) -> Vec<BuildLine> {
+        let named = |name: String| ChipCell {
+            there: true,
+            name: name.into(),
+            ..Default::default()
+        };
         let party = self.save.view_party();
         let Some(navi) = party.navi(slot) else {
             return vec![rows::heading(t!(lang, "bn5ds-team-none"))];
@@ -161,29 +166,32 @@ impl Party<'_> {
         let stats = self.stats(lang, navi).into_iter();
         let stats: Vec<String> = stats.map(|(label, value)| format!("{label} {value}")).collect();
         let (cost, capacity) = self.gauge(slot);
+        let mut gauge = rows::heading(format!("{cost} / {capacity}"));
+        gauge.chip.flagged = cost > capacity;
         let mut lines = vec![
             BuildLine {
-                icon: rows::emblem(self.model, navi).unwrap_or_default(),
-                name: navi_name(self.model, navi).into(),
+                chip: ChipCell {
+                    there: true,
+                    icon: rows::emblem(self.model, navi).unwrap_or_default(),
+                    name: navi_name(self.model, navi).into(),
+                    ..Default::default()
+                },
                 note: stats.join("   ").into(),
                 ..Default::default()
             },
-            BuildLine {
-                bad: cost > capacity,
-                ..rows::heading(format!("{cost} / {capacity}"))
-            },
+            gauge,
         ];
         let programs = party.programs(slot, self.cart);
         if programs.is_empty() {
             lines.push(BuildLine {
-                name: t!(lang, "bn5ds-partycust-empty").into(),
-                off: true,
+                chip: named(t!(lang, "bn5ds-partycust-empty")),
+                dim: true,
                 ..Default::default()
             });
         }
         lines.extend(programs.iter().enumerate().map(|(i, program)| BuildLine {
             place: (i + 1).to_string().into(),
-            name: self.program_name(*program).into(),
+            chip: named(self.program_name(*program)),
             note: self.cost(*program).map(|c| c.to_string()).unwrap_or_default().into(),
             ..Default::default()
         }));

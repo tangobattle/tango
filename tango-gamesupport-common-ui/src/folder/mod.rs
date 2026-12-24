@@ -4,20 +4,26 @@
 
 pub(crate) mod edit;
 
-use crate::rows::{self, chip_line, chip_name, crop_icon};
-use crate::{rules, BuildCount, BuildData, BuildLine};
+use crate::rows::{self, chip_cell, chip_name, crop_icon};
+use crate::{rules, BuildData, BuildLine, ChipCell, ChipMark, FolderCount, FolderCountKind};
 use indexmap::IndexMap;
 use std::collections::HashSet;
 use tango_gamesupport_common_dataview::build::{BuildViolation, FolderUsage};
 use tango_gamesupport_common_dataview::model::SaveModel;
 use tango_gamesupport_common_dataview::save::{Chip, FolderLimits};
-use tango_i18n::t;
 use unic_langid::LanguageIdentifier;
 
 pub(crate) fn show(data: &mut BuildData, lang: &LanguageIdentifier, model: &SaveModel, grouped: bool) {
     let mut left = lines(lang, model, grouped);
     let right = left.split_off(left.len().div_ceil(2));
-    rows::lines(data, counts(lang, model), left, right);
+    rows::lines(data, vec![], left, right);
+    let (regular, tags) = model.save.view_chips().map_or((None, None), |view| {
+        let folder = view.equipped_folder_index();
+        let regular = view.regular_chip_index(folder).flatten();
+        (regular, view.tag_chip_indexes(folder).flatten())
+    });
+    let memories = memories(model, regular, tags.as_ref().map_or(&[], |tags| &tags[..]));
+    data.folder_counts = rows::list([counts(model), memories].concat());
 }
 
 /// What the save's navi lets its folder hold.
@@ -34,6 +40,19 @@ struct FolderRow {
     slots: Vec<usize>,
     regular: bool,
     tags: [bool; 2],
+}
+
+impl FolderRow {
+    /// What its chips are marked, and the word for each.
+    fn marks(&self) -> Vec<(ChipMark, &'static str)> {
+        let marks = [
+            (self.regular, ChipMark::Regular, "REG"),
+            (self.tags[0], ChipMark::Tag1, "TAG1"),
+            (self.tags[1], ChipMark::Tag2, "TAG2"),
+        ];
+        let on = marks.into_iter().filter(|(on, ..)| *on);
+        on.map(|(_, mark, word)| (mark, word)).collect()
+    }
 }
 
 fn folder_rows(model: &SaveModel, grouped: bool) -> Vec<FolderRow> {
@@ -67,24 +86,46 @@ fn lines(lang: &LanguageIdentifier, model: &SaveModel, grouped: bool) -> Vec<Bui
         .collect();
     folder_rows(model, grouped)
         .into_iter()
-        .map(|row| BuildLine {
-            place: if grouped {
-                format!("{}×", row.slots.len())
-            } else {
-                format!("{:02}", row.slots[0] + 1)
+        .map(|row| {
+            // (A row of more than one chip can have more than one mark: the rest are said before it.)
+            let mut marks = row.marks().into_iter();
+            BuildLine {
+                chip: ChipCell {
+                    mark: marks.next().map(|(mark, _)| mark).unwrap_or(ChipMark::None),
+                    code: row.chip.as_ref().map(|c| c.code.to_string()).unwrap_or_default().into(),
+                    flagged: row.slots.iter().any(|slot| bad.contains(slot)),
+                    ..row
+                        .chip
+                        .as_ref()
+                        .map(|c| chip_cell(lang, model, c.id))
+                        .unwrap_or_default()
+                },
+                place: match grouped {
+                    true => format!("{}×", row.slots.len()),
+                    false => format!("{:02}", row.slots[0] + 1),
+                }
+                .into(),
+                note: marks.map(|(_, word)| word).collect::<Vec<_>>().join(" ").into(),
+                dim: row.chip.is_none(),
+                ..Default::default()
             }
-            .into(),
-            regular: row.regular,
-            tag: row.tags.contains(&true),
-            code: row.chip.as_ref().map(|c| c.code.to_string()).unwrap_or_default().into(),
-            bad: row.slots.iter().any(|slot| bad.contains(slot)),
-            ..chip_line(lang, model, row.chip.map(|c| c.id))
         })
         .collect()
 }
 
-/// How full the folder is, and how much of each limit it uses.
-fn counts(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<BuildCount> {
+/// What a folder holds of what it is limited in, if it is: more than
+/// `limit` is too many.
+fn count(kind: FolderCountKind, value: usize, limit: Option<usize>) -> Option<FolderCount> {
+    limit.map(|limit| FolderCount {
+        kind,
+        value: value as i32,
+        limit: limit as i32,
+        over: value > limit,
+    })
+}
+
+/// How full the folder is, and how much of each class's limit it uses.
+fn counts(model: &SaveModel) -> Vec<FolderCount> {
     let (save, assets) = (model.save.as_ref(), model.assets.as_ref());
     let Some(view) = save.view_chips() else { return vec![] };
     let folder = view.equipped_folder_index();
@@ -92,55 +133,46 @@ fn counts(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<BuildCount> {
     let filled = (0..size).filter(|slot| view.chip(folder, *slot).is_some()).count();
     let usage = FolderUsage::scan(save, assets, folder);
     let limits = limits(model);
-    let mut out = vec![BuildCount {
-        text: t!(lang, "folder-edit-count", count = filled as i64, limit = size as i64).into(),
-        over: filled < size,
-    }];
-    let mut class = |limit: Option<usize>, used: usize, text: &dyn Fn(i64, i64) -> String| {
-        out.extend(limit.map(|limit| BuildCount {
-            text: text(used as i64, limit as i64).into(),
-            over: used > limit,
-        }));
+    let full = FolderCount {
+        kind: FolderCountKind::Chips,
+        value: filled as i32,
+        limit: size as i32,
+        over: filled != size,
     };
-    class(limits.navi_limit, usage.navi, &|used, limit| {
-        t!(lang, "folder-edit-navi", used = used, limit = limit)
-    });
-    class(limits.mega_limit, usage.mega, &|used, limit| {
-        t!(lang, "folder-edit-mega", used = used, limit = limit)
-    });
-    class(limits.giga_limit, usage.giga, &|used, limit| {
-        t!(lang, "folder-edit-giga", used = used, limit = limit)
-    });
-    class(limits.dark_limit, usage.dark, &|used, limit| {
-        t!(lang, "folder-edit-dark", used = used, limit = limit)
-    });
-    let mb = |slot: usize| {
-        let chip = view.chip(folder, slot)?;
-        Some(assets.chip(chip.id)?.mb() as u32)
+    let classes = [
+        Some(full),
+        count(FolderCountKind::Navi, usage.navi, limits.navi_limit),
+        count(FolderCountKind::Mega, usage.mega, limits.mega_limit),
+        count(FolderCountKind::Giga, usage.giga, limits.giga_limit),
+        count(FolderCountKind::Dark, usage.dark, limits.dark_limit),
+    ];
+    classes.into_iter().flatten().collect()
+}
+
+/// The memory the Regular chip and the Tag chips take, of what they may.
+fn memories(model: &SaveModel, regular: Option<usize>, tags: &[usize]) -> Vec<FolderCount> {
+    let Some(view) = model.save.view_chips() else {
+        return vec![];
     };
-    if let Some(limit) = limits.reg_memory.map(u32::from) {
-        let used = view.regular_chip_index(folder).flatten().and_then(mb).unwrap_or(0);
-        out.push(BuildCount {
-            text: t!(lang, "folder-edit-reg-memory", mb = format!("{used} / {limit}")).into(),
-            over: used > limit,
-        });
-    }
-    if let Some(limit) = limits.tag_memory {
-        let tags = view.tag_chip_indexes(folder).flatten().into_iter().flatten();
-        let used: u32 = tags.filter_map(mb).sum();
-        out.push(BuildCount {
-            text: t!(lang, "folder-edit-tag-memory", mb = format!("{used} / {limit}")).into(),
-            over: used > limit,
-        });
-    }
-    out
+    let folder = view.equipped_folder_index();
+    let mb = |&slot: &usize| Some(model.assets.chip(view.chip(folder, slot)?.id)?.mb() as usize);
+    let limits = limits(model);
+    let (regular, tags) = (regular.iter().filter_map(mb).sum(), tags.iter().filter_map(mb).sum());
+    let memories = [
+        count(FolderCountKind::Regular, regular, limits.reg_memory.map(usize::from)),
+        count(
+            FolderCountKind::Tag,
+            tags,
+            limits.tag_memory.map(|limit| limit as usize),
+        ),
+    ];
+    memories.into_iter().flatten().collect()
 }
 
 /// What is written beside a chip that is the Regular one or a Tag one, as
 /// it is copied.
 fn marks(row: &FolderRow) -> String {
-    let marks = [(row.regular, "[REG]"), (row.tags[0], "[TAG1]"), (row.tags[1], "[TAG2]")];
-    marks.into_iter().filter_map(|(on, mark)| on.then_some(mark)).collect()
+    row.marks().into_iter().map(|(_, word)| format!("[{word}]")).collect()
 }
 
 pub(crate) fn text(lang: &LanguageIdentifier, model: &SaveModel, grouped: bool) -> String {

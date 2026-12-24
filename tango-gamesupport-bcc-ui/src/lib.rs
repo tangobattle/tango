@@ -175,17 +175,16 @@ impl ProgramDeck<'_> {
             })
             .collect();
         self.slots()
-            .map(|(slot, chip)| BuildLine {
-                // (The navi's is marked, not numbered.)
-                place: if slot == NAVI_SLOT {
-                    "".into()
-                } else {
-                    label(slot).into()
-                },
-                note: chip.map(|(_, mb)| format!("{mb}MB")).unwrap_or_default().into(),
-                off: chip.is_none(),
-                bad: bad.contains(&slot),
-                ..chip_line(lang, self.model, chip.map(|(id, _)| id))
+            .map(|(slot, chip)| {
+                let mut line = chip_line(lang, self.model, chip.map(|(id, _)| id));
+                // (The navi's is marked, not numbered: `deck.slint` draws the mark in the number's place.)
+                line.place = match slot {
+                    NAVI_SLOT => " ".into(),
+                    slot => label(slot).into(),
+                };
+                line.note = chip.map(|(_, mb)| format!("{mb} MB")).unwrap_or_default().into();
+                line.chip.flagged = bad.contains(&slot);
+                line
             })
             .collect()
     }
@@ -311,9 +310,9 @@ impl OwnLists for ProgramDeck<'_> {
             let line = chip_line(lang, self.model, Some(*id));
             let fits = |slot| build::candidate_violations(self.save, self.assets, slot, *id).is_empty();
             EditRow {
-                icon: line.icon,
-                name: line.name,
-                kind: line.kind,
+                icon: line.chip.icon,
+                name: line.chip.name,
+                kind: line.chip.kind,
                 side: format!("{}  {}MB", info.attack_power(), info.mb()).into(),
                 off: !target.is_some_and(fits),
                 ..Default::default()
@@ -322,12 +321,12 @@ impl OwnLists for ProgramDeck<'_> {
         let right = rows.collect();
         let cards = self.slots().zip(self.cards(lang));
         let left = cards.map(|((slot, _), card)| EditRow {
-            icon: card.icon,
-            name: card.name,
-            kind: card.kind,
+            icon: card.chip.icon,
+            name: card.chip.name,
+            kind: card.chip.kind,
             side: card.note,
-            off: card.off,
-            bad: card.bad,
+            off: card.dim,
+            bad: card.chip.flagged,
             picked: state.slot == Some(slot),
             ..Default::default()
         });

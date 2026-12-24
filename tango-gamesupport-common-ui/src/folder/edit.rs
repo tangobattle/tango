@@ -4,16 +4,15 @@
 //! last on: the next chip chosen goes in it, in place of the one there, and
 //! the mark goes on to the next.
 
-use super::limits;
+use super::{counts, limits, memories};
 use crate::edit::{acts_of, matches, refresh, Do, EditKey, Editor, Hints, Keys, Landing, Page};
-use crate::rows::{chip_name, crop_icon, list, one_line, picture};
+use crate::rows::{chip_cell, list, one_line, picture};
 use crate::{rules, Detail, EditPage, EditView, RowActs, Tab};
-use crate::{ChipCell, ChipDetail, ChipKind, ChipMark, FolderCount, FolderCountKind, LibraryRow};
-use slint::Image;
+use crate::{ChipCell, ChipDetail, ChipMark, LibraryRow};
 use std::collections::HashMap;
 use tango_gamesupport_common_dataview::build::{BuildViolationKind, FolderSelections, FolderUsage};
 use tango_gamesupport_common_dataview::model::{ChipEdit, Edit, SaveModel};
-use tango_gamesupport_common_dataview::rom::{self, ChipClass};
+use tango_gamesupport_common_dataview::rom::ChipClass;
 use tango_gamesupport_common_dataview::save::{Chip, ChipCode, FolderLimits};
 use tango_i18n::t;
 use tango_ui::{Control, Direction, Key, Part};
@@ -277,39 +276,8 @@ impl FolderPage {
 
         let filled = (0..size).filter(|&s| chips.chip(folder, s).is_some()).count();
         view.set_holds(filled > 0);
-        let count = |kind, value: usize, limit: Option<usize>| {
-            limit.map(|limit| FolderCount {
-                kind,
-                value: value as i32,
-                limit: limit as i32,
-                over: value > limit,
-            })
-        };
-        let full = FolderCount {
-            kind: FolderCountKind::Chips,
-            value: filled as i32,
-            limit: size as i32,
-            over: filled != size,
-        };
-        let counts = [
-            Some(full),
-            count(FolderCountKind::Navi, usage.navi, limits.navi_limit),
-            count(FolderCountKind::Mega, usage.mega, limits.mega_limit),
-            count(FolderCountKind::Giga, usage.giga, limits.giga_limit),
-            count(FolderCountKind::Dark, usage.dark, limits.dark_limit),
-        ];
-        view.set_counts(list(counts.into_iter().flatten().collect()));
-        let mb = |slot: usize| {
-            let chip = chips.chip(folder, slot)?;
-            Some(usize::from(model.assets.chip(chip.id)?.mb()))
-        };
-        let regular = regular.flatten().and_then(mb).unwrap_or(0);
-        let tags = self.tags.iter().copied().filter_map(mb).sum();
-        let memories = [
-            count(FolderCountKind::Regular, regular, limits.reg_memory.map(usize::from)),
-            count(FolderCountKind::Tag, tags, limits.tag_memory.map(|mb| mb as usize)),
-        ];
-        view.set_memories(list(memories.into_iter().flatten().collect()));
+        view.set_counts(list(counts(model)));
+        view.set_memories(list(memories(model, regular.flatten(), &self.tags)));
     }
 
     /// The library: one row for each code of each chip the game allows.
@@ -374,32 +342,11 @@ fn holds(model: &SaveModel, slot: usize) -> bool {
 }
 
 /// What a chip's name is colored by.
-fn kind(info: &dyn rom::Chip) -> ChipKind {
-    match info.class() {
-        _ if info.dark() => ChipKind::Dark,
-        ChipClass::Mega => ChipKind::Mega,
-        ChipClass::Giga => ChipKind::Giga,
-        _ => ChipKind::Standard,
-    }
-}
-
-fn element(model: &SaveModel, info: &dyn rom::Chip) -> Image {
-    let icon = model.assets.element_icon(info.element());
-    icon.map(|icon| picture(&icon)).unwrap_or_default()
-}
-
 /// A chip as a slot shows it.
 fn cell(lang: &LanguageIdentifier, model: &SaveModel, chip: &Chip) -> ChipCell {
-    let info = model.assets.chip(chip.id);
-    let info = info.as_deref();
     ChipCell {
-        there: true,
-        icon: info.map(|i| picture(&crop_icon(i.icon()))).unwrap_or_default(),
-        name: chip_name(lang, model, chip.id).into(),
-        kind: info.map(kind).unwrap_or(ChipKind::Standard),
-        element: info.map(|i| element(model, i)).unwrap_or_default(),
         code: chip.code.to_string().into(),
-        ..Default::default()
+        ..chip_cell(lang, model, chip.id)
     }
 }
 

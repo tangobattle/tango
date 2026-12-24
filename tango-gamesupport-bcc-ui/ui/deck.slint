@@ -3,9 +3,9 @@
 
 import { Theme } from "@tango_ui";
 import { Control, Focusable, Nav } from "@tango_ui";
-import { Sign } from "@tango_ui";
+import { Icon, Sign } from "@tango_ui";
 import { Facts, ScrollPage } from "@tango_ui";
-import { BuildData, LineKind, LineRow } from "@tango_gamesupport_common_ui";
+import { BuildData, BuildLineRow, ChipKind } from "@tango_gamesupport_common_ui";
 import { EditPanes, EditRow, EditView, HeldPane, Pane, RemoveButton, RowAct, RowDrag, WrongText } from "@tango_gamesupport_common_ui";
 
 // Where a card of the deck sits: its column (the navi's first, with R
@@ -23,12 +23,21 @@ struct DeckWire {
     to-y: length,
 }
 
+// What the navi's line has where the others have their numbers.
+component NaviMark inherits Icon {
+    x: 8px;
+    width: 18px;
+    sign: Sign.target;
+    ink: Theme.dim;
+    size: 12px;
+}
+
 // One card of the deck: its navi, a program of the run, R's or L's.
 component DeckSlot inherits Rectangle {
     in property <image> icon;
     in property <string> name;
     in property <string> mb;
-    in property <LineKind> kind;
+    in property <ChipKind> kind;
     // Nothing in the slot.
     in property <bool> empty;
     in property <bool> bad;
@@ -105,7 +114,7 @@ component DeckSlot inherits Rectangle {
                 spacing: 1px;
                 Text {
                     text: root.name;
-                    color: root.bad ? Theme.bad : root.empty ? Theme.dim : root.kind == LineKind.mega ? Theme.mega : root.kind == LineKind.giga ? Theme.giga : root.kind == LineKind.dark ? Theme.dark : Theme.text;
+                    color: root.bad ? Theme.bad : root.empty ? Theme.dim : root.kind == ChipKind.mega ? Theme.mega : root.kind == ChipKind.giga ? Theme.giga : root.kind == ChipKind.dark ? Theme.dark : Theme.text;
                     font-family: root.face;
                     font-size: 13px;
                     font-weight: 700;
@@ -273,25 +282,25 @@ export component DeckBuild inherits Rectangle {
             y: board.card-y(i);
             width: board.card-w;
             height: board.card-h;
-            icon: card.icon;
-            name: card.name;
+            icon: card.chip.icon;
+            name: card.chip.name;
             mb: card.note;
-            kind: card.kind;
-            empty: card.off;
-            bad: card.bad;
+            kind: card.chip.kind;
+            empty: card.dim;
+            bad: card.chip.flagged;
             face: root.data.face;
         }
     }
     if root.narrow: list := ScrollPage {
         nav: root.nav;
-        content-height: root.data.left.length * 22px;
-        for card[i] in root.data.left: LineRow {
+        content-height: root.data.left.length * 26px;
+        for card[i] in root.data.left: BuildLineRow {
             x: 0;
-            y: i * 22px;
+            y: i * 26px;
             width: list.view-width - (list.view-width < root.width ? 6px : 0px);
             face: root.data.face;
-            mark: i == 0 ? Sign.target : Sign.none;
             line: card;
+            if i == 0: NaviMark { }
         }
     }
 }
@@ -299,10 +308,10 @@ export component DeckBuild inherits Rectangle {
 // On a sheet over a match: the list of it.
 export component DeckLines inherits VerticalLayout {
     in property <BuildData> data;
-    for card[i] in root.data.left: LineRow {
+    for card[i] in root.data.left: BuildLineRow {
         face: root.data.face;
-        mark: i == 0 ? Sign.target : Sign.none;
         line: card;
+        if i == 0: NaviMark { }
     }
 }
 

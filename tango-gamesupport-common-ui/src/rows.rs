@@ -2,11 +2,11 @@
 //! cards.
 
 use crate::Detail;
-use crate::{BuildCount, BuildData, BuildLine, BuildPage, CardRow, LineKind};
-use slint::{Image, Model, ModelRc, VecModel};
+use crate::{BuildCount, BuildData, BuildLine, BuildPage, ChipCell, ChipKind, ShownPatchCard};
+use slint::{Image, ModelRc, VecModel};
 use std::collections::BTreeMap;
 use tango_gamesupport_common_dataview::model::SaveModel;
-use tango_gamesupport_common_dataview::rom::ChipClass;
+use tango_gamesupport_common_dataview::rom::{self, ChipClass};
 use tango_i18n::t;
 use unic_langid::LanguageIdentifier;
 
@@ -35,17 +35,9 @@ pub fn lines(data: &mut BuildData, counts: Vec<BuildCount>, left: Vec<BuildLine>
     data.page = BuildPage::Lines;
 }
 
-/// A build's page as patch cards, each as tall as its effects.
-pub fn cards(lang: &LanguageIdentifier, data: &mut BuildData, counts: Vec<BuildCount>, mut cards: Vec<CardRow>) {
-    let mut y = 0.0;
-    for card in &mut cards {
-        let effects = card.parameters.row_count().max(card.abilities.row_count());
-        card.y = y;
-        card.height = 12.0 + 18.0 * effects.max(1) as f32;
-        y += card.height;
-    }
+/// A build's page as patch cards, under its counts.
+pub fn cards(lang: &LanguageIdentifier, data: &mut BuildData, counts: Vec<BuildCount>, cards: Vec<ShownPatchCard>) {
     data.counts = list(counts);
-    data.cards_height = y;
     data.empty = t!(lang, "patch-card4-none").into();
     data.page = if cards.is_empty() {
         BuildPage::None
@@ -58,34 +50,49 @@ pub fn cards(lang: &LanguageIdentifier, data: &mut BuildData, counts: Vec<BuildC
 pub fn heading(text: String) -> BuildLine {
     BuildLine {
         title: true,
-        name: text.into(),
+        chip: ChipCell {
+            name: text.into(),
+            ..Default::default()
+        },
         ..Default::default()
     }
 }
 
-/// A chip's line: its icon, its name, the color of its class.
-pub fn chip_line(lang: &LanguageIdentifier, model: &SaveModel, id: Option<usize>) -> BuildLine {
-    let Some(id) = id else {
-        return BuildLine {
-            name: "—".into(),
-            off: true,
-            ..Default::default()
-        };
-    };
+/// What a chip's name is colored by.
+pub fn chip_kind(info: &dyn rom::Chip) -> ChipKind {
+    match info.class() {
+        _ if info.dark() => ChipKind::Dark,
+        ChipClass::Mega => ChipKind::Mega,
+        ChipClass::Giga => ChipKind::Giga,
+        _ => ChipKind::Standard,
+    }
+}
+
+/// A chip's element, as the game draws it.
+pub fn element(model: &SaveModel, info: &dyn rom::Chip) -> Image {
+    let icon = model.assets.element_icon(info.element());
+    icon.map(|icon| picture(&icon)).unwrap_or_default()
+}
+
+/// A chip as a list shows it, with no code.
+pub fn chip_cell(lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> ChipCell {
     let info = model.assets.chip(id);
-    let kind = match &info {
-        Some(info) if info.dark() => LineKind::Dark,
-        Some(info) => match info.class() {
-            ChipClass::Mega => LineKind::Mega,
-            ChipClass::Giga => LineKind::Giga,
-            _ => LineKind::Plain,
-        },
-        None => LineKind::Plain,
-    };
-    BuildLine {
-        icon: info.as_ref().map(|i| picture(&crop_icon(i.icon()))).unwrap_or_default(),
+    let info = info.as_deref();
+    ChipCell {
+        there: true,
+        icon: info.map(|i| picture(&crop_icon(i.icon()))).unwrap_or_default(),
         name: chip_name(lang, model, id).into(),
-        kind,
+        kind: info.map(chip_kind).unwrap_or(ChipKind::Standard),
+        element: info.map(|i| element(model, i)).unwrap_or_default(),
+        ..Default::default()
+    }
+}
+
+/// A chip's line; or, with none, an empty one's.
+pub fn chip_line(lang: &LanguageIdentifier, model: &SaveModel, id: Option<usize>) -> BuildLine {
+    BuildLine {
+        chip: id.map(|id| chip_cell(lang, model, id)).unwrap_or_default(),
+        dim: id.is_none(),
         ..Default::default()
     }
 }

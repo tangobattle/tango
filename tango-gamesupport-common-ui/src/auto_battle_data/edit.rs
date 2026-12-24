@@ -143,9 +143,9 @@ impl Page for CountsPage {
                 let line = chip_line(lang, model, chip);
                 rows.push(EditRow {
                     place: format!("{count}×").into(),
-                    icon: line.icon,
-                    name: line.name,
-                    kind: line.kind,
+                    icon: line.chip.icon,
+                    name: line.chip.name,
+                    kind: line.chip.kind,
                     off: chip.is_none(),
                     ..Default::default()
                 });
@@ -188,9 +188,9 @@ impl Page for CountsPage {
                 None => used.to_string(),
             };
             EditRow {
-                icon: line.icon,
-                name: line.name,
-                kind: line.kind,
+                icon: line.chip.icon,
+                name: line.chip.name,
+                kind: line.chip.kind,
                 side: side.into(),
                 ..Default::default()
             }

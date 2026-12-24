@@ -6,7 +6,8 @@ import { Theme, Tr } from "@tango_ui";
 import { Control, Nav, Focusable } from "@tango_ui";
 import { Icon, Sign } from "@tango_ui";
 import { ArrowDown, Button, ButtonKind, Cut, DropGap, FactLine, Facts, Field, Heading, Label, Lifted, ListView, PanelBack, RemoveTarget, ScrollPage, Shade, Tab } from "@tango_ui";
-import { BuildCount, LineKind, Words } from "build.slint";
+import { BuildCount, Words } from "build.slint";
+import { ChipKind } from "@tayne-battlenetwork/parts.slint";
 
 // One row of a list of the editor's: a chip of the folder or the library,
 // a part, a card.
@@ -19,7 +20,7 @@ export struct EditRow {
     swatch: color,
     plus: bool,
     name: string,
-    kind: LineKind,
+    kind: ChipKind,
     // The Regular chip, a Tag chip; or what else marks it.
     regular: bool,
     tag: bool,
@@ -424,9 +425,9 @@ component EditItem inherits Rectangle {
                 text: root.item.title && root.item.icon.width == 0 && root.item.place == "" ? root.item.name.to-uppercase() : root.item.name;
                 color: root.item.bad ? Theme.bad
                     : root.item.off ? Theme.dim
-                    : root.item.kind == LineKind.mega ? Theme.mega
-                    : root.item.kind == LineKind.giga ? Theme.giga
-                    : root.item.kind == LineKind.dark ? Theme.dark
+                    : root.item.kind == ChipKind.mega ? Theme.mega
+                    : root.item.kind == ChipKind.giga ? Theme.giga
+                    : root.item.kind == ChipKind.dark ? Theme.dark
                     : Theme.text;
                 font-family: EditView.face;
                 font-size: 14px;

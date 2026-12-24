@@ -4,7 +4,7 @@
 pub mod edit;
 
 use crate::rows::{self, list};
-use crate::{BuildCount, BuildData, CardEffect, CardRow};
+use crate::{BuildCount, BuildData, PatchCardLine, PatchCardRow, ShownPatchCard};
 use tango_gamesupport_common_dataview::build;
 use tango_gamesupport_common_dataview::model::SaveModel;
 use tango_i18n::t;
@@ -25,7 +25,7 @@ pub(crate) fn show(data: &mut BuildData, lang: &LanguageIdentifier, model: &Save
     rows::cards(lang, data, counts.into_iter().collect(), card_rows(lang, model));
 }
 
-fn card_rows(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<CardRow> {
+fn card_rows(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<ShownPatchCard> {
     let Some(view) = model.save.view_patch_card56s() else {
         return vec![];
     };
@@ -39,22 +39,25 @@ fn card_rows(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<CardRow> {
                 let effects = effects.iter().filter(|e| e.is_ability == abilities);
                 list(
                     effects
-                        .map(|e| CardEffect {
+                        .map(|e| PatchCardLine {
                             text: e.name.clone().unwrap_or_else(|| "???".into()).into(),
-                            bad: e.is_debuff,
+                            bug: e.is_debuff,
                         })
                         .collect(),
                 )
             };
-            CardRow {
-                place: format!("{:02}", slot + 1).into(),
-                name: name(lang, model, card.id).into(),
-                mb: format!("{}MB", info.as_ref().map(|i| i.mb()).unwrap_or(0)).into(),
-                parameters: of(false),
-                abilities: of(true),
-                off: !card.enabled,
-                over: over.contains(&slot),
-                ..Default::default()
+            ShownPatchCard {
+                card: PatchCardRow {
+                    there: true,
+                    number: format!("{:02}", slot + 1).into(),
+                    name: name(lang, model, card.id).into(),
+                    megabytes: format!("{} MB", info.as_ref().map(|i| i.mb()).unwrap_or(0)).into(),
+                    off: !card.enabled,
+                    bad: over.contains(&slot),
+                    ..Default::default()
+                },
+                first: of(false),
+                second: of(true),
             }
         })
         .collect()
@@ -63,6 +66,7 @@ fn card_rows(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<CardRow> {
 /// A card's name; its number, if the game has none for it.
 fn name(lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> String {
     let name = model.assets.patch_card56(id).and_then(|info| info.name());
+    let name = name.map(|name| rows::one_line(&name));
     name.unwrap_or_else(|| t!(lang, "build-patch-card-unknown", id = id as i64))
 }
 
