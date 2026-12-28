@@ -382,6 +382,65 @@ component Who inherits HorizontalLayout {
     }
 }
 
+// The save chosen, and who it is: a button, for the others: in a
+// lobby, and where there is no room to list them.
+component SaveButton inherits Rectangle {
+    property <bool> ready: PlayView.state == PlayState.ready;
+    accessible-role: button;
+    accessible-label: Tr.t("save-review");
+    accessible-value: PlayView.name;
+    Cut {
+        width: 100%;
+        height: 100%;
+        background: hit.has-hover ? Theme.raised-hover : Theme.raised;
+        line: Theme.control;
+    }
+
+    hit := Focusable {
+        nav: Control.save-choose;
+    }
+
+    Text {
+        x: 14px;
+        y: root.ready ? 9px : (parent.height - self.height) / 2;
+        width: parent.width - 52px - (version.width > 0 ? version.width + 10px : 0);
+        height: 20px;
+        text: root.ready ? PlayView.name : "—";
+        color: Theme.text;
+        font-size: 15px;
+        font-weight: 700;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    version := Text {
+        x: parent.width - 38px - self.width;
+        y: 9px;
+        width: self.text == "" ? 0 : self.preferred-width;
+        height: 20px;
+        text: root.ready ? PlayView.version : "";
+        color: Theme.muted;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+
+    if root.ready: Rectangle {
+        x: 14px;
+        y: 29px;
+        width: parent.width - 52px;
+        height: 20px;
+        clip: true;
+        Who {
+            version-shown: false;
+            room: parent.width;
+        }
+    }
+
+    ArrowDown {
+        x: parent.width - self.width - 14px;
+    }
+}
+
 component SetupPanel inherits Rectangle {
     PanelBack { }
 
@@ -391,7 +450,15 @@ component SetupPanel inherits Rectangle {
         y: 18px;
         width: parent.width - 40px;
         height: parent.height - 36px;
-        Heading {
+        // (The lobby has the list's place.)
+        if LobbyView.on: SaveButton {
+            x: 0;
+            y: -4px;
+            width: parent.width - edit.width - 72px;
+            height: 56px;
+        }
+
+        if !LobbyView.on: Heading {
             x: 0;
             y: 0;
             width: parent.width - edit.width - 72px;
@@ -401,7 +468,7 @@ component SetupPanel inherits Rectangle {
             vertical-alignment: center;
         }
 
-        Rectangle {
+        if !LobbyView.on: Rectangle {
             x: 0;
             y: 28px;
             width: parent.width - edit.width - 72px;
@@ -703,64 +770,6 @@ component WidePlay inherits Rectangle {
 
 // ---- On a phone ----
 
-// The save chosen, and who it is: a button, for the sheet of them.
-component SaveButton inherits Rectangle {
-    property <bool> ready: PlayView.state == PlayState.ready;
-    accessible-role: button;
-    accessible-label: Tr.t("save-review");
-    accessible-value: PlayView.name;
-    Cut {
-        width: 100%;
-        height: 100%;
-        background: hit.has-hover ? Theme.raised-hover : Theme.raised;
-        line: Theme.control;
-    }
-
-    hit := Focusable {
-        nav: Control.save-choose;
-    }
-
-    Text {
-        x: 14px;
-        y: root.ready ? 9px : (parent.height - self.height) / 2;
-        width: parent.width - 52px - (version.width > 0 ? version.width + 10px : 0);
-        height: 20px;
-        text: root.ready ? PlayView.name : "—";
-        color: Theme.text;
-        font-size: 15px;
-        font-weight: 700;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-
-    version := Text {
-        x: parent.width - 38px - self.width;
-        y: 9px;
-        width: self.text == "" ? 0 : self.preferred-width;
-        height: 20px;
-        text: root.ready ? PlayView.version : "";
-        color: Theme.muted;
-        font-size: 13px;
-        vertical-alignment: center;
-    }
-
-    if root.ready: Rectangle {
-        x: 14px;
-        y: 29px;
-        width: parent.width - 52px;
-        height: 20px;
-        clip: true;
-        Who {
-            version-shown: false;
-            room: parent.width;
-        }
-    }
-
-    ArrowDown {
-        x: parent.width - self.width - 14px;
-    }
-}
-
 // The game's saves: the one chosen, or with none yet, a way to make one.
 component PhoneSaves inherits HorizontalLayout {
     height: 56px;
@@ -986,7 +995,14 @@ component SplitPlay inherits Rectangle {
         if PlayView.state == PlayState.ready: HorizontalLayout {
             height: 40px;
             spacing: 12px;
-            Heading {
+            if root.lobby: Picker {
+                horizontal-stretch: 1;
+                height: 40px;
+                label: Tr.t("save-review");
+                text: PlayView.name;
+                nav: Control.save-choose;
+            }
+            if !root.lobby: Heading {
                 horizontal-stretch: 1;
                 text: PlayView.name;
                 letter-spacing: 0px;

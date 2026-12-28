@@ -261,6 +261,29 @@ impl App {
         self.show();
     }
 
+    /// The save chosen is another, or was edited: if this side was ready, it
+    /// was over the save as it was, and is again over it as it is. (Not
+    /// ready, if there's none to play now.)
+    pub(super) fn ready_again(&mut self) {
+        if !matches!(self.fight.state.phase, Phase::Lobby { .. }) || !self.fight.state.local_ready() {
+            return;
+        }
+        if self.can_play() {
+            self.commit();
+        } else {
+            self.fight.state.uncommit();
+        }
+    }
+
+    /// Ready over the save chosen.
+    fn commit(&mut self) {
+        let Some(model) = &self.library.model else { return };
+        let sram = tango_gamesupport_common_dataview::model::session_sram(model.save.as_ref());
+        if let Some(Event::MatchReady) = self.fight.state.commit(sram) {
+            self.hand_over();
+        }
+    }
+
     fn ready(&mut self) {
         let view = self.fight.state.ready_view();
         if view.match_ready {
@@ -273,11 +296,7 @@ impl App {
         if !self.can_play() || self.verdict() != Some(compat::Verdict::Compatible) {
             return;
         }
-        let Some(model) = &self.library.model else { return };
-        let sram = tango_gamesupport_common_dataview::model::session_sram(model.save.as_ref());
-        if let Some(Event::MatchReady) = self.fight.state.commit(sram) {
-            self.hand_over();
-        }
+        self.commit();
     }
 
     pub(super) fn leave(&mut self) {

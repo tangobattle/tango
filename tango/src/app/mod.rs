@@ -59,6 +59,8 @@ enum Over {
 /// A list being picked from, with what its rows stand for.
 #[derive(Clone)]
 enum Pick {
+    /// In a lobby, the game's saves: each by its place in the list.
+    Save,
     Patch(Vec<Option<String>>),
     Version(Vec<semver::Version>),
     SaveMenu(Vec<SaveAct>),
@@ -498,6 +500,7 @@ impl App {
         self.fetch_missing_patch();
         self.library.load(&self.config);
         self.reconcile();
+        self.ready_again();
         self.show();
         self.leave_failed();
     }
@@ -1376,7 +1379,7 @@ impl App {
     /// Put the focus on the save chosen, in its list.
     fn focus_save(&mut self) {
         let at = self.ui.global::<PlayView>().get_save().max(0);
-        match self.saves_listed() {
+        match self.saves_listed() && !self.in_lobby() {
             true => self.nav.focus(Control::Saves, at),
             false => self.nav.focus(Control::SaveChoose, 0),
         }
@@ -1403,9 +1406,27 @@ impl App {
         self.show_hints();
     }
 
-    /// On a phone, the saves over the screen, the one chosen marked.
+    /// The saves over the screen, the one chosen marked: in a lobby, which
+    /// has their list's place, under the button; on a phone, in a sheet.
     fn choose_save(&mut self) {
         if self.loadout_held() {
+            return;
+        }
+        if self.in_lobby() && !self.upright() {
+            let chosen = self.library.selection.save();
+            let rows: Vec<PickRow> = self
+                .saves
+                .iter()
+                .map(|save| PickRow {
+                    text: library::save_name(&self.config, &save.path).into(),
+                    side: self.version_name(save.game).into(),
+                    on: Some(save.path.as_path()) == chosen,
+                    enabled: save.owned && self.library.selection.patch_supports(&self.library.catalog, save.game),
+                    ..Default::default()
+                })
+                .collect();
+            let on = rows.iter().position(|r| r.on).unwrap_or(0);
+            self.open_pick(Pick::Save, rows, on);
             return;
         }
         let view = self.ui.global::<PlayView>();
@@ -1670,6 +1691,7 @@ impl App {
             return;
         }
         enum Then {
+            Save,
             Patch(Option<String>),
             Version(semver::Version),
             Menu(SaveAct),
@@ -1683,6 +1705,7 @@ impl App {
             Edit(tango_gamesupport_common_dataview::model::Edit),
         }
         let then = match pick {
+            Pick::Save => Some(Then::Save),
             Pick::Patch(names) => names.get(at).cloned().map(Then::Patch),
             Pick::Version(versions) => versions.get(at).cloned().map(Then::Version),
             Pick::SaveMenu(acts) => acts.get(at).copied().map(Then::Menu),
@@ -1700,6 +1723,7 @@ impl App {
         self.close();
         match then {
             Then::Patch(_) | Then::Version(_) | Then::New(..) if self.loadout_held() => {}
+            Then::Save => self.pick_save(at),
             Then::Patch(name) => {
                 self.library
                     .selection

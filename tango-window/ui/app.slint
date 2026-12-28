@@ -106,9 +106,13 @@ export component AppWindow inherits Window {
         }
         if Shell.screen == Screen.edit: BuildSheet { }
         if ReplaysView.rendering: RenderLayer { }
-        if Shell.picking: PickLayer { }
+        // (Where the list comes from the bottom, it stands on the key hints.)
+        if Shell.picking: PickLayer {
+            y: 0;
+            height: parent.height - (Theme.phone && foot.visible ? Theme.hints : 0px);
+        }
         if Shell.asking: AskLayer { }
-        Footer {
+        foot := Footer {
             visible: Theme.hints > 0px && (Shell.screen != Screen.game || ReplaysView.rendering);
             x: 0;
             y: parent.height - self.height;

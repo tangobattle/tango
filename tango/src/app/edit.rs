@@ -566,7 +566,7 @@ impl App {
     }
 
     /// Whether the window is a phone's with one column.
-    fn upright(&self) -> bool {
+    pub(super) fn upright(&self) -> bool {
         self.on_phone() && !self.ui.global::<Theme>().get_split()
     }
 
@@ -719,15 +719,8 @@ impl App {
             self.show_edit();
             return;
         }
-        let Some(model) = &self.library.model else { return };
-        let snapshot = tango_gamesupport_common_dataview::model::session_sram(model.save.as_ref());
         self.leave_edit();
-        // (Ready over the save as it was: ready again over it as it is.)
-        if matches!(self.fight.state.phase, tango_lobby::Phase::Lobby { .. }) && self.fight.state.local_ready() {
-            if let Some(tango_lobby::Event::MatchReady) = self.fight.state.commit(snapshot) {
-                self.hand_over();
-            }
-        }
+        self.ready_again();
         self.rescan();
     }
 
