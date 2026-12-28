@@ -20,27 +20,11 @@ members = [
     "tango-window",
 ]
 # The per-game `tango-gamesupport-*` crates auto-join this workspace as
-# path dependencies rather than being listed above. Keep a plain root
-# build scoped to the app and shared infrastructure; app features pull
-# in whichever game crates a build needs.
-default-members = [
-    "tango",
-    "tango-gamesupport",
-    "tango-i18n",
-    "tango-library",
-    "tango-lobby",
-    "tango-net-protocol",
-    "tango-net",
-    "tango-platform",
-    "tango-match",
-    "tango-backend-mgba",
-    "tango-replay",
-    "tango-replay-renderer",
-    "tango-session",
-    "tango-ui",
-    "tango-version",
-    "tango-window",
-]
+# path dependencies rather than being listed above.
+#
+# Plain `cargo run`, `build` and `test` are the app's; `-p` or
+# `--workspace` for the rest.
+default-members = ["tango"]
 # Shared external dependency versions. Members inherit these and enable
 # only the features they need. Keep this list alphabetical.
 [workspace.dependencies]
