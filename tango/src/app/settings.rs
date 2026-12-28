@@ -8,9 +8,10 @@ use crate::nav::Key;
 use crate::t;
 use crate::video::Filter;
 use slint::ComponentHandle;
-use tango_ui::{Control, PadButton, PickRow, Shell};
-use tango_window::{Binding, BindingCap, SettingsView};
-use tayne::input::{key_cap, Bound, Dir, Input};
+use tango_ui::{Control, PickRow, Shell};
+use tango_window::{Binding, PadIcon, PadInput, SettingsView};
+use tayne::controls::{self, Answer, Asking, Icon, Shown, Whole};
+use tayne::input::{key_cap, Dir, Input};
 use unic_langid::LanguageIdentifier;
 
 /// The page's sections, by the control the list jumps to in each.
@@ -41,6 +42,29 @@ const SECTIONS: [Control; 7] = [
     Control::SettingsMatchmaking,
     Control::SettingsAbout,
 ];
+
+/// What each of the controls' rows binds (`SettingsView.binding-names` calls
+/// them).
+const ROWS: [&[Button]; 12] = [
+    &[Button::Up, Button::Down, Button::Left, Button::Right],
+    &[Button::A],
+    &[Button::B],
+    &[Button::L],
+    &[Button::R],
+    &[Button::Start],
+    &[Button::Select],
+    &[Button::X],
+    &[Button::Y],
+    &[Button::Mic],
+    &[Button::SpeedUp],
+    &[Button::Setups],
+];
+
+/// What a cell of the controls binds, and whether it is the pads' or the
+/// keys': a row has one of each.
+fn asked(cell: usize) -> Option<(&'static [Button], bool)> {
+    ROWS.get(cell / 2).map(|buttons| (*buttons, cell % 2 == 1))
+}
 
 /// The section a control is in.
 fn section_of(id: Control) -> Option<usize> {
@@ -143,12 +167,23 @@ impl App {
     fn show_bindings(&self) {
         let lang = &self.config.language;
         let mapping = &self.config.host.input_mapping;
-        let rows = Button::ALL
+        let rows = ROWS
             .iter()
-            .map(|button| Binding {
-                held: mapping.is_held(*button, &self.settings_held),
-                name: button_name(lang, *button).into(),
-                caps: crate::build_view::list(mapping.of(*button).iter().map(|input| input_cap(lang, input)).collect()),
+            .map(|buttons| {
+                let held = |keys: bool| {
+                    let mut inputs = buttons.iter().flat_map(|button| mapping.of(*button));
+                    inputs.any(|input| input.is_key() == keys && self.settings_held.has(input))
+                };
+                let keys = controls::shown(mapping, buttons, false);
+                let pads = controls::shown(mapping, buttons, true);
+                Binding {
+                    keys: crate::build_view::list(
+                        keys.iter().map(|one| input_name(lang, one.input()).into()).collect(),
+                    ),
+                    pads: crate::build_view::list(pads.iter().filter_map(|one| one.drawn()).map(pad_input).collect()),
+                    key_held: held(true),
+                    pad_held: held(false),
+                }
             })
             .collect();
         self.ui
@@ -287,23 +322,25 @@ impl App {
                 self.open_choices(Pick::Relay, rows);
             }
             Control::SettingsBinding => {
-                let Some(button) = Button::ALL.get(key.index as usize).copied() else {
+                let Some((buttons, pads)) = asked(key.index as usize) else {
                     return;
                 };
+                let add = match pads {
+                    true => t!(&lang, "settings-input-add-button"),
+                    false => t!(&lang, "settings-input-add-key"),
+                };
                 let mut rows = vec![PickRow {
-                    text: t!(&lang, "settings-input-add").into(),
+                    text: add.into(),
                     enabled: true,
                     ..Default::default()
                 }];
-                rows.extend(self.config.host.input_mapping.of(button).iter().map(|input| PickRow {
-                    text: t!(&lang, "settings-input-remove", input = input_name(&lang, input)).into(),
+                let there = controls::shown(&self.config.host.input_mapping, buttons, pads);
+                rows.extend(there.iter().map(|one| PickRow {
+                    text: t!(&lang, "settings-input-remove", input = shown_name(&lang, one)).into(),
                     enabled: true,
                     ..Default::default()
                 }));
-                // (Beside the row's name, under its bindings.)
-                let mut at = self.nav.focused_rect().unwrap_or_default();
-                at.x += 300.0;
-                at.w = 420.0;
+                let at = self.nav.focused_rect().unwrap_or_default();
                 let divided = usize::from(rows.len() > 1);
                 self.open_pick_at(Pick::Binding(key.index as usize), rows, 0, divided, at);
             }
@@ -420,17 +457,19 @@ impl App {
                 self.config.host.relay_mode = *m;
                 self.changed_setting("relay_mode");
             }
-            Pick::Binding(row) => {
-                let Some(button) = Button::ALL.get(*row).copied() else {
+            Pick::Binding(cell) => {
+                let Some((buttons, pads)) = asked(*cell) else {
                     return;
                 };
                 if at == 0 {
-                    self.capturing = Some(button);
-                    self.ui.global::<SettingsView>().set_capturing(*row as i32);
+                    self.capturing = Some((*cell, Asking::new(buttons, pads)));
+                    self.show_capture();
                     self.show_hints();
                     return;
                 }
-                if self.config.host.input_mapping.remove(button, at - 1) {
+                let mapping = &mut self.config.host.input_mapping;
+                if let Some(one) = controls::shown(mapping, buttons, pads).get(at - 1) {
+                    one.remove(mapping);
                     self.changed_setting("input_mapping");
                 }
             }
@@ -550,10 +589,36 @@ impl App {
     }
 
     fn bind(&mut self, input: Input) {
-        let Some(button) = self.capturing else { return };
-        self.config.host.input_mapping.add(button, input);
-        self.stop_capture();
-        self.changed_setting("input_mapping");
+        let Some((_, asking)) = &mut self.capturing else { return };
+        match asking.answer(input) {
+            Answer::Stop => self.stop_capture(),
+            Answer::Same => {}
+            Answer::Next => self.show_capture(),
+            Answer::Bind(added) => {
+                for (button, input) in added {
+                    self.config.host.input_mapping.add(button, input);
+                }
+                self.stop_capture();
+                self.changed_setting("input_mapping");
+            }
+        }
+    }
+
+    /// The cell that asks, and what for: the ways in turn.
+    fn show_capture(&self) {
+        let Some((cell, asking)) = &self.capturing else { return };
+        let lang = &self.config.language;
+        let press = match cell % 2 {
+            0 => t!(lang, "settings-input-press-key"),
+            _ => t!(lang, "settings-input-press-button"),
+        };
+        let ask = match asking.way().and_then(|way| ["↑", "↓", "←", "→"].get(way)) {
+            Some(arrow) => format!("{arrow}  {press}"),
+            None => press,
+        };
+        let view = self.ui.global::<SettingsView>();
+        view.set_capture_ask(ask.into());
+        view.set_capturing(*cell as i32);
     }
 
     pub(super) fn stop_capture(&mut self) {
@@ -647,26 +712,6 @@ fn relay_name(lang: &LanguageIdentifier, mode: RelayMode) -> String {
     }
 }
 
-fn button_name(lang: &LanguageIdentifier, button: Button) -> String {
-    match button {
-        Button::Up => t!(lang, "input-key-up"),
-        Button::Down => t!(lang, "input-key-down"),
-        Button::Left => t!(lang, "input-key-left"),
-        Button::Right => t!(lang, "input-key-right"),
-        Button::A => t!(lang, "input-key-a"),
-        Button::B => t!(lang, "input-key-b"),
-        Button::X => t!(lang, "input-key-x"),
-        Button::Y => t!(lang, "input-key-y"),
-        Button::L => t!(lang, "input-key-l"),
-        Button::R => t!(lang, "input-key-r"),
-        Button::Start => t!(lang, "input-key-start"),
-        Button::Select => t!(lang, "input-key-select"),
-        Button::Mic => t!(lang, "input-key-mic"),
-        Button::SpeedUp => t!(lang, "input-key-speed-up"),
-        Button::Setups => t!(lang, "input-key-setups"),
-    }
-}
-
 /// A key's or a pad's input, as its cap says it.
 pub(super) fn input_name(lang: &LanguageIdentifier, input: &Input) -> String {
     use anypad::{Axis, Button as Pad};
@@ -718,18 +763,34 @@ pub(super) fn input_name(lang: &LanguageIdentifier, input: &Input) -> String {
     }
 }
 
-/// An input's cap: a pad's face button drawn, and the rest by name.
-fn input_cap(lang: &LanguageIdentifier, input: &Input) -> BindingCap {
-    use anypad::Button as Pad;
-    let face = match input {
-        Input::Button(Pad::South) => PadButton::South,
-        Input::Button(Pad::East) => PadButton::East,
-        Input::Button(Pad::West) => PadButton::West,
-        Input::Button(Pad::North) => PadButton::North,
-        _ => PadButton::None,
+/// What a cell of the controls shows, by name.
+fn shown_name(lang: &LanguageIdentifier, one: &Shown<Button>) -> String {
+    let name = match one.whole {
+        None => return input_name(lang, one.input()),
+        Some(Whole::Dpad) => t!(lang, "input-gamepad-dpad", arrow = ""),
+        Some(Whole::LeftStick) => t!(lang, "input-gamepad-left-stick", arrow = ""),
+        Some(Whole::RightStick) => t!(lang, "input-gamepad-right-stick", arrow = ""),
     };
-    BindingCap {
-        face,
-        text: input_name(lang, input).into(),
+    name.trim().into()
+}
+
+/// How the window draws a pad's input.
+fn pad_input(drawn: controls::Drawn) -> PadInput {
+    let icon = match drawn.icon {
+        Icon::Face => PadIcon::Face,
+        Icon::Dpad => PadIcon::Dpad,
+        Icon::Stick => PadIcon::Stick,
+        Icon::StickPress => PadIcon::StickPress,
+        Icon::Shoulder => PadIcon::Shoulder,
+        Icon::Trigger => PadIcon::Trigger,
+        Icon::Start => PadIcon::Start,
+        Icon::Select => PadIcon::Select,
+        Icon::Home => PadIcon::Home,
+        Icon::Other => PadIcon::Other,
+    };
+    PadInput {
+        icon,
+        way: drawn.way,
+        text: drawn.text.into(),
     }
 }

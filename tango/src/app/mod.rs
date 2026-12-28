@@ -40,7 +40,6 @@ use tango_library::{game, save};
 use tango_ui::Part;
 use tango_ui::{Control, Hint, PadButton, PickRow, Screen, Shell, Sign, Theme, Tr};
 use tango_window::{AppWindow, GameTile, LobbyView, PlayState, PlayView, SaveRow, Stat};
-use tayne::input::Bound;
 use web_time::Instant;
 
 /// How often the repository is asked for new patches.
@@ -80,7 +79,7 @@ enum Pick {
     VideoFilter,
     /// In the save editor, what its library is sorted by.
     Sort,
-    /// What to do with a console button's bindings, by its row.
+    /// What to do with the bindings in one of the controls' cells.
     Binding(usize),
     /// On the Patches screen, the patch's versions.
     PatchVersion(Vec<semver::Version>),
@@ -168,8 +167,8 @@ pub struct App {
     audio: Option<audial::Output>,
     playing: Option<running::Playing>,
     games_begun: u64,
-    /// The console button a key or a pad's button is being asked for.
-    capturing: Option<crate::bindings::Button>,
+    /// The cell of the controls a key or a pad's button is asked for in.
+    capturing: Option<(usize, tayne::controls::Asking<Button>)>,
     /// Streamer mode: the build shown because it was asked for.
     reviewed: Option<String>,
     /// Whether there is a newer version of the app, and what of it.
@@ -825,8 +824,8 @@ impl App {
             self.show_software_seen();
         }
         // (Away from the row that asks for a key, it asks no more.)
-        if let (Some(button), Some(key), Over::Nothing) = (self.capturing, &self.settled, &self.over) {
-            if key.id != Control::SettingsBinding || Button::ALL.get(key.index as usize) != Some(&button) {
+        if let (Some((cell, _)), Some(key), Over::Nothing) = (&self.capturing, &self.settled, &self.over) {
+            if key.id != Control::SettingsBinding || key.index as usize != *cell {
                 self.stop_capture();
             }
         }

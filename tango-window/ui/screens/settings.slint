@@ -7,16 +7,8 @@
 import { Host, Theme, Tr } from "@tango_ui";
 import { Control, Focusable } from "@tango_ui";
 import { Button, Check, Field, GroupTitle, ListView, PanelBack, Picker, Row, RowBack, ScrollPage, Slider, Value } from "@tango_ui";
-import { BindingCap, BindingRow } from "@tayne/bindings.slint";
+import { Binding, BindingGroup, Bindings } from "@tayne/bindings.slint";
 import { AboutPage } from "about.slint";
-
-// One of the console's buttons and what presses it.
-export struct Binding {
-    name: string,
-    caps: [BindingCap],
-    // Something it's bound to is held now (to see a binding work).
-    held: bool,
-}
 
 export global SettingsView {
     // The section the focus is in.
@@ -40,9 +32,31 @@ export global SettingsView {
     in property <string> ds-stacking;
     in property <string> ds-primary;
     in property <int> volume;
+    // The controls' rows, as settings.rs has them (`ROWS`): what each is
+    // called, what presses it, and the groups they are in.
+    out property <[string]> binding-names: [
+        Tr.t("input-key-move"),
+        Tr.t("input-key-a"),
+        Tr.t("input-key-b"),
+        Tr.t("input-key-l"),
+        Tr.t("input-key-r"),
+        Tr.t("input-key-start"),
+        Tr.t("input-key-select"),
+        Tr.t("input-key-x"),
+        Tr.t("input-key-y"),
+        Tr.t("input-key-mic"),
+        Tr.t("input-key-speed-up"),
+        Tr.t("input-key-setups"),
+    ];
+    out property <[BindingGroup]> binding-groups: [
+        { title: Tr.up("settings-section-input"), first: 0, count: 7 },
+        { title: "NINTENDO DS", first: 7, count: 3 },
+        { title: "TANGO", first: 10, count: 2 },
+    ];
     in property <[Binding]> bindings;
-    // The row asking for a key or a button, or -1.
+    // The cell asking for a key or a pad's button, or -1, and how it asks.
     in property <int> capturing: -1;
+    in property <string> capture-ask;
     in property <string> matchmaking;
     in property <string> relay;
     in property <bool> prerelease;
@@ -294,16 +308,17 @@ component SettingsPage inherits Rectangle {
                 }
             }
 
-            GroupTitle { text: Tr.up("settings-section-input"); }
-            for line[i] in SettingsView.bindings: BindingRow {
+            Bindings {
                 nav: Control.settings-binding;
-                nav-index: i;
-                name: line.name;
-                caps: line.caps;
-                held: line.held;
-                ask: Tr.t("settings-input-press-key");
-                column: Theme.panes ? min(300px, rows.width * 0.42) : 130px;
-                asking: SettingsView.capturing == i;
+                names: SettingsView.binding-names;
+                bindings: SettingsView.bindings;
+                groups: SettingsView.binding-groups;
+                keyboard: Tr.up("settings-input-keyboard");
+                controller: Tr.up("settings-input-controller");
+                asking: SettingsView.capturing;
+                ask: SettingsView.capture-ask;
+                // (What a cell shows is 8 in from its side.)
+                column: min(300px, rows.width * 0.42) - 8px;
             }
             Rectangle {
                 height: 56px;
