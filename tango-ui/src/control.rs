@@ -66,7 +66,7 @@ impl Control {
             | C::Link
             | C::LinkSuggest
             | C::Fight => Part::Play,
-            C::Saves | C::SavesClose | C::SavesNew | C::SavesSearch => Part::Saves,
+            C::Saves | C::SavesClose | C::SavesNew | C::SavesSearch | C::SavesVersion => Part::Saves,
             C::GamesClose | C::GamesTile => Part::Games,
             C::PickClose | C::PickRows | C::PickSearch => Part::Pick,
             C::DialogCancel | C::DialogConfirm | C::DialogField => Part::Dialog,

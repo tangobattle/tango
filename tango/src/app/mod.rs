@@ -60,6 +60,8 @@ enum Over {
 enum Pick {
     /// In a lobby, the game's saves: each by its place in the list.
     Save,
+    /// The versions the list of saves can be narrowed to (or all).
+    SaveVersion(Vec<Option<GameRef>>),
     Patch(Vec<Option<String>>),
     Version(Vec<semver::Version>),
     SaveMenu(Vec<SaveAct>),
@@ -153,6 +155,8 @@ pub struct App {
     /// The saves listed: the family's that the search finds.
     saves: Vec<library::SaveEntry>,
     save_search: String,
+    /// The version whose saves are listed on the screen, if not all are.
+    save_version: Option<GameRef>,
     /// How many there are without it.
     saves_total: usize,
     /// The build's tab, by what it is: it stays as another save is chosen.
@@ -247,6 +251,7 @@ impl App {
                 logos: HashMap::new(),
                 saves: vec![],
                 save_search: String::new(),
+                save_version: None,
                 saves_total: 0,
                 tab: None,
                 grouped: false,
@@ -537,9 +542,17 @@ impl App {
     fn show_saves(&mut self) {
         let lang = &self.config.language;
         let view = self.ui.global::<PlayView>();
+        let family = self.library.selection.family();
+        // (Another game has other versions.)
+        self.save_version = self
+            .save_version
+            .filter(|version| Some(version.family_and_variant().0) == family);
         let query = self.save_search.trim().to_lowercase();
         let mut saves = self.library.saves(&self.config);
         self.saves_total = saves.len();
+        // (Where they are opened over the screen, all are there.)
+        let version = self.save_version.filter(|_| self.saves_listed() && !self.in_lobby());
+        saves.retain(|save| version.is_none_or(|version| save.game == version));
         saves.retain(|save| {
             let found = |text: String| text.to_lowercase().contains(&query);
             query.is_empty()
@@ -549,8 +562,13 @@ impl App {
         self.saves = saves;
         view.set_save_search(self.save_search.as_str().into());
         view.set_saves_total(self.saves_total as i32);
+        let versions = family.map_or(0, |f| game::games_in_family(f).count());
+        view.set_saves_version(match self.save_version {
+            _ if versions < 2 => Default::default(),
+            Some(version) => self.version_name(version).into(),
+            None => t!(lang, "patches-filter-all").into(),
+        });
         self.families = self.library.families(lang);
-        let family = self.library.selection.family();
         let rows = self.saves.iter().map(|entry| SaveRow {
             name: library::save_name(&self.config, &entry.path).into(),
             version: self.version_name(entry.game).into(),
@@ -602,6 +620,35 @@ impl App {
             ..Default::default()
         };
         self.saves.iter().map(row).collect()
+    }
+
+    /// Neither searched nor narrowed.
+    fn list_all_saves(&mut self) {
+        self.save_search.clear();
+        self.save_version = None;
+        self.show_saves();
+    }
+
+    /// The versions of the game, to list the saves of one, or of all.
+    fn choose_save_version(&mut self) {
+        let Some(family) = self.library.selection.family() else {
+            return;
+        };
+        let versions: Vec<Option<GameRef>> = std::iter::once(None)
+            .chain(game::games_in_family(family).map(Some))
+            .collect();
+        let rows = versions.iter().map(|version| PickRow {
+            text: match version {
+                Some(version) => self.version_name(*version).into(),
+                None => t!(&self.config.language, "patches-filter-all").into(),
+            },
+            on: *version == self.save_version,
+            enabled: true,
+            ..Default::default()
+        });
+        let rows: Vec<PickRow> = rows.collect();
+        let on = rows.iter().position(|r| r.on).unwrap_or(0);
+        self.open_pick(Pick::SaveVersion(versions), rows, on);
     }
 
     fn search_saves(&mut self, text: String) {
@@ -992,9 +1039,13 @@ impl App {
     /// The window's size changed (and the scale with it), or the UI scale.
     pub fn resized(&mut self) {
         let was = (self.on_phone(), self.in_panes());
+        let listed = self.saves_listed();
         crate::fit(&self.ui, self.config.host.ui_scale);
         if (self.on_phone(), self.in_panes()) != was {
             self.nav.laid_out_anew();
+        }
+        if self.saves_listed() != listed {
+            self.show_saves();
         }
         // (Turned on its side, a phone has the saves on the screen itself.)
         if matches!(self.over, Over::Saves) && self.saves_listed() {
@@ -1374,6 +1425,7 @@ impl App {
                     self.close();
                 }
             }
+            Control::SavesVersion => self.choose_save_version(),
             Control::SavesNew => {
                 self.close();
                 self.new_save();
@@ -1428,9 +1480,9 @@ impl App {
 
     /// Put the focus on the save chosen, in its list.
     fn focus_save(&mut self) {
-        // (One the search doesn't find is new, or has a new name.)
+        // (One that isn't listed is new, or has a new name.)
         if self.ui.global::<PlayView>().get_save() < 0 {
-            self.search_saves(String::new());
+            self.list_all_saves();
         }
         let at = self.ui.global::<PlayView>().get_save().max(0);
         match self.saves_listed() && !self.in_lobby() {
@@ -1467,7 +1519,8 @@ impl App {
             return;
         }
         // (All of them, whatever was searched for last.)
-        self.search_saves(String::new());
+        self.save_search.clear();
+        self.show_saves();
         if self.in_lobby() && !self.upright() {
             let rows = self.save_rows();
             let on = rows.iter().position(|r| r.on).unwrap_or(0);
@@ -1536,6 +1589,7 @@ impl App {
         let family = entry.family;
         self.close();
         self.save_search.clear();
+        self.save_version = None;
         self.library
             .selection
             .pick_family(family, &self.library.catalog, &self.config.library);
@@ -1752,6 +1806,7 @@ impl App {
         }
         enum Then {
             Patch(Option<String>),
+            SaveVersion(Option<GameRef>),
             Version(semver::Version),
             Menu(SaveAct),
             New(GameRef, String),
@@ -1764,6 +1819,7 @@ impl App {
             Edit(tango_gamesupport_common_dataview::model::Edit),
         }
         let then = match pick {
+            Pick::SaveVersion(versions) => versions.get(at).copied().map(Then::SaveVersion),
             Pick::Patch(names) => names.get(at).cloned().map(Then::Patch),
             Pick::Version(versions) => versions.get(at).cloned().map(Then::Version),
             Pick::SaveMenu(acts) => acts.get(at).copied().map(Then::Menu),
@@ -1781,6 +1837,10 @@ impl App {
         self.close();
         match then {
             Then::Patch(_) | Then::Version(_) | Then::New(..) if self.loadout_held() => {}
+            Then::SaveVersion(version) => {
+                self.save_version = version;
+                self.show_saves();
+            }
             Then::Patch(name) => {
                 self.library
                     .selection

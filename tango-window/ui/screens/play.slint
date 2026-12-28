@@ -57,6 +57,9 @@ export global PlayView {
     // are without it.
     in property <string> save-search;
     in property <int> saves-total;
+    // Which of the game's versions the list on the screen has the saves of:
+    // nothing for a game with only one, which has none to choose.
+    in property <string> saves-version;
     // They are listed on the screen: with no room for that it has a button,
     // which opens them.
     in property <bool> saves-listed: true;
@@ -663,6 +666,26 @@ component LobbyPage inherits ScrollPage {
     }
 }
 
+// What the list of saves is narrowed by: a search, and the version.
+component SaveFilters inherits HorizontalLayout {
+    height: 40px;
+    spacing: 8px;
+    Field {
+        horizontal-stretch: 1;
+        text: PlayView.save-search;
+        placeholder: Tr.t("edit-search");
+        nav: Control.saves-search;
+    }
+
+    if PlayView.saves-version != "": Picker {
+        width: 140px;
+        height: 40px;
+        label: Tr.t("play-version");
+        text: PlayView.saves-version;
+        nav: Control.saves-version;
+    }
+}
+
 // (In a window taller than the reference the list and the panel grow, and at
 // a larger UI scale both columns are narrower.)
 component WidePlay inherits Rectangle {
@@ -699,13 +722,10 @@ component WidePlay inherits Rectangle {
         height: parent.height - 2 * Theme.edge;
     }
 
-    if !LobbyView.on: Field {
+    if !LobbyView.on: SaveFilters {
         x: Theme.margin;
         y: Theme.edge + 68px;
         width: root.first;
-        text: PlayView.save-search;
-        placeholder: Tr.t("edit-search");
-        nav: Control.saves-search;
     }
 
     if !LobbyView.on: saves := ListView {
@@ -961,11 +981,7 @@ component SplitPlay inherits Rectangle {
             height: 56px;
         }
 
-        if PlayView.saves-listed: Field {
-            text: PlayView.save-search;
-            placeholder: Tr.t("edit-search");
-            nav: Control.saves-search;
-        }
+        if PlayView.saves-listed: SaveFilters { }
         if PlayView.saves-listed: saves := ListView {
             vertical-stretch: 1;
             nav: Control.saves;
