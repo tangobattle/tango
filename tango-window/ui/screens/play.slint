@@ -53,6 +53,10 @@ export global PlayView {
     in property <image> game-second-logo;
     in property <[SaveRow]> saves;
     in property <int> save: -1;
+    // They are those a search finds: what is typed there, and how many there
+    // are without it.
+    in property <string> save-search;
+    in property <int> saves-total;
     // They are listed on the screen: with no room for that it has a button,
     // which opens them.
     in property <bool> saves-listed: true;
@@ -695,11 +699,20 @@ component WidePlay inherits Rectangle {
         height: parent.height - 2 * Theme.edge;
     }
 
-    if !LobbyView.on: saves := ListView {
+    if !LobbyView.on: Field {
         x: Theme.margin;
         y: Theme.edge + 68px;
         width: root.first;
-        height: root.tall - 68px;
+        text: PlayView.save-search;
+        placeholder: Tr.t("edit-search");
+        nav: Control.saves-search;
+    }
+
+    if !LobbyView.on: saves := ListView {
+        x: Theme.margin;
+        y: Theme.edge + 120px;
+        width: root.first;
+        height: root.tall - 120px;
         nav: Control.saves;
         count: PlayView.saves.length;
         for save[i] in PlayView.saves: Row {
@@ -773,8 +786,8 @@ component WidePlay inherits Rectangle {
 // The game's saves: the one chosen, or with none yet, a way to make one.
 component PhoneSaves inherits HorizontalLayout {
     height: 56px;
-    if PlayView.saves.length > 0: SaveButton { }
-    if PlayView.saves.length == 0: Button {
+    if PlayView.saves-total > 0: SaveButton { }
+    if PlayView.saves-total == 0: Button {
         horizontal-stretch: 1;
         height: 56px;
         lead: Sign.add;
@@ -948,6 +961,11 @@ component SplitPlay inherits Rectangle {
             height: 56px;
         }
 
+        if PlayView.saves-listed: Field {
+            text: PlayView.save-search;
+            placeholder: Tr.t("edit-search");
+            nav: Control.saves-search;
+        }
         if PlayView.saves-listed: saves := ListView {
             vertical-stretch: 1;
             nav: Control.saves;
@@ -1048,12 +1066,21 @@ export component SavesSheet inherits Sheet {
     height: 100%;
     title: PlayView.game;
     close: Control.saves-close;
-    content: saves.count * saves.pitch + 84px;
+    content: PlayView.saves-total * saves.pitch + 134px;
+    Field {
+        x: 16px;
+        y: 0;
+        width: root.width - 32px;
+        text: PlayView.save-search;
+        placeholder: Tr.t("edit-search");
+        nav: Control.saves-search;
+    }
+
     saves := ListView {
         x: 8px;
-        y: 0;
+        y: 50px;
         width: root.width - 16px;
-        height: root.room - 84px;
+        height: root.room - 134px;
         nav: Control.saves;
         count: PlayView.saves.length;
         for save[i] in PlayView.saves: Row {

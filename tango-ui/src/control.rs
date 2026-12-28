@@ -66,9 +66,9 @@ impl Control {
             | C::Link
             | C::LinkSuggest
             | C::Fight => Part::Play,
-            C::Saves | C::SavesClose | C::SavesNew => Part::Saves,
+            C::Saves | C::SavesClose | C::SavesNew | C::SavesSearch => Part::Saves,
             C::GamesClose | C::GamesTile => Part::Games,
-            C::PickClose | C::PickRows => Part::Pick,
+            C::PickClose | C::PickRows | C::PickSearch => Part::Pick,
             C::DialogCancel | C::DialogConfirm | C::DialogField => Part::Dialog,
             C::LobbyBlind
             | C::LobbyColumn
@@ -158,6 +158,8 @@ impl Control {
             | C::RenderStop
             | C::RenderTwosided => Part::Render,
             C::MenuDelay
+            | C::MenuDockMine
+            | C::MenuDockTheirs
             | C::MenuLink
             | C::MenuQuit
             | C::MenuResume

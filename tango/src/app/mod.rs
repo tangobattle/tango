@@ -150,7 +150,11 @@ pub struct App {
     families: Vec<library::FamilyEntry>,
     /// Each family's logos, by the version they are of, in its order.
     logos: HashMap<&'static str, Vec<(u8, Image)>>,
+    /// The saves listed: the family's that the search finds.
     saves: Vec<library::SaveEntry>,
+    save_search: String,
+    /// How many there are without it.
+    saves_total: usize,
     /// The build's tab, by what it is: it stays as another save is chosen.
     tab: Option<build_view::Tab>,
     grouped: bool,
@@ -242,6 +246,8 @@ impl App {
                 families: vec![],
                 logos: HashMap::new(),
                 saves: vec![],
+                save_search: String::new(),
+                saves_total: 0,
                 tab: None,
                 grouped: false,
                 downloads: Downloads::new(),
@@ -531,7 +537,18 @@ impl App {
     fn show_saves(&mut self) {
         let lang = &self.config.language;
         let view = self.ui.global::<PlayView>();
-        self.saves = self.library.saves(&self.config);
+        let query = self.save_search.trim().to_lowercase();
+        let mut saves = self.library.saves(&self.config);
+        self.saves_total = saves.len();
+        saves.retain(|save| {
+            let found = |text: String| text.to_lowercase().contains(&query);
+            query.is_empty()
+                || found(library::save_name(&self.config, &save.path))
+                || found(self.version_name(save.game))
+        });
+        self.saves = saves;
+        view.set_save_search(self.save_search.as_str().into());
+        view.set_saves_total(self.saves_total as i32);
         self.families = self.library.families(lang);
         let family = self.library.selection.family();
         let rows = self.saves.iter().map(|entry| SaveRow {
@@ -567,6 +584,31 @@ impl App {
         });
         view.set_folder(self.missing_folder().display().to_string().into());
         view.set_can_create(!self.library.templates().is_empty());
+        if matches!(self.over, Over::Pick(Pick::Save)) {
+            let shell = self.ui.global::<Shell>();
+            shell.set_pick_search(self.save_search.as_str().into());
+            shell.set_pick_rows(build_view::list(self.save_rows()));
+        }
+    }
+
+    /// The saves listed, to pick from.
+    fn save_rows(&self) -> Vec<PickRow> {
+        let chosen = self.library.selection.save();
+        let row = |save: &library::SaveEntry| PickRow {
+            text: library::save_name(&self.config, &save.path).into(),
+            side: self.version_name(save.game).into(),
+            on: Some(save.path.as_path()) == chosen,
+            enabled: save.owned && self.library.selection.patch_supports(&self.library.catalog, save.game),
+            ..Default::default()
+        };
+        self.saves.iter().map(row).collect()
+    }
+
+    fn search_saves(&mut self, text: String) {
+        if self.save_search != text {
+            self.save_search = text;
+            self.show_saves();
+        }
     }
 
     /// Which of its family's games one is. Nothing, for the only one.
@@ -794,7 +836,7 @@ impl App {
         shell.set_hints(build_view::list(hints));
         let note = match (&self.over, self.screen, self.scanned) {
             (Over::Nothing, Screen::Play, true) if !self.in_lobby() => {
-                t!(lang, "play-saves-count", count = self.saves.len() as i64)
+                t!(lang, "play-saves-count", count = self.saves_total as i64)
             }
             _ => String::new(),
         };
@@ -1173,6 +1215,8 @@ impl App {
                     self.edited_welcome(text, done);
                 } else if key.id == Control::PatchesSearch {
                     self.search_patches(text);
+                } else if matches!(key.id, Control::SavesSearch | Control::PickSearch) {
+                    self.search_saves(text);
                 } else if key.id == Control::ReplaysSearch {
                     self.search_replays(text);
                 } else if matches!(key.id, Control::ProgramsSearch | Control::LibSearch) {
@@ -1237,7 +1281,12 @@ impl App {
     }
 
     fn close(&mut self) {
-        let part = match std::mem::replace(&mut self.over, Over::Nothing) {
+        let over = std::mem::replace(&mut self.over, Over::Nothing);
+        // (The search was of what closes.)
+        if matches!(over, Over::Saves | Over::Pick(Pick::Save)) {
+            self.search_saves(String::new());
+        }
+        let part = match over {
             Over::Nothing => return,
             Over::Games => Part::Games,
             Over::Saves => Part::Saves,
@@ -1250,6 +1299,8 @@ impl App {
         play.set_choosing_save(false);
         let shell = self.ui.global::<Shell>();
         shell.set_picking(false);
+        shell.set_pick_searched(false);
+        shell.set_pick_most(0);
         shell.set_asking(false);
         shell.set_ask_results(false);
         shell.set_ask_progress(-1.0);
@@ -1377,6 +1428,10 @@ impl App {
 
     /// Put the focus on the save chosen, in its list.
     fn focus_save(&mut self) {
+        // (One the search doesn't find is new, or has a new name.)
+        if self.ui.global::<PlayView>().get_save() < 0 {
+            self.search_saves(String::new());
+        }
         let at = self.ui.global::<PlayView>().get_save().max(0);
         match self.saves_listed() && !self.in_lobby() {
             true => self.nav.focus(Control::Saves, at),
@@ -1411,20 +1466,15 @@ impl App {
         if self.loadout_held() {
             return;
         }
+        // (All of them, whatever was searched for last.)
+        self.search_saves(String::new());
         if self.in_lobby() && !self.upright() {
-            let chosen = self.library.selection.save();
-            let rows: Vec<PickRow> = self
-                .saves
-                .iter()
-                .map(|save| PickRow {
-                    text: library::save_name(&self.config, &save.path).into(),
-                    side: self.version_name(save.game).into(),
-                    on: Some(save.path.as_path()) == chosen,
-                    enabled: save.owned && self.library.selection.patch_supports(&self.library.catalog, save.game),
-                    ..Default::default()
-                })
-                .collect();
+            let rows = self.save_rows();
             let on = rows.iter().position(|r| r.on).unwrap_or(0);
+            let shell = self.ui.global::<Shell>();
+            shell.set_pick_searched(true);
+            shell.set_pick_search(Default::default());
+            shell.set_pick_most(rows.len() as i32);
             self.open_pick(Pick::Save, rows, on);
             return;
         }
@@ -1485,6 +1535,7 @@ impl App {
         };
         let family = entry.family;
         self.close();
+        self.save_search.clear();
         self.library
             .selection
             .pick_family(family, &self.library.catalog, &self.config.library);
@@ -1525,7 +1576,11 @@ impl App {
         let width = anchor.w.max(340.0);
         let shell = self.ui.global::<Shell>();
         let divider = if divided > 0 { shell.get_pick_divider() } else { 0.0 };
-        let height = (rows.len() as f32 * 40.0 - 2.0 + divider + 12.0).min(412.0);
+        let search = match shell.get_pick_searched() {
+            true => shell.get_pick_search_room(),
+            false => 0.0,
+        };
+        let height = (rows.len() as f32 * 40.0 - 2.0 + divider + 12.0 + search).min(412.0);
         let below = anchor.bottom() + 6.0;
         let y = if below + height <= size.height - BOTTOM - ROOM {
             below
@@ -1669,6 +1724,12 @@ impl App {
     }
 
     fn picked(&mut self, at: usize) {
+        // (By its place among those listed, which closing it changes.)
+        if matches!(self.over, Over::Pick(Pick::Save)) {
+            self.pick_save(at);
+            self.close();
+            return;
+        }
         let Over::Pick(pick) = &self.over else { return };
         if matches!(
             pick,
@@ -1690,7 +1751,6 @@ impl App {
             return;
         }
         enum Then {
-            Save,
             Patch(Option<String>),
             Version(semver::Version),
             Menu(SaveAct),
@@ -1704,7 +1764,6 @@ impl App {
             Edit(tango_gamesupport_common_dataview::model::Edit),
         }
         let then = match pick {
-            Pick::Save => Some(Then::Save),
             Pick::Patch(names) => names.get(at).cloned().map(Then::Patch),
             Pick::Version(versions) => versions.get(at).cloned().map(Then::Version),
             Pick::SaveMenu(acts) => acts.get(at).copied().map(Then::Menu),
@@ -1722,7 +1781,6 @@ impl App {
         self.close();
         match then {
             Then::Patch(_) | Then::Version(_) | Then::New(..) if self.loadout_held() => {}
-            Then::Save => self.pick_save(at),
             Then::Patch(name) => {
                 self.library
                     .selection

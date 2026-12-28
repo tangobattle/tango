@@ -1,6 +1,7 @@
 // The two builds of a match, over it while their key is held (Tab, unless
 // the settings say another), or until they are put away where the game's
-// menu showed them. The match goes on under them.
+// menu showed them. The match goes on under them. Either can be docked too:
+// it stays at its side of the window, and the game has the room beside it.
 
 import { GameSheet } from "games.slint";
 import { Theme } from "@tango_ui";
@@ -33,6 +34,13 @@ export global Setups {
     // for as long as the match goes on.)
     in-out property <length> at;
     callback close();
+    // Each that is docked, and whether there is room for any to be.
+    in property <bool> docked-mine;
+    in property <bool> docked-theirs;
+    in property <bool> can-dock;
+    // How wide each is beside the game: nothing where it isn't.
+    in property <length> dock-mine;
+    in property <length> dock-theirs;
 }
 
 component Sheet inherits Rectangle {
@@ -159,7 +167,56 @@ component Sheet inherits Rectangle {
     }
 }
 
-// Mine on the left and the opponent's on the right; on a phone held upright,
+// What scrolls them, by the wheel or a drag.
+component Pull inherits TouchArea {
+    // How far they can.
+    in property <length> span;
+    out property <bool> dragged;
+    property <length> held-at;
+    public function scroll(by: length) {
+        Setups.at = clamp(max(Setups.at, -root.span) + by, -root.span, 0px);
+    }
+    scroll-event(e) => {
+        root.scroll(e.delta-y);
+        return accept;
+    }
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down {
+            root.held-at = max(Setups.at, -root.span);
+            root.dragged = false;
+        }
+    }
+    moved => {
+        if abs(self.mouse-y - self.pressed-y) > 6px {
+            root.dragged = true;
+        }
+        if root.dragged {
+            Setups.at = clamp(root.held-at + self.mouse-y - self.pressed-y, -root.span, 0px);
+        }
+    }
+}
+
+// One docked beside the game, as tall as the window.
+export component SetupDock inherits Rectangle {
+    in property <int> side;
+    background: Theme.panel;
+    // (Clicks on it aren't the game's.)
+    Pull {
+        span: sheet.span;
+    }
+
+    sheet := Sheet {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        room: root.height;
+        sheet: root.side == 0 ? Setups.mine : Setups.theirs;
+        side: root.side;
+    }
+}
+
+// Mine on the left and the opponent's on the right (one that is docked, where
+// it is); on a phone held upright,
 // one over the other. They scroll together.
 export component SetupsLayer inherits Rectangle {
     property <bool> stacked: Theme.phone && !Theme.split;
@@ -168,40 +225,17 @@ export component SetupsLayer inherits Rectangle {
     property <length> room: root.stacked ? (root.height - 3 * root.gap) / 2 : root.height - 2 * root.gap;
     property <length> span: max(mine.span, theirs.span);
 
-    function scroll(by: length) {
-        Setups.at = clamp(max(Setups.at, -root.span) + by, -root.span, 0px);
-    }
-
     Timer {
         interval: 16ms;
         running: Setups.by != 0;
         triggered => {
-            root.scroll(Setups.by * -14px);
+            pull.scroll(Setups.by * -14px);
         }
     }
 
     // (All of the window: nothing here is the game's to be pressed.)
-    TouchArea {
-        property <length> held-at;
-        property <bool> dragged;
-        scroll-event(e) => {
-            root.scroll(e.delta-y);
-            return accept;
-        }
-        pointer-event(e) => {
-            if e.kind == PointerEventKind.down {
-                self.held-at = max(Setups.at, -root.span);
-                self.dragged = false;
-            }
-        }
-        moved => {
-            if abs(self.mouse-y - self.pressed-y) > 6px {
-                self.dragged = true;
-            }
-            if self.dragged {
-                Setups.at = clamp(self.held-at + self.mouse-y - self.pressed-y, -root.span, 0px);
-            }
-        }
+    pull := Pull {
+        span: root.span;
         clicked => {
             // (Beside them.)
             if Setups.kept && !self.dragged
@@ -213,19 +247,21 @@ export component SetupsLayer inherits Rectangle {
     }
 
     mine := Sheet {
-        x: root.gap;
-        y: root.gap;
-        width: root.wide;
-        room: root.room;
+        property <bool> docked: Setups.dock-mine > 0px;
+        x: self.docked ? 0px : root.gap;
+        y: self.docked ? 0px : root.gap;
+        width: self.docked ? Setups.dock-mine : root.wide;
+        room: self.docked ? root.height : root.room;
         sheet: Setups.mine;
         side: 0;
     }
 
     theirs := Sheet {
-        x: root.width - root.gap - self.width;
-        y: root.stacked ? 2 * root.gap + root.room : root.gap;
-        width: root.wide;
-        room: root.room;
+        property <bool> docked: Setups.dock-theirs > 0px;
+        x: root.width - self.width - (self.docked ? 0px : root.gap);
+        y: self.docked ? 0px : root.stacked ? 2 * root.gap + root.room : root.gap;
+        width: self.docked ? Setups.dock-theirs : root.wide;
+        room: self.docked ? root.height : root.room;
         sheet: Setups.theirs;
         side: 1;
     }

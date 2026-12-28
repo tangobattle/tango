@@ -61,6 +61,12 @@ export global Shell {
     in property <length> pick-w;
     in property <length> pick-h;
     in property <[PickRow]> pick-rows;
+    // It can be searched, by a field over it: what is typed there, and how
+    // many rows there are with nothing typed (it keeps the room of those).
+    in property <bool> pick-searched;
+    in property <string> pick-search;
+    in property <int> pick-most;
+    out property <length> pick-search-room: 46px;
     // The row with a line over it, what follows being of another kind; none,
     // and it's 0. And the room the line takes.
     in property <int> pick-divided;
@@ -381,18 +387,28 @@ export component Footer inherits PlainFooter {
 // The list: a click beside it closes it.
 // (On a phone it comes from the bottom, as wide as the window.)
 export component PickLayer inherits Popup {
-    property <length> all: rows.count * rows.pitch - rows.gap + rows.extra + 12px;
+    property <length> over: Shell.pick-searched ? Shell.pick-search-room : 0px;
+    property <length> all: max(rows.count, Shell.pick-most) * rows.pitch - rows.gap + rows.extra + 12px + root.over;
     close: Control.pick-close;
     rises: Theme.phone;
     at-x: Theme.phone ? 0px : Shell.pick-x;
     at-y: Shell.pick-y;
     box-width: Theme.phone ? root.width : Shell.pick-w;
     box-height: Theme.phone ? min(root.all, root.height * 0.75) : Shell.pick-h;
-    rows := ListView {
+    if Shell.pick-searched: Field {
         x: 6px;
         y: 6px;
         width: root.box-width - 12px;
-        height: root.box-height - 12px;
+        text: Shell.pick-search;
+        placeholder: Tr.t("edit-search");
+        nav: Control.pick-search;
+    }
+
+    rows := ListView {
+        x: 6px;
+        y: 6px + root.over;
+        width: root.box-width - 12px;
+        height: root.box-height - 12px - root.over;
         nav: Control.pick-rows;
         count: Shell.pick-rows.length;
         row-height: Theme.phone ? 44px : 38px;

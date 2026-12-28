@@ -18,8 +18,8 @@ use tango_gamesupport_common_ui::BuildData;
 use tango_match::screens::{Arrangement, Stacking};
 use tango_session::Priming;
 use tango_ui::Part;
-use tango_ui::{Control, PickRow, Screen, Shell};
-use tango_window::{Game, SetupSheet, Setups, Stat};
+use tango_ui::{Control, PickRow, Screen, Shell, Theme};
+use tango_window::{AppWindow, Game, SetupSheet, Setups, Stat};
 use tayne::input::{Down, Input};
 use web_time::Instant;
 
@@ -162,6 +162,22 @@ impl Playing {
     }
 }
 
+/// Whether there is room beside a match for its builds: not on a phone held
+/// upright, nor around the pad on the screen.
+fn can_dock(ui: &AppWindow) -> bool {
+    let theme = ui.global::<Theme>();
+    (!theme.get_phone() || theme.get_split()) && !crate::pad::wanted()
+}
+
+/// How wide each side's build is beside the game, in a window `width` wide:
+/// nothing for one that isn't docked.
+fn docks(ui: &AppWindow, docked: [bool; 2], width: f32) -> [f32; 2] {
+    const MOST: f32 = 380.0;
+    let share = if docked == [true; 2] { 0.3 } else { 0.4 };
+    let wide = (width * share).min(MOST).round();
+    docked.map(|docked| if docked && can_dock(ui) { wide } else { 0.0 })
+}
+
 impl App {
     /// Start a game with the save chosen.
     pub(super) fn play(&mut self, kind: Kind) {
@@ -292,6 +308,7 @@ impl App {
         self.show_opponent_view();
         self.show_queue_next();
         self.place_pictures();
+        self.fill_setups();
         self.show_hints();
         self.show_bar();
         self.show_priming();
@@ -537,7 +554,18 @@ impl App {
         let window = self.ui.window();
         let factor = window.scale_factor();
         let size = window.size();
-        let (w, h) = (size.width as f32, size.height as f32);
+        let (window_w, h) = (size.width as f32, size.height as f32);
+        // (A match's docked builds have its sides, and the game what is
+        // between them.)
+        let docks = match playing.running.kind {
+            Kind::Fight => docks(&self.ui, self.config.host.docked_setups, window_w / factor),
+            _ => [0.0; 2],
+        };
+        let setups = self.ui.global::<Setups>();
+        setups.set_dock_mine(docks[0]);
+        setups.set_dock_theirs(docks[1]);
+        let left = (docks[0] * factor).round();
+        let w = window_w - left - (docks[1] * factor).round();
         let session = playing.running.session();
         let presentation = Presentation {
             arrangement: arrangement(&self.config),
@@ -567,10 +595,10 @@ impl App {
             OpponentView::StackVertically => (1.0, 2.0),
             OpponentView::Off | OpponentView::PictureInPicture => (1.0, 1.0),
         };
-        let steps = |h: f32| (w / columns / native.0 as f32).min(h / rows / native.1 as f32).floor();
-        let fractional = fractional || (steps(h) < 2.0 && steps(h) < steps(whole));
+        let steps = |w: f32, h: f32| (w / columns / native.0 as f32).min(h / rows / native.1 as f32).floor();
+        let fractional = fractional || (steps(w, h) < 2.0 && steps(w, h) < steps(window_w, whole));
         let (main, other) = match view {
-            OpponentView::Off => (fit((0.0, top, w, h), native, fractional, (0.5, 0.5)), None),
+            OpponentView::Off => (fit((left, top, w, h), native, fractional, (0.5, 0.5)), None),
             OpponentView::StackHorizontally => (
                 fit((0.0, top, w / 2.0, h), native, fractional, (1.0, 0.5)),
                 Some(fit((w / 2.0, top, w / 2.0, h), native, fractional, (0.0, 0.5))),
@@ -858,6 +886,17 @@ impl App {
         let ui = self.ui.global::<Setups>();
         let shown = playing.peek || playing.kept;
         if shown && !ui.get_shown() {
+            self.fill_setups();
+        }
+        ui.set_kept(playing.kept);
+        ui.set_shown(shown);
+    }
+
+    /// What is in a match's builds.
+    fn fill_setups(&self) {
+        let Some(playing) = &self.playing else { return };
+        if playing.running.kind == Kind::Fight {
+            let ui = self.ui.global::<Setups>();
             let lang = &self.config.language;
             let them = playing.running_fight().map(|f| f.remote_nickname.as_str());
             ui.set_mine(self.setup_sheet(0, t!(lang, "session-self")));
@@ -870,8 +909,24 @@ impl App {
                 },
             ));
         }
-        ui.set_kept(playing.kept);
-        ui.set_shown(shown);
+    }
+
+    /// Keep a side's build beside the game, or no longer.
+    fn dock_setup(&mut self, side: usize) {
+        self.config.host.docked_setups[side] ^= true;
+        self.config.changed("docked_setups");
+        self.config.save(&crate::library::STORAGE);
+        self.show_docked();
+        self.place_pictures();
+    }
+
+    /// Which are docked, for the menu to say.
+    fn show_docked(&self) {
+        let ui = self.ui.global::<Setups>();
+        let [mine, theirs] = self.config.host.docked_setups;
+        ui.set_docked_mine(mine);
+        ui.set_docked_theirs(theirs);
+        ui.set_can_dock(can_dock(&self.ui));
     }
 
     /// A side's build, every part of it that has anything in it, its chips
@@ -954,6 +1009,7 @@ impl App {
         ui.set_tip(false);
         ui.set_menu(true);
         self.show_opponent_view();
+        self.show_docked();
         self.nav.open(Part::Menu, Key::new(Control::MenuResume, 0));
         self.show_hints();
     }
@@ -996,6 +1052,8 @@ impl App {
             Control::MenuDelay => self.step_menu_delay(1),
             Control::MenuSwap => self.swap_sides(),
             Control::MenuLink => self.toggle_link(),
+            Control::MenuDockMine => self.dock_setup(0),
+            Control::MenuDockTheirs => self.dock_setup(1),
             Control::MenuSetups => {
                 self.close_menu();
                 self.keep_setups(true);

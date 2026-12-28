@@ -7,7 +7,7 @@ import { Theme, Tr } from "@tango_ui";
 import { Control, Focusable, Nav, NavKind } from "@tango_ui";
 import { Icon, Sign } from "@tango_ui";
 import { Button, ButtonKind, Connection, IconButton, InputKey, KeyCap, Label, LinkPanel, LinkRow, MenuFrame, MenuItem, SeekAct, SeekBar, Shell, Stepper } from "@tango_ui";
-import { Setups, SetupsLayer } from "setups.slint";
+import { SetupDock, Setups, SetupsLayer } from "setups.slint";
 
 // A match's link, as its corner and its panel show it: how good it is (1
 // to 4 bars, 0 none yet), the round trip and its unsteadiness (-1 none
@@ -734,8 +734,10 @@ export component GameScreen inherits Rectangle {
     // Where a match's link is: in the corner of the room the game has (above
     // the key hints while they show); or, with a pad on the screen, at the
     // top, clear of its buttons.
-    property <length> link-right: Game.touch ? (Theme.phone ? 8px : 104px) : 16px;
+    property <length> link-right: Game.touch ? (Theme.phone ? 8px : 104px) : 16px + Setups.dock-theirs;
     property <length> link-y: Game.touch ? 5px : root.height - 30px - 16px - (Game.menu ? Theme.hints : 0px);
+    // The room between a match's docked setups.
+    property <length> room: root.width - Setups.dock-mine - Setups.dock-theirs;
     // What the control of a replay's bar pointed at is.
     property <string> bar-caption;
     property <bool> bar-up: Game.replay && (Game.transport || Game.paused || Game.hover >= 0) && !Game.menu;
@@ -829,10 +831,25 @@ export component GameScreen inherits Rectangle {
         }
     }
 
+    if Setups.dock-mine > 0px: SetupDock {
+        x: 0;
+        y: 0;
+        width: Setups.dock-mine;
+        height: parent.height;
+        side: 0;
+    }
+    if Setups.dock-theirs > 0px: SetupDock {
+        x: parent.width - self.width;
+        y: 0;
+        width: Setups.dock-theirs;
+        height: parent.height;
+        side: 1;
+    }
+
     if Game.warnings.length > 0 && !Game.menu: Rectangle {
-        x: (parent.width - self.width) / 2;
+        x: Setups.dock-mine + (root.room - self.width) / 2;
         y: 16px;
-        width: min(600px, parent.width - 32px);
+        width: min(600px, root.room - 32px);
         height: card.preferred-height;
         background: #241d0c;
         border-width: 1.5px;
@@ -927,8 +944,8 @@ export component GameScreen inherits Rectangle {
     // A priming walk holds the game up: what it's doing, and for how long
     // (a walk ends when the games say so, not at a fraction to show).
     if (Game.booting || Game.waiting) && !Game.menu: VerticalLayout {
-        x: 24px;
-        width: parent.width - 48px;
+        x: Setups.dock-mine + 24px;
+        width: root.room - 48px;
         alignment: center;
         spacing: 6px;
         Text {
@@ -1168,7 +1185,7 @@ export component GameScreen inherits Rectangle {
     // (For the pointer: the menu's button, in the corner the tip shows
     // in, while the pointer is near it.)
     if !Game.menu && !Game.training-bar: corner-hover := TouchArea {
-        x: 0;
+        x: Setups.dock-mine;
         y: 0;
         width: 140px;
         height: 64px;
@@ -1198,7 +1215,7 @@ export component GameScreen inherits Rectangle {
     }
 
     if Game.tip && !Game.menu: Rectangle {
-        x: 16px;
+        x: Setups.dock-mine + 16px;
         y: 16px;
         width: tip.preferred-width + 24px;
         height: 34px;
@@ -1276,6 +1293,28 @@ export component GameScreen inherits Rectangle {
             if Game.fight: MenuItem {
                 text: Tr.up("input-key-setups");
                 nav: Control.menu-setups;
+            }
+            if Game.fight && Setups.can-dock: MenuItem {
+                text: Tr.up("session-dock-self");
+                nav: Control.menu-dock-mine;
+                after: 32px;
+                Icon {
+                    x: parent.width - self.width - 16px;
+                    sign: Setups.docked-mine ? Sign.on : Sign.off;
+                    ink: Theme.muted;
+                    size: 12px;
+                }
+            }
+            if Game.fight && Setups.can-dock: MenuItem {
+                text: Tr.up("session-dock-opponent");
+                nav: Control.menu-dock-theirs;
+                after: 32px;
+                Icon {
+                    x: parent.width - self.width - 16px;
+                    sign: Setups.docked-theirs ? Sign.on : Sign.off;
+                    ink: Theme.muted;
+                    size: 12px;
+                }
             }
             if Game.fight: MenuItem {
                 text: Tr.up("link-connection");

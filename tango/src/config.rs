@@ -136,6 +136,8 @@ pub struct Host {
     /// A fight's frame delay, kept within what a match takes.
     #[serde(deserialize_with = "frame_delay")]
     pub frame_delay: u32,
+    /// A match's setups that stay beside the game, mine and the opponent's.
+    pub docked_setups: [bool; 2],
     /// Whether the last fight hid this side's setup.
     pub last_blind_setup: bool,
     pub theme: ThemeMode,
@@ -180,6 +182,7 @@ impl Default for Host {
             fractional_scaling: false,
             ui_scale: 1.0,
             frame_delay: tango_session::pvp::DEFAULT_FRAME_DELAY,
+            docked_setups: [false; 2],
             last_blind_setup: false,
             theme: ThemeMode::Dark,
             accent: AccentColor::TangoGreen,
