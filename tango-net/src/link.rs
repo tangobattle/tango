@@ -170,6 +170,14 @@ pub enum BringUpError {
     ReceiverHandoffDropped,
 }
 
+/// What the lobby loop hands over as it lets go of the control channel.
+pub struct ReleasedControl {
+    pub receiver: super::Receiver,
+    /// The peer's `Primed` came while the lobby loop was still reading: it
+    /// can be in its match, and primed, before this side has left the lobby.
+    pub peer_primed: bool,
+}
+
 /// Everything `netplay::State::take_pre_match` drains out of the lobby-era
 /// connection handles for [`Link::bring_up`] to assemble. The control
 /// receiver arrives late — the lobby loop owns it until it observes its
@@ -184,7 +192,7 @@ pub struct LinkParts {
     /// link watches it only for the peer's deliberate-quit `Goodbye` and the
     /// disconnect signal (the unreliable datagram channel has no clean close
     /// event).
-    pub control_receiver_rx: tokio::sync::oneshot::Receiver<super::Receiver>,
+    pub control_receiver_rx: tokio::sync::oneshot::Receiver<ReleasedControl>,
     /// Unreliable in-match channel's send half — becomes the [`InMatchTx`] sink.
     pub in_match_sender: super::data::Sender,
     /// Unreliable in-match channel's receive half, parked at negotiate time.
@@ -279,7 +287,7 @@ impl Link {
         heartbeat: std::time::Duration,
         cancel: CancellationToken,
     ) -> Result<Self, BringUpError> {
-        let control_receiver = crate::platform::timeout(HANDOFF_TIMEOUT, parts.control_receiver_rx)
+        let control = crate::platform::timeout(HANDOFF_TIMEOUT, parts.control_receiver_rx)
             .await
             .map_err(|_| BringUpError::ReceiverHandoffTimeout)?
             .map_err(|_| BringUpError::ReceiverHandoffDropped)?;
@@ -289,9 +297,9 @@ impl Link {
             peer_conn: std::sync::Mutex::new(Some(parts.peer_conn)),
             in_match,
             control_sender: parts.control_sender,
-            control_receiver: tokio::sync::Mutex::new(control_receiver),
+            control_receiver: tokio::sync::Mutex::new(control.receiver),
             match_receiver: std::sync::Mutex::new(Some(parts.in_match_receiver)),
-            peer_primed: Arc::new(AtomicBool::new(false)),
+            peer_primed: Arc::new(AtomicBool::new(control.peer_primed)),
             recipe: std::sync::Mutex::new(parts.recipe),
             rng_seed: parts.rng_seed,
             // 5 marks at roughly one ack-confirmed seq per frame ≈ a 5 s

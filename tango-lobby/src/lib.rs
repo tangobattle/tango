@@ -233,7 +233,8 @@ pub(crate) enum Inbound {
     RemoteUncommit,
     RemoteChunkStart(u64),
     RemoteChunk(Vec<u8>),
-    RemoteStartMatch,
+    /// With the commitment of ours it accepts.
+    RemoteStartMatch([u8; 16]),
 }
 
 /// The reporting end of one connection attempt. Handed to the connect

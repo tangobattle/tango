@@ -161,3 +161,91 @@ async fn a_mismatch_found_first_is_still_told() {
     host.state.disconnect();
     assert_eq!(mismatch(&mut guest, "two").await, "one");
 }
+
+/// Ready up on both sides while one keeps saving its save again and then
+/// blinds its setup: they start together, over the same saves, or not yet.
+/// And a side slow to leave the lobby still hears that the other is primed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn both_start_whatever_changes_while_they_ready_up() {
+    use tango_lobby::Event;
+    let [mut host, mut guest] = meet(24736).await;
+    // (Large enough to take many packets, and not to compress.)
+    let save = |seed: u64| -> Vec<u8> {
+        let mut x = seed;
+        let mut next = || {
+            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (x >> 56) as u8
+        };
+        (0..300_000).map(|_| next()).collect()
+    };
+    let bring = |state: &mut State| {
+        let blind_setup = state.lobby.blind_setup;
+        state.send_local_settings(Settings {
+            blind_setup,
+            ..playing("one")
+        });
+    };
+    bring(&mut host.state);
+    bring(&mut guest.state);
+    let guests = save(100);
+    guest.state.commit(guests.clone());
+    let mut hosts = vec![];
+    for seed in 1..6 {
+        hosts = save(seed);
+        host.state.commit(hosts.clone());
+        // (Some of what the other says gets here in between.)
+        for _ in 0..seed {
+            if let Ok(Some(incoming)) = tokio::time::timeout(Duration::from_millis(5), host.news.next()).await {
+                assert!(host.state.apply(incoming).is_none());
+            }
+        }
+    }
+    host.state.set_blind_setup(true);
+    bring(&mut host.state);
+
+    let (mut host_ready, mut guest_ready) = (false, false);
+    tokio::time::timeout(SOON, async {
+        while !(host_ready && guest_ready) {
+            tokio::select! {
+                Some(incoming) = host.news.next(), if !host_ready => {
+                    host_ready = matches!(host.state.apply(incoming), Some(Event::MatchReady));
+                }
+                Some(incoming) = guest.news.next(), if !guest_ready => {
+                    guest_ready = matches!(guest.state.apply(incoming), Some(Event::MatchReady));
+                    // (Blinded: the guest is asked to be ready again.)
+                    if !guest.state.local_ready() {
+                        guest_ready = matches!(guest.state.commit(guests.clone()), Some(Event::MatchReady));
+                    }
+                }
+            }
+            for side in [&host, &guest] {
+                assert!(
+                    matches!(side.state.phase, Phase::Lobby { .. }),
+                    "{:?}",
+                    side.state.phase
+                );
+            }
+        }
+    })
+    .await
+    .expect("not both started");
+
+    // The guest is in the match, and primed, before the host has left the lobby.
+    let (_, theirs) = guest.state.take_pre_match().unwrap();
+    theirs
+        .link_parts
+        .control_sender
+        .lock()
+        .await
+        .send_primed()
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let (_, ours) = host.state.take_pre_match().unwrap();
+    assert_eq!(ours.terms.rng_seed, theirs.terms.rng_seed);
+    assert!(ours.terms.local_save_data == hosts && theirs.terms.remote_save_data == hosts);
+    assert!(ours.terms.remote_save_data == guests && theirs.terms.local_save_data == guests);
+    assert!(theirs.terms.remote_settings.blind_setup);
+    let released = ours.link_parts.control_receiver_rx.await.unwrap();
+    assert!(released.peer_primed);
+}

@@ -6,7 +6,7 @@
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
-use crate::handshake::{Handshake, RemoteReady};
+use crate::handshake::{Handshake, LocalReady, RemoteReady};
 use crate::lobby::Command;
 use crate::*;
 
@@ -143,7 +143,7 @@ struct ConnectionHandles {
     /// The reliable receiver, sent by the pump on cancel-exit. One oneshot
     /// per session, so a dying pump from a previous session can't deposit a
     /// stale receiver into the next one.
-    post_lobby_rx: tokio::sync::oneshot::Receiver<tango_net::Receiver>,
+    post_lobby_rx: tokio::sync::oneshot::Receiver<tango_net::link::ReleasedControl>,
     /// The peer connection, kept alive for the duration of the session.
     /// Both transports bring one up.
     peer_conn: tango_net::channel::PeerConnection,
@@ -301,7 +301,13 @@ impl State {
             }
             Inbound::RemoteChunkStart(len) => self.on_remote_chunk_start(len),
             Inbound::RemoteChunk(c) => self.on_remote_chunk(c),
-            Inbound::RemoteStartMatch => {
+            Inbound::RemoteStartMatch(commitment) => {
+                if self.handshake.local.commitment() != Some(commitment) {
+                    // Sent before our Commit or Uncommit got there, which
+                    // takes it back on their side too.
+                    log::info!("netplay: ignoring StartMatch for a commitment since replaced");
+                    return None;
+                }
                 match &mut self.handshake.remote {
                     RemoteReady::Committed { start_match, .. } => *start_match = true,
                     RemoteReady::NotReady => {
@@ -376,8 +382,8 @@ impl State {
         let cancel = self.cancel.clone();
         let receiver = connected.receiver;
         tango_platform::spawn(async move {
-            let receiver = lobby::run_pump(receiver, sender, cmd_rx, progress, cancel).await;
-            let _ = post_lobby_tx.send(receiver);
+            let released = lobby::run_pump(receiver, sender, cmd_rx, progress, cancel).await;
+            let _ = post_lobby_tx.send(released);
         });
         self.phase = Phase::Lobby { ident };
     }
@@ -409,8 +415,9 @@ impl State {
     /// sent value and dropping the local commit on a material change.
     pub fn send_local_settings(&mut self, settings: tango_net_protocol::control::Settings) {
         // Only meaningful in Lobby phase; ignore late calls after a
-        // disconnect / failure.
-        if !matches!(self.phase, Phase::Lobby { .. }) {
+        // disconnect / failure, and changes to terms that are held (said
+        // by the next call, if they ever aren't).
+        if !matches!(self.phase, Phase::Lobby { .. }) || self.terms_held() {
             return;
         }
         // Dedupe — the host rebuilds this on every dispatch and most of
@@ -454,17 +461,26 @@ impl State {
         }
     }
 
-    /// The user toggled the blind-setup checkbox.
+    /// The user toggled the blind-setup checkbox. Does nothing once the
+    /// terms are held ([`State::terms_held`]).
     pub fn set_blind_setup(&mut self, v: bool) {
+        if self.terms_held() {
+            return;
+        }
         let prev = self.lobby.blind_setup;
         self.lobby.blind_setup = v;
         // Downgrading our own visibility (blind flips on): drop the
         // *peer's* commit so they re-commit under the new visibility
-        // contract. Our own StartMatch was predicated on their now-voided
-        // reveal, so it regresses a rung with it.
+        // contract. Ours is made anew, over the same save: a StartMatch
+        // they sent before they knew names the old one, and so can't start
+        // a match they are about to back out of.
         if !prev && v {
             self.handshake.remote = RemoteReady::NotReady;
-            self.handshake.local.revoke_start_match();
+            if let LocalReady::Committed(commit) | LocalReady::ChunksSent(commit) =
+                std::mem::take(&mut self.handshake.local)
+            {
+                self.commit(commit.state.save_data);
+            }
         }
         // The host fires a settings resend after this. The
         // `send_local_settings` material-diff check doesn't include

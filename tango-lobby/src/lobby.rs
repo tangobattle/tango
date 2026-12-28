@@ -17,6 +17,8 @@
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
+use tango_net::link::ReleasedControl;
+
 use crate::{Error, Inbound, Progress};
 
 /// A wire send the state machine wants performed. Queued rather than
@@ -28,7 +30,8 @@ pub(crate) enum Command {
     /// Our zstd'd `NegotiatedState`. The pump announces the total length
     /// and streams it in `REVEAL_CHUNK_SIZE` pieces.
     Reveal(Vec<u8>),
-    StartMatch,
+    /// With the peer's commitment, whose reveal we verified.
+    StartMatch([u8; 16]),
 }
 
 /// Lobby pump: pings every second, answers Ping with Pong, measures Pong
@@ -42,14 +45,29 @@ pub(crate) enum Command {
 /// block, a stuck consumer would keep the cancel arm from being re-polled
 /// and the task could hang past `cancel.cancel()`.
 pub(crate) async fn run_pump(
+    receiver: tango_net::Receiver,
+    sender: Arc<tokio::sync::Mutex<tango_net::Sender>>,
+    commands: futures::channel::mpsc::UnboundedReceiver<Command>,
+    progress: Progress,
+    cancel: CancellationToken,
+) -> ReleasedControl {
+    let mut peer_primed = false;
+    let receiver = pump(receiver, sender, commands, progress, cancel, &mut peer_primed).await;
+    ReleasedControl { receiver, peer_primed }
+}
+
+async fn pump(
     mut receiver: tango_net::Receiver,
     sender: Arc<tokio::sync::Mutex<tango_net::Sender>>,
     mut commands: futures::channel::mpsc::UnboundedReceiver<Command>,
     progress: Progress,
     cancel: CancellationToken,
+    peer_primed: &mut bool,
 ) -> tango_net::Receiver {
     use futures::StreamExt as _;
 
+    // The reveal being streamed, ended by whatever replaces its commitment.
+    let mut reveal = cancel.child_token();
     // First tick after a full period, so we don't ping before the peer
     // has finished coming up.
     let mut ping_timer = tango_platform::Ticker::every(tango_net::PING_INTERVAL);
@@ -70,7 +88,7 @@ pub(crate) async fn run_pump(
                 // The state machine is gone without a word (the host is
                 // quitting): so is the session.
                 let Some(cmd) = cmd else { return receiver };
-                if let Err(e) = perform(cmd, &sender, &progress, &cancel).await {
+                if let Err(e) = perform(cmd, &sender, &progress, &cancel, &mut reveal).await {
                     progress.send(Inbound::Failed(e));
                     return receiver;
                 }
@@ -93,7 +111,9 @@ pub(crate) async fn run_pump(
                     Ok(Packet::Uncommit(_)) => progress.send(Inbound::RemoteUncommit),
                     Ok(Packet::ChunkStart(c)) => progress.send(Inbound::RemoteChunkStart(c.len)),
                     Ok(Packet::Chunk(c)) => progress.send(Inbound::RemoteChunk(c.chunk)),
-                    Ok(Packet::StartMatch(_)) => progress.send(Inbound::RemoteStartMatch),
+                    Ok(Packet::StartMatch(s)) => progress.send(Inbound::RemoteStartMatch(s.commitment)),
+                    // The peer is in the match already, and we are about to be.
+                    Ok(Packet::Primed(_)) => *peer_primed = true,
                     Ok(other) => {
                         // Hello (already handled in negotiate) and Input
                         // (only after StartMatch — round 6) land here
@@ -156,11 +176,13 @@ pub(crate) const SEE_OFF_TIMEOUT: std::time::Duration = std::time::Duration::fro
 /// peer's own pings are answered meanwhile, as it may be doing the same.
 /// Ends early if the peer closes first.
 pub(crate) async fn see_off(
-    pump: tokio::sync::oneshot::Receiver<tango_net::Receiver>,
+    pump: tokio::sync::oneshot::Receiver<ReleasedControl>,
     sender: Arc<tokio::sync::Mutex<tango_net::Sender>>,
 ) {
     use tango_net_protocol::control::Packet;
-    let Ok(mut receiver) = pump.await else { return };
+    let Ok(ReleasedControl { mut receiver, .. }) = pump.await else {
+        return;
+    };
     let ts = now_short();
     if sender.lock().await.send_ping(ts).await.is_err() {
         return;
@@ -188,7 +210,13 @@ async fn perform(
     sender: &Arc<tokio::sync::Mutex<tango_net::Sender>>,
     progress: &Progress,
     cancel: &CancellationToken,
+    reveal: &mut CancellationToken,
 ) -> Result<(), Error> {
+    // A reveal ends with its commitment: none of it may follow the packet
+    // that voids it, or it would be taken for part of the next one.
+    if matches!(cmd, Command::Commit(_) | Command::Uncommit) {
+        reveal.cancel();
+    }
     match cmd {
         Command::Reveal(compressed) => {
             // Streamed off the pump so a multi-megabyte save doesn't stall
@@ -196,18 +224,27 @@ async fn perform(
             // back through `progress` like any other wire error.
             let sender = sender.clone();
             let progress = progress.clone();
-            let cancel = cancel.clone();
+            *reveal = cancel.child_token();
+            let cancel = reveal.clone();
             tango_platform::spawn(async move {
                 let stream = async {
-                    wire(
-                        "send_chunk_start",
-                        sender.lock().await.send_chunk_start(compressed.len() as u64).await,
-                    )?;
+                    // (Whether it's over is asked with the sender in hand:
+                    // the packet that voids it may have just gone out.)
+                    let mut held = sender.lock().await;
+                    if cancel.is_cancelled() {
+                        return Ok(());
+                    }
+                    wire("send_chunk_start", held.send_chunk_start(compressed.len() as u64).await)?;
+                    drop(held);
                     // bincode-framed Packet caps at 64 KB; 32 KB payload
                     // leaves room for the discriminant + length prefix.
                     // Protocol-visible, so the size lives with the codec.
                     for chunk in compressed.chunks(tango_net_protocol::control::REVEAL_CHUNK_SIZE) {
-                        wire("send_chunk", sender.lock().await.send_chunk(chunk.to_vec()).await)?;
+                        let mut held = sender.lock().await;
+                        if cancel.is_cancelled() {
+                            return Ok(());
+                        }
+                        wire("send_chunk", held.send_chunk(chunk.to_vec()).await)?;
                     }
                     Ok(())
                 };
@@ -235,7 +272,7 @@ async fn send_one(cmd: Command, sender: &Arc<tokio::sync::Mutex<tango_net::Sende
         Command::Settings(s) => wire("send_settings", sender.lock().await.send_settings(*s).await),
         Command::Commit(c) => wire("send_commit", sender.lock().await.send_commit(c).await),
         Command::Uncommit => wire("send_uncommit", sender.lock().await.send_uncommit().await),
-        Command::StartMatch => wire("send_start_match", sender.lock().await.send_start_match().await),
+        Command::StartMatch(c) => wire("send_start_match", sender.lock().await.send_start_match(c).await),
         Command::Reveal(_) => unreachable!("reveal is streamed by perform"),
     }
 }

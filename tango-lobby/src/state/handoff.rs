@@ -188,13 +188,21 @@ impl State {
         }
     }
 
+    /// Whether what we agreed to is settled: we accepted the peer's reveal
+    /// and said so, and it may be in the match by the time it hears anything
+    /// else from us. So from there until the peer takes back its side (or
+    /// the lobby is left, which it always can be) our commitment, save,
+    /// game, match type and blind setup stay as they are. The state machine
+    /// refuses changes to them; a host shouldn't offer any.
+    pub fn terms_held(&self) -> bool {
+        self.handshake.local.match_ready()
+    }
+
     /// True once both sides have exchanged StartMatch and the
     /// connection handles have been drained into a PreMatchData,
     /// but before [`complete_handoff`](State::complete_handoff) settles
-    /// the build. The lobby UI uses this to lock the committed controls
-    /// (save / game selection, match type, blind setup) and show a
-    /// "Starting match…" placeholder while the session is built —
-    /// leaving the lobby stays possible throughout (the ticket tells
+    /// the build. The committed controls lock before this, in
+    /// [`terms_held`](State::terms_held); leaving the lobby stays possible throughout (the ticket tells
     /// the abandoned build apart when it lands).
     pub fn handoff_pending(&self) -> bool {
         matches!(self.handshake.local, LocalReady::HandedOff) && self.handshake.remote.start_match()

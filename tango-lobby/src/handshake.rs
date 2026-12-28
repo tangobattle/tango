@@ -26,6 +26,8 @@ pub(super) struct LocalCommit {
     /// `zstd(bincode(state))` — the bytes we hash for our
     /// commitment and slice into the Chunk packets.
     pub(super) compressed: Vec<u8>,
+    /// The hash of `compressed` we sent, which the peer's StartMatch names.
+    pub(super) commitment: [u8; 16],
 }
 
 /// Our side of the ready ladder. Strictly monotone within one commit
@@ -57,6 +59,14 @@ impl LocalReady {
     /// "You: ready" — we've committed (any rung past `NotReady`).
     pub(super) fn is_ready(&self) -> bool {
         !matches!(self, LocalReady::NotReady)
+    }
+
+    /// The commitment the peer has of us, while a StartMatch can name it.
+    pub(super) fn commitment(&self) -> Option<[u8; 16]> {
+        match self {
+            LocalReady::Committed(c) | LocalReady::ChunksSent(c) | LocalReady::StartMatchSent(c) => Some(c.commitment),
+            LocalReady::NotReady | LocalReady::HandedOff => None,
+        }
     }
 
     /// Our half of the handoff condition: peer's reveal verified +
@@ -184,8 +194,12 @@ impl State {
 
     /// The user un-pressed Ready. Drops the local commitment (ladder back
     /// to `NotReady`) and, if we'd already sent a Commit, fires an
-    /// Uncommit so the peer doesn't sit waiting for our chunks.
+    /// Uncommit so the peer doesn't sit waiting for our chunks. Too late
+    /// once the terms are held ([`State::terms_held`]).
     pub fn uncommit(&mut self) {
+        if self.terms_held() {
+            return;
+        }
         self.invalidate_local_commit();
     }
 
@@ -206,9 +220,10 @@ impl State {
     /// the commitment and sends the Commit packet — then kicks the reveal
     /// if the peer has already committed, and re-verifies their reveal if
     /// it's already complete (a re-commit after our Uncommit: the peer
-    /// won't re-send what we already hold).
+    /// won't re-send what we already hold). Does nothing once the terms are
+    /// held ([`State::terms_held`]).
     pub fn commit(&mut self, save_sram: Vec<u8>) -> Option<Event> {
-        if !matches!(self.phase, Phase::Lobby { .. }) {
+        if !matches!(self.phase, Phase::Lobby { .. }) || self.terms_held() {
             return None;
         }
         let mut nonce = [0u8; 16];
@@ -242,7 +257,11 @@ impl State {
             }
         };
         let commitment = make_commitment(&compressed);
-        self.handshake.local = LocalReady::Committed(LocalCommit { state, compressed });
+        self.handshake.local = LocalReady::Committed(LocalCommit {
+            state,
+            compressed,
+            commitment,
+        });
         // A fresh commitment supersedes whatever pairing the peer's
         // StartMatch belonged to; they'll send another once they've
         // verified the reveal that follows this Commit (see
@@ -314,11 +333,12 @@ impl State {
             });
             return None;
         }
+        let accepted = *commitment;
         let LocalReady::ChunksSent(commit) = std::mem::take(&mut self.handshake.local) else {
             unreachable!();
         };
         self.handshake.local = LocalReady::StartMatchSent(commit);
-        self.send(Command::StartMatch);
+        self.send(Command::StartMatch(accepted));
         self.match_ready_event()
     }
 
@@ -396,7 +416,7 @@ impl State {
     }
 }
 
-/// Both tests drive the two ladders through a supersession — one side's
+/// These drive the two ladders through a supersession — one side's
 /// commitment being replaced while the other's StartMatch is already in
 /// hand — because that's where the handoff can go asymmetric: mint a
 /// `MatchReady` from a StartMatch the peer has since revoked and we walk
@@ -438,6 +458,12 @@ mod tests {
         state.apply(Incoming(Inbound::RemoteChunk(compressed.to_vec())))
     }
 
+    /// The peer's StartMatch for the commitment we have out now.
+    fn start_match(state: &mut State) -> Option<Event> {
+        let ours = state.handshake.local.commitment().unwrap();
+        state.apply(Incoming(Inbound::RemoteStartMatch(ours)))
+    }
+
     /// Our Uncommit makes the peer revoke the StartMatch they'd already
     /// sent, so a later re-Ready must wait for a fresh one rather than
     /// starting on the stale flag.
@@ -449,7 +475,7 @@ mod tests {
         assert!(state.apply(Incoming(Inbound::RemoteCommit(commitment))).is_none());
         assert!(state.commit(vec![1, 2, 3]).is_none());
         // Their StartMatch lands ahead of their reveal finishing.
-        assert!(state.apply(Incoming(Inbound::RemoteStartMatch)).is_none());
+        assert!(start_match(&mut state).is_none());
 
         // We drop out of ready before verifying them; the rest of their
         // reveal arrives anyway and sits latched.
@@ -461,10 +487,7 @@ mod tests {
         // pairing we just replaced, and the match waits on the new one.
         assert!(state.commit(vec![1, 2, 3]).is_none());
         assert!(state.ready_view().match_ready);
-        assert!(matches!(
-            state.apply(Incoming(Inbound::RemoteStartMatch)),
-            Some(Event::MatchReady)
-        ));
+        assert!(matches!(start_match(&mut state), Some(Event::MatchReady)));
     }
 
     /// The mirror: their re-Commit supersedes the reveal our StartMatch
@@ -488,7 +511,71 @@ mod tests {
 
         // Their StartMatch for the new pairing alone doesn't start it:
         // the replacement reveal has to land and verify first.
-        assert!(state.apply(Incoming(Inbound::RemoteStartMatch)).is_none());
+        assert!(start_match(&mut state).is_none());
         assert!(matches!(reveal(&mut state, &second_reveal), Some(Event::MatchReady)));
+    }
+
+    /// A save edited while ready is committed anew. The peer's StartMatch
+    /// for the old one, on its way meanwhile, doesn't start the new one.
+    #[test]
+    fn a_start_match_for_a_replaced_commit_starts_nothing() {
+        let (commitment, compressed) = peer_reveal(7);
+        let mut state = lobby();
+        state.apply(Incoming(Inbound::RemoteCommit(commitment)));
+        state.commit(vec![1, 2, 3]);
+        let old = state.handshake.local.commitment().unwrap();
+        state.commit(vec![4, 5, 6]);
+        assert!(reveal(&mut state, &compressed).is_none());
+
+        assert!(state.apply(Incoming(Inbound::RemoteStartMatch(old))).is_none());
+        assert!(matches!(start_match(&mut state), Some(Event::MatchReady)));
+    }
+
+    /// Once our StartMatch is out the peer may be in the match: nothing of
+    /// ours changes until it takes back its side.
+    #[test]
+    fn the_terms_hold_once_start_match_is_sent() {
+        let (commitment, compressed) = peer_reveal(7);
+        let mut state = lobby();
+        state.apply(Incoming(Inbound::RemoteCommit(commitment)));
+        state.commit(vec![1, 2, 3]);
+        assert!(!state.terms_held());
+        reveal(&mut state, &compressed);
+        assert!(state.terms_held());
+
+        let ours = state.handshake.local.commitment();
+        state.set_blind_setup(true);
+        state.pick_match_type(None, (1, 0));
+        state.uncommit();
+        state.commit(vec![4, 5, 6]);
+        assert_eq!(state.handshake.local.commitment(), ours);
+        assert!(!state.lobby.blind_setup);
+        assert_eq!(state.lobby.match_type, (0, 0));
+
+        state.apply(Incoming(Inbound::RemoteUncommit));
+        assert!(!state.terms_held());
+        state.apply(Incoming(Inbound::RemoteCommit(commitment)));
+        reveal(&mut state, &compressed);
+        assert!(matches!(start_match(&mut state), Some(Event::MatchReady)));
+    }
+
+    /// Blinding our setup voids what the peer agreed to before it knew,
+    /// its StartMatch on the way included; we stay ready.
+    #[test]
+    fn blinding_renews_our_commitment() {
+        let (commitment, _) = peer_reveal(7);
+        let mut state = lobby();
+        state.apply(Incoming(Inbound::RemoteCommit(commitment)));
+        state.commit(vec![1, 2, 3]);
+        let old = state.handshake.local.commitment().unwrap();
+        state.set_blind_setup(true);
+        assert!(state.local_ready());
+        assert_ne!(state.handshake.local.commitment().unwrap(), old);
+
+        // Their commit from before they knew, and the StartMatch with it.
+        let (commitment, compressed) = peer_reveal(9);
+        state.apply(Incoming(Inbound::RemoteCommit(commitment)));
+        assert!(reveal(&mut state, &compressed).is_none());
+        assert!(state.apply(Incoming(Inbound::RemoteStartMatch(old))).is_none());
     }
 }

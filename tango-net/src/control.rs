@@ -119,8 +119,8 @@ impl Sender {
             .await
     }
 
-    pub async fn send_start_match(&mut self) -> std::io::Result<()> {
-        self.send_packet(&protocol::Packet::StartMatch(protocol::StartMatch {}))
+    pub async fn send_start_match(&mut self, commitment: [u8; 16]) -> std::io::Result<()> {
+        self.send_packet(&protocol::Packet::StartMatch(protocol::StartMatch { commitment }))
             .await
     }
 

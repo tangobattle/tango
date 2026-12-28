@@ -144,7 +144,12 @@ pub struct Settings {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
-pub struct StartMatch {}
+pub struct StartMatch {
+    /// The receiver's commitment, whose reveal the sender verified. One
+    /// that names a commitment since replaced was on its way when it was,
+    /// and starts nothing.
+    pub commitment: [u8; 16],
+}
 
 /// "My pair is primed and I am ready to tick."
 ///

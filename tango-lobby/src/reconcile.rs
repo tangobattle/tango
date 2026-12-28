@@ -10,7 +10,8 @@ use super::{compat, Error, LobbyState, Phase, State};
 impl State {
     /// Bring the lobby in line with the host's current state. Idempotent,
     /// which is what lets a host hang it off every transition rather than
-    /// threading it through each one. Outside the lobby it does nothing.
+    /// threading it through each one. Outside the lobby, or
+    /// while the terms are held ([`State::terms_held`]), it does nothing.
     ///
     /// * Makes sure the peer has our current Settings, built by
     ///   `local_settings` from the lobby's own picks. This is also how
@@ -32,7 +33,7 @@ impl State {
         local_settings: impl FnOnce(&LobbyState) -> protocol::Settings,
         facts: impl FnOnce(&protocol::Settings, &protocol::Settings) -> compat::Facts,
     ) -> Option<(String, semver::Version)> {
-        if !matches!(self.phase, Phase::Lobby { .. }) {
+        if !matches!(self.phase, Phase::Lobby { .. }) || self.terms_held() {
             return None;
         }
         let settings = local_settings(&self.lobby);
@@ -85,6 +86,9 @@ impl State {
     /// Keyed off [`LobbyState::default_mt_for_family`], so it fires once
     /// per (lobby, family) pair.
     pub fn apply_default_match_type(&mut self, family: &str, match_types: &[usize], remembered: Option<(u8, u8)>) {
+        if self.terms_held() {
+            return;
+        }
         let offered = |(mode, subtype): (u8, u8)| {
             match_types
                 .get(mode as usize)
@@ -114,6 +118,9 @@ impl State {
     /// material-diff check does the unready — so that's deliberately not
     /// done here.
     pub fn pick_match_type(&mut self, family: Option<&str>, match_type: (u8, u8)) {
+        if self.terms_held() {
+            return;
+        }
         self.lobby.match_type = match_type;
         if let Some(family) = family {
             self.lobby.default_mt_for_family = Some(family.to_owned());

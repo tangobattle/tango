@@ -122,6 +122,7 @@ pub mod derive;
 //
 // 0.1: versions travel as strings — `Hello` says this crate's, and
 // `GameInfo::sim_version` the two crates' that simulate the game.
+// 0.2: `StartMatch` names the commitment it accepts.
 /// The netplay protocol's version: this crate's. Peers play together when
 /// theirs are of one line ([`tango_version::compatible`]).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

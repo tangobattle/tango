@@ -391,9 +391,9 @@ impl App {
         self.reconcile();
     }
 
-    /// The lobby's agreed settings can't change: the match is being made.
+    /// The lobby's agreed settings can't change: the match is starting.
     fn lobby_frozen(&self) -> bool {
-        self.fight.state.handoff_pending()
+        self.fight.state.terms_held()
     }
 
     /// The lobby, as the Play screen shows it.

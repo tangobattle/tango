@@ -88,7 +88,7 @@ impl App {
     /// Edit the save chosen: the tab of it that is shown, or its folder if
     /// that tab can't be edited.
     pub(super) fn edit_save(&mut self) {
-        if !self.can_edit() || self.fight.state.handoff_pending() {
+        if !self.can_edit() || self.loadout_held() {
             return;
         }
         let at = self.tab_at();
@@ -683,6 +683,10 @@ impl App {
     /// Save: the save written, and read again. (Not one that breaks its
     /// game's rules.)
     fn save_edit(&mut self) {
+        // (The match starting is over the save as it was.)
+        if self.loadout_held() {
+            return;
+        }
         // (A part taken off the NaviCust and not put down goes back.)
         let back = self.tell_page(|page, _| page.put_back()).unwrap_or_default();
         for edit in back {

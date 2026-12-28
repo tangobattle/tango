@@ -505,7 +505,7 @@ impl App {
     /// The game, save and patch are being taken into a match: they don't
     /// change meanwhile.
     fn loadout_held(&self) -> bool {
-        self.fight.state.handoff_pending()
+        self.fight.state.terms_held()
     }
 
     // ---- What is shown ----
