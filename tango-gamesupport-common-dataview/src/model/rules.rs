@@ -16,3 +16,35 @@ pub fn reorder_index(i: usize, from: usize, to: usize) -> usize {
         i
     }
 }
+
+/// Where each of `size` places goes when place `i` gets what `order[i]` held;
+/// `None` unless `order` names every place once.
+pub fn inverse_order(order: &[usize], size: usize) -> Option<Vec<usize>> {
+    if order.len() != size {
+        return None;
+    }
+    let mut places = vec![None; size];
+    for (to, &from) in order.iter().enumerate() {
+        if places.get_mut(from)?.replace(to).is_some() {
+            return None;
+        }
+    }
+    places.into_iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inverse_order;
+
+    #[test]
+    fn an_order_is_inverted() {
+        assert_eq!(inverse_order(&[2, 0, 1], 3), Some(vec![1, 2, 0]));
+    }
+
+    #[test]
+    fn an_order_names_every_place_once() {
+        assert_eq!(inverse_order(&[0, 0, 1], 3), None);
+        assert_eq!(inverse_order(&[0, 1, 3], 3), None);
+        assert_eq!(inverse_order(&[0, 1], 3), None);
+    }
+}

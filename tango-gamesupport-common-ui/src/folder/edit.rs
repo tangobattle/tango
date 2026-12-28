@@ -7,8 +7,9 @@
 use super::{counts, limits, memories};
 use crate::edit::{matches, refresh, Do, EditKey, Editor, Hints, Keys, Landing, Page, RowActs};
 use crate::rows::{chip_cell, list, one_line, picture};
-use crate::{rules, EditView, EditorTab, Tab};
+use crate::{rules, Choices, EditView, EditorTab, Tab};
 use crate::{ChipCell, ChipDetail, ChipMark, LibraryRow};
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use tango_gamesupport_common_dataview::build::{BuildViolationKind, FolderSelections, FolderUsage};
 use tango_gamesupport_common_dataview::model::{ChipEdit, Edit, SaveModel};
@@ -18,7 +19,7 @@ use tango_i18n::t;
 use tango_ui::{Control, Direction, Key, Part};
 use unic_langid::LanguageIdentifier;
 
-/// What the library sorts by.
+/// What the library sorts by, and the folder.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sort {
     Id,
@@ -31,6 +32,24 @@ enum Sort {
 
 /// (By their places in the page's own: `Words.folder-sorts`.)
 const SORTS: [Sort; 6] = [Sort::Id, Sort::Name, Sort::Code, Sort::Attack, Sort::Mb, Sort::Element];
+
+impl Sort {
+    fn name(self, lang: &LanguageIdentifier) -> String {
+        match self {
+            Sort::Id => t!(lang, "folder-sort-id"),
+            Sort::Name => t!(lang, "folder-sort-name"),
+            Sort::Code => t!(lang, "folder-sort-code"),
+            Sort::Attack => t!(lang, "folder-sort-attack"),
+            Sort::Mb => t!(lang, "folder-sort-mb"),
+            Sort::Element => t!(lang, "folder-sort-element"),
+        }
+    }
+
+    /// Whether it begins sorted down. (The strongest first.)
+    fn descends(self) -> bool {
+        self == Sort::Attack
+    }
+}
 
 /// How many slots a column of the page has.
 const COLUMN: usize = 15;
@@ -276,6 +295,7 @@ impl FolderPage {
 
         let filled = (0..size).filter(|&s| chips.chip(folder, s).is_some()).count();
         view.set_holds(filled > 0);
+        view.set_can_sort(true);
         view.set_counts(list(counts(model)));
         view.set_memories(list(memories(model, regular.flatten(), &self.tags)));
     }
@@ -406,20 +426,11 @@ impl Page for FolderPage {
 
     fn sorts(&self, ed: &Editor) -> Vec<String> {
         let lang = ed.lang;
-        let name = |sort| match sort {
-            Sort::Id => t!(lang, "folder-sort-id"),
-            Sort::Name => t!(lang, "folder-sort-name"),
-            Sort::Code => t!(lang, "folder-sort-code"),
-            Sort::Attack => t!(lang, "folder-sort-attack"),
-            Sort::Mb => t!(lang, "folder-sort-mb"),
-            Sort::Element => t!(lang, "folder-sort-element"),
-        };
-        SORTS.into_iter().map(name).collect()
+        SORTS.into_iter().map(|sort| sort.name(lang)).collect()
     }
 
-    /// (The strongest first.)
     fn descends(&self, sort: usize) -> bool {
-        SORTS.get(sort) == Some(&Sort::Attack)
+        SORTS.get(sort).is_some_and(|sort| sort.descends())
     }
 
     fn main(&self, _upright: bool) -> Control {
@@ -543,6 +554,16 @@ impl Page for FolderPage {
             Control::LibRemove => {
                 let out = self.take_out(ed, self.filling);
                 out.into_iter().chain(FolderPage::back_to(self.filling)).collect()
+            }
+            // (Put in order once, not kept so. A Tag chip picked alone is
+            // only the page's: it is let go, as its slot may change.)
+            Control::FolderSort => {
+                self.moving = None;
+                self.notice.clear();
+                if self.tags.len() == 1 {
+                    self.tags.clear();
+                }
+                vec![Do::Pick(sorted_folders(ed.lang, ed.model))]
             }
             Control::Clear => {
                 let clear = self.clear(ed).map(Do::Edit);
@@ -680,6 +701,32 @@ impl Adding {
     }
 }
 
+/// A chip in one of its codes, by what it is sorted by.
+struct Sorted {
+    id: usize,
+    name: String,
+    code: ChipCode,
+    attack: u32,
+    element: usize,
+    mb: u8,
+}
+
+impl Sorted {
+    /// (By its number and then its code, where `sort` has two the same.)
+    fn cmp(&self, other: &Sorted, sort: Sort, descending: bool) -> Ordering {
+        let by = match sort {
+            Sort::Id => self.id.cmp(&other.id),
+            Sort::Name => self.name.cmp(&other.name),
+            Sort::Code => self.code.cmp(&other.code),
+            Sort::Attack => self.attack.cmp(&other.attack),
+            Sort::Element => self.element.cmp(&other.element),
+            Sort::Mb => self.mb.cmp(&other.mb),
+        };
+        let by = if descending { by.reverse() } else { by };
+        by.then(self.id.cmp(&other.id)).then(self.code.cmp(&other.code))
+    }
+}
+
 /// Every chip the game allows, once for each of its codes, sorted.
 fn chip_entries(model: &SaveModel, sort: Sort, descending: bool) -> Vec<(usize, String, ChipCode)> {
     let assets = model.assets.as_ref();
@@ -690,22 +737,93 @@ fn chip_entries(model: &SaveModel, sort: Sort, descending: bool) -> Vec<(usize, 
         }
         let Some(info) = assets.chip(id) else { continue };
         let Some(name) = info.name() else { continue };
-        let key = (info.attack_power(), info.element(), info.mb());
         for code in info.codes().into_iter().filter_map(ChipCode::from_char) {
-            rows.push((id, name.clone(), code, key));
+            rows.push(Sorted {
+                id,
+                name: name.clone(),
+                code,
+                attack: info.attack_power(),
+                element: info.element(),
+                mb: info.mb(),
+            });
         }
     }
-    rows.sort_by(|a, b| {
-        let by = match sort {
-            Sort::Id => a.0.cmp(&b.0),
-            Sort::Name => a.1.cmp(&b.1),
-            Sort::Code => a.2.cmp(&b.2),
-            Sort::Attack => a.3 .0.cmp(&b.3 .0),
-            Sort::Element => a.3 .1.cmp(&b.3 .1),
-            Sort::Mb => a.3 .2.cmp(&b.3 .2),
-        };
-        let by = if descending { by.reverse() } else { by };
-        by.then(a.0.cmp(&b.0)).then(a.2.cmp(&b.2))
+    rows.sort_by(|a, b| a.cmp(b, sort, descending));
+    rows.into_iter().map(|row| (row.id, row.name, row.code)).collect()
+}
+
+/// The folder put in order by each of the sorts, to pick one.
+fn sorted_folders(lang: &LanguageIdentifier, model: &SaveModel) -> Choices {
+    let view = model.save.view_chips();
+    let slots: Vec<Option<Sorted>> = (0..size(model))
+        .map(|slot| {
+            let view = view.as_ref()?;
+            let chip = view.chip(view.equipped_folder_index(), slot)?;
+            let info = model.assets.chip(chip.id);
+            let info = info.as_ref();
+            Some(Sorted {
+                id: chip.id,
+                name: info.and_then(|i| i.name()).unwrap_or_default(),
+                code: chip.code,
+                attack: info.map(|i| i.attack_power()).unwrap_or_default(),
+                element: info.map(|i| i.element()).unwrap_or_default(),
+                mb: info.map(|i| i.mb()).unwrap_or_default(),
+            })
+        })
+        .collect();
+    Choices::new(SORTS.into_iter().map(|sort| {
+        let order = folder_order(&slots, sort);
+        (sort.name(lang), false, Edit::Chips(ChipEdit::ReorderFolder { order }))
+    }))
+}
+
+/// The slots in order by `sort`, the empty ones last. (The same chip twice
+/// stays in the order it was in.)
+fn folder_order(slots: &[Option<Sorted>], sort: Sort) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..slots.len()).collect();
+    order.sort_by(|&a, &b| match (&slots[a], &slots[b]) {
+        (Some(a), Some(b)) => a.cmp(b, sort, sort.descends()),
+        (a, b) => a.is_none().cmp(&b.is_none()),
     });
-    rows.into_iter().map(|(id, name, code, _)| (id, name, code)).collect()
+    order
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chip(id: usize, name: &str, code: char, attack: u32) -> Option<Sorted> {
+        Some(Sorted {
+            id,
+            name: name.to_string(),
+            code: ChipCode::from_char(code).unwrap(),
+            attack,
+            element: 0,
+            mb: 0,
+        })
+    }
+
+    #[test]
+    fn a_folder_is_sorted_with_its_empty_slots_last() {
+        let slots = [
+            chip(3, "Sword", 'L', 80),
+            None,
+            chip(1, "Cannon", 'B', 40),
+            chip(1, "Cannon", 'A', 40),
+            chip(2, "AirShot", 'A', 20),
+        ];
+        assert_eq!(folder_order(&slots, Sort::Id), [3, 2, 4, 0, 1]);
+        assert_eq!(folder_order(&slots, Sort::Name), [4, 3, 2, 0, 1]);
+        assert_eq!(folder_order(&slots, Sort::Attack), [0, 3, 2, 4, 1]);
+    }
+
+    #[test]
+    fn the_same_chips_stay_in_their_order() {
+        let slots = [
+            chip(2, "AirShot", 'A', 20),
+            chip(1, "Cannon", 'A', 40),
+            chip(1, "Cannon", 'A', 40),
+        ];
+        assert_eq!(folder_order(&slots, Sort::Id), [1, 2, 0]);
+    }
 }

@@ -51,6 +51,8 @@ impl Page for NaviPage {
         let (model, view) = (ed.model, &ed.navi);
         let now = current(model);
         let cards = navis(model).into_iter().map(|id| NaviCard {
+            // (No art but the game's face.)
+            art: Default::default(),
             name: navi_name(model, id).into(),
             face: emblem(model, id).unwrap_or_default(),
             chosen: Some(id) == now,

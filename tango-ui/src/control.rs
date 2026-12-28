@@ -97,11 +97,13 @@ impl Control {
             | C::Color
             | C::Compress
             | C::Drag
+            | C::FolderSort
             | C::OpenPrograms
             | C::Remove
             | C::PlacesPage
             | C::PlacesPlace
             | C::Card
+            | C::CardLarge
             | C::Slot
             | C::Slots
             | C::Library
