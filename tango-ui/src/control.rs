@@ -114,8 +114,7 @@ impl Control {
             C::Programs | C::ProgramsClose | C::ProgramsDirection | C::ProgramsSearch | C::ProgramsSort => {
                 Part::Programs
             }
-            C::LibClass
-            | C::LibClose
+            C::LibClose
             | C::LibDirection
             | C::LibDown
             | C::LibJump

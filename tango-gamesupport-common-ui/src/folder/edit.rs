@@ -59,9 +59,7 @@ impl Sort {
 /// what is over the card.
 const HEADING: f32 = 30.0;
 
-/// The classes there are, in the library's order, and what each is called.
-const CLASSES: usize = 5;
-
+/// A chip's class, in the library's order.
 fn class(info: &dyn rom::Chip) -> usize {
     match info.class() {
         _ if info.dark() => 4,
@@ -106,9 +104,6 @@ pub struct FolderPage {
     cards: Vec<Chip>,
     starts: Vec<i32>,
     row: usize,
-    /// The classes there are, and the one shown alone, from 1 (0: all).
-    classes: Vec<usize>,
-    class: usize,
     described: Described,
     /// Why the last thing asked for wasn't done.
     notice: String,
@@ -121,19 +116,16 @@ pub struct FolderPage {
 impl FolderPage {
     pub fn new(model: &SaveModel) -> FolderPage {
         let chips = library(model);
-        let classes = (0..CLASSES).filter(|class| chips.iter().any(|chip| chip.class == *class));
         FolderPage {
             lines: lines(model, false),
             grouped: false,
             line: 0,
             moving: false,
             tagging: None,
-            classes: classes.collect(),
             chips,
             cards: vec![],
             starts: vec![],
             row: 0,
-            class: 0,
             described: Described::Line(0),
             notice: String::new(),
             refused: 0,
@@ -421,6 +413,7 @@ impl FolderPage {
                 }
                 .into(),
                 flagged: line.slots.iter().any(broken),
+                megabytes: said(model, megabytes(model, &line.chip)),
                 ..self.made.card(lang, model, line.chip.id)
             });
         }
@@ -445,8 +438,7 @@ impl FolderPage {
         let (lang, model, view) = (ed.lang, ed.model, &ed.folder);
         let sort = SORTS.get(ed.sort).copied().unwrap_or(Sort::Id);
         let found = matches(ed.search);
-        let class = self.class.checked_sub(1).and_then(|at| self.classes.get(at)).copied();
-        let shown = |chip: &&Sorted| class.is_none_or(|class| chip.class == class) && found(&chip.name);
+        let shown = |chip: &&Sorted| found(&chip.name);
         let mut chips: Vec<&Sorted> = self.chips.iter().filter(shown).collect();
         chips.sort_by(|a, b| a.cmp(b, sort, ed.descending));
 
@@ -469,15 +461,12 @@ impl FolderPage {
                     .as_ref()
                     .is_some_and(|adding| adding.breaks(model, chip.id).is_some())
             };
-            let mut card = self.made.card(lang, model, chip.id);
-            if sort == Sort::Mb && model.assets.chips_have_mb() {
-                card.fact = format!("{} MB", chip.mb).into();
-            }
             cards.push(FolderCard {
                 code: of.code.to_string().into(),
                 held: self.held(&of),
                 refused: *refused.entry(chip.id).or_insert_with(breaks),
-                ..card
+                megabytes: said(model, chip.mb as u32),
+                ..self.made.card(lang, model, chip.id)
             });
         }
         self.cards = chips.iter().map(|chip| chip.chip()).collect();
@@ -491,21 +480,14 @@ impl FolderPage {
             self.starts = starts;
         }
         view.set_headed(headed);
-        view.set_jumps(headed && groups.len() > 2 && sort != Sort::Id);
+        // (The library's own order has its classes, however few: a word each.)
+        let classes = sort == Sort::Id;
+        view.set_jumps(headed && groups.len() > if classes { 1 } else { 2 });
+        view.set_jump_words(classes);
         view.set_groups(list(groups.into_iter().map(|(_, group)| group).collect()));
         if let Some(cards) = refresh(view.get_cards(), cards) {
             view.set_cards(cards);
         }
-        // (With one class there is nothing to choose among.)
-        let classes = match self.classes.len() {
-            0 | 1 => vec![],
-            _ => {
-                let names = self.classes.iter().map(|class| class_name(lang, *class).into());
-                std::iter::once(Default::default()).chain(names).collect()
-            }
-        };
-        view.set_classes(list(classes));
-        view.set_class(self.class as i32);
         view.set_search(ed.search.into());
         view.set_sort(ed.sort as i32);
         view.set_descending(ed.descending);
@@ -579,6 +561,15 @@ fn next_empty<T>(slots: &[Option<T>]) -> Option<usize> {
 
 fn megabytes(model: &SaveModel, chip: &Chip) -> u32 {
     model.assets.chip(chip.id).map_or(0, |info| info.mb() as u32)
+}
+
+/// A chip's MB as its card and its line say it; nothing where the game's chips
+/// have none.
+fn said(model: &SaveModel, mb: u32) -> slint::SharedString {
+    match model.assets.chips_have_mb() {
+        true => format!("{mb} MB").into(),
+        false => Default::default(),
+    }
 }
 
 /// The rule that chip `id` put in the folder would break, if one.
@@ -798,11 +789,6 @@ impl Page for FolderPage {
             }
             Control::FolderAdd => vec![Do::Library(Some(self.library()))],
             Control::LibRows => self.put(ed, at.row()),
-            Control::LibClass => {
-                self.class = at.row();
-                self.row = 0;
-                vec![Do::LibraryTop]
-            }
             // (What the keys do on a line, for one with no keys.)
             Control::LibRegular => self.toggle_regular(ed, self.line),
             Control::LibTag => self.toggle_tag(ed, self.line),
@@ -922,7 +908,6 @@ impl Page for FolderPage {
     fn leave(&mut self) -> Vec<Edit> {
         self.line = 0;
         self.row = 0;
-        self.class = 0;
         self.tagging = None;
         self.moving = false;
         self.described = Described::Line(0);
@@ -1017,7 +1002,14 @@ impl Sorted {
             ..Default::default()
         };
         let group = match sort {
-            Sort::Id => return (self.class as i32, titled(class_name(lang, self.class))),
+            Sort::Id => {
+                let class = class_name(lang, self.class);
+                let group = FolderGroup {
+                    short: class.as_str().into(),
+                    ..titled(class)
+                };
+                return (self.class as i32, group);
+            }
             Sort::Element => {
                 let icon = model.assets.element_icon(self.element).map(|icon| picture(&icon));
                 let group = match icon {

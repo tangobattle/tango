@@ -283,7 +283,6 @@ impl DeckPage {
         view.set_jumps(false);
         view.set_starts(list(vec![0]));
         view.set_groups(list(vec![FolderGroup::default()]));
-        view.set_classes(list(vec![]));
         self.entries = chips.into_iter().map(|(id, ..)| id).collect();
         view.set_search(ed.search.into());
         view.set_sort(ed.sort as i32);
