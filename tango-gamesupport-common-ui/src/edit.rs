@@ -45,6 +45,8 @@ pub struct Editor<'a> {
     pub descending: bool,
     /// What the library is searched for.
     pub search: &'a str,
+    /// The folder has a line for each chip in each code, not for each slot.
+    pub grouped: bool,
     /// Where the focus is.
     pub focus: Option<Key>,
     /// A phone's: there is room for one list at a time.
@@ -88,6 +90,8 @@ pub enum Do {
     LibraryTop,
     /// Why something wasn't done, said under the lists.
     Say(String),
+    /// The folder grouped, or not.
+    Group,
     /// A list opened, whose rows are each an edit.
     Pick(Choices),
     /// The NaviCust's programs opened, on their sheet, or shut.

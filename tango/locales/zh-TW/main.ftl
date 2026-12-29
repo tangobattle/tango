@@ -353,6 +353,7 @@ save-tab-patch-cards = 改造卡
 save-tab-auto-battle-data = 自動戰鬥資料
 save-file = 檔案{ $num }
 folder-group = 依晶片分組
+folder-group-short = 分組
 save-copy-image = 複製為圖片
 save-edit = 編輯
 save-edit-save = 儲存

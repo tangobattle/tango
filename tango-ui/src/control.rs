@@ -99,6 +99,7 @@ impl Control {
             | C::Drag
             | C::FolderAdd
             | C::FolderSort
+            | C::FolderGroup
             | C::OpenPrograms
             | C::Remove
             | C::PlacesPage

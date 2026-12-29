@@ -360,6 +360,7 @@ save-tab-patch-cards = Мод карты
 save-tab-auto-battle-data = Данные автобоя
 save-file = Файл { $num }
 folder-group = Группировать по чипу
+folder-group-short = Группировать
 save-copy-image = Копировать как изображение
 save-edit = Изменить
 save-edit-save = Сохранить

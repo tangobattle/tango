@@ -352,6 +352,7 @@ save-tab-patch-cards = Patch Cards
 save-tab-auto-battle-data = Auto Battle Data
 save-file = Tệp { $num }
 folder-group = Nhóm theo chip
+folder-group-short = Gộp
 save-copy-image = Sao chép thành ảnh
 save-edit = Sửa
 save-edit-save = Lưu

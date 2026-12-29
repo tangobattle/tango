@@ -354,6 +354,7 @@ save-tab-patch-cards = パッチカード
 save-tab-auto-battle-data = オートバトルデータ
 save-file = ファイル{ $num }
 folder-group = チップでまとめる
+folder-group-short = まとめる
 save-copy-image = 画像をコピー
 save-edit = 編集
 save-edit-save = 保存

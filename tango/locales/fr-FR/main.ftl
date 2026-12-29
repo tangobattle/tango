@@ -358,6 +358,7 @@ save-tab-patch-cards = Patch Cards
 save-tab-auto-battle-data = Auto Battle Data
 save-file = Fichier { $num }
 folder-group = Grouper par puce
+folder-group-short = Grouper
 save-copy-image = Copier en image
 save-edit = Modifier
 save-edit-save = Enregistrer

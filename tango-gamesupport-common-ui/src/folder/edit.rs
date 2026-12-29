@@ -1,9 +1,10 @@
 //! The folder, edited, on the page Tango shares with Nettai
-//! (`@tayne-battlenetwork/folder.slint`): a line for each chip in each code
-//! it holds, however many slots hold it, and a card for each chip the game
-//! allows in each of its codes. A card chosen goes in the next slot with
-//! nothing in it. A slot stays where it is in the save until the folder is
-//! sorted, or a line is moved.
+//! (`@tayne-battlenetwork/folder.slint`): a line for each slot with a chip
+//! in it, or, grouped, for each chip in each code, however many slots hold
+//! it; and a card for each chip the game allows in each of its codes. A
+//! card chosen goes in the next slot with nothing in it. A slot stays where
+//! it is in the save until the folder is sorted, or a line is moved: a
+//! battle's shuffle starts from the slots' order.
 
 use super::cards::ChipCards;
 use super::{counts, limits, memories};
@@ -90,12 +91,14 @@ enum Described {
 
 pub struct FolderPage {
     lines: Vec<Line<Chip>>,
+    /// The lines are each chip's in each code. Else a slot's.
+    grouped: bool,
     /// The line the focus was last on.
     line: usize,
     /// The line is being moved.
     moving: bool,
-    /// The chip picked to be a Tag chip, waiting for the other.
-    tagging: Option<Chip>,
+    /// The slot picked for a Tag chip, waiting for the other.
+    tagging: Option<usize>,
     /// Every chip the game allows, once for each of its codes.
     chips: Vec<Sorted>,
     /// The library's cards, as sorted and searched; each group's first; and
@@ -120,7 +123,8 @@ impl FolderPage {
         let chips = library(model);
         let classes = (0..CLASSES).filter(|class| chips.iter().any(|chip| chip.class == *class));
         FolderPage {
-            lines: lines(model),
+            lines: lines(model, false),
+            grouped: false,
             line: 0,
             moving: false,
             tagging: None,
@@ -153,8 +157,8 @@ impl FolderPage {
 
     /// How many of a chip in a code the folder holds.
     fn held(&self, chip: &Chip) -> i32 {
-        let line = self.lines.iter().find(|line| line.chip == *chip);
-        line.map_or(0, |line| line.slots.len() as i32)
+        let lines = self.lines.iter().filter(|line| line.chip == *chip);
+        lines.map(|line| line.slots.len() as i32).sum()
     }
 
     /// The library, or where its rows would be.
@@ -165,14 +169,14 @@ impl FolderPage {
         }
     }
 
-    /// The line the keys act on: the one the focus is on, or the one that
+    /// The line the keys act on: the one the focus is on, or the last that
     /// has the card it is on.
     fn acted_on(&self, at: Key) -> Option<usize> {
         match at.id {
             Control::Slot => Some(at.row()).filter(|&line| line < self.lines.len()),
             Control::LibRows => {
                 let card = self.cards.get(at.row())?;
-                self.lines.iter().position(|line| line.chip == *card)
+                self.lines.iter().rposition(|line| line.chip == *card)
             }
             _ => None,
         }
@@ -201,7 +205,7 @@ impl FolderPage {
         self.notice.clear();
         // (The line it is on, or will be: they are in the order of their
         // first slots.)
-        let line = self.lines.iter().position(|line| line.chip == chip);
+        let line = self.lines.iter().position(|line| self.grouped && line.chip == chip);
         let line = line.unwrap_or_else(|| self.lines.iter().filter(|line| line.slots[0] < slot).count());
         self.land(ed, line);
         let chip = Some(chip);
@@ -228,12 +232,14 @@ impl FolderPage {
         let Some(held) = self.lines.get(line) else {
             return vec![];
         };
+        let gone = (held.slots.len() == 1) as usize;
         self.moving = false;
         self.notice.clear();
         let marks = Marks::of(ed.model);
-        let unmarked = held.slots.iter().rev().find(|&&slot| !marks.on(slot));
+        let marked = |slot: usize| marks.on(slot) || self.tagging == Some(slot);
+        let unmarked = held.slots.iter().rev().find(|&&slot| !marked(slot));
         let slot = *unmarked.unwrap_or(&held.slots[0]);
-        let gone = (held.slots.len() == 1) as usize;
+        self.tagging = self.tagging.filter(|&first| first != slot);
         let out = Do::Edit(Edit::Chips(ChipEdit::PutChip { slot, chip: None }));
         [out].into_iter().chain(self.stay(ed, gone)).collect()
     }
@@ -253,6 +259,9 @@ impl FolderPage {
             let line = lines.remove(from);
             lines.insert(to, line);
             let order = order(&lines, slots(ed.model).len());
+            self.tagging = self
+                .tagging
+                .and_then(|first| order.iter().position(|&slot| slot == first));
             self.land(ed, to);
             done.push(Do::Edit(Edit::Chips(ChipEdit::ReorderFolder { order })));
         }
@@ -273,7 +282,7 @@ impl FolderPage {
         };
         let now = marks.regular.filter(|slot| line.slots.contains(slot));
         if now.is_none() {
-            if line.slots.iter().all(|&slot| marks.tagged(slot)) {
+            if self.is_tagged(&marks, line) {
                 return self.say(t!(lang, "edit-tag-not-regular"));
             }
             let mb = megabytes(model, &line.chip);
@@ -285,7 +294,7 @@ impl FolderPage {
                 return self.say(rules::reason(lang, kind));
             }
         }
-        let slot = now.or_else(|| line.slots.iter().copied().find(|&slot| !marks.tagged(slot)));
+        let slot = now.or(line.slots.first().copied());
         slot.map(|slot| Do::Edit(Edit::Chips(ChipEdit::ToggleRegular { slot })))
             .into_iter()
             .collect()
@@ -304,60 +313,52 @@ impl FolderPage {
         let Some(line) = self.lines.get(line).cloned() else {
             return vec![];
         };
-        // (The Regular chip can't be one.)
-        let free = |line: &Line<Chip>, not: Option<usize>| {
-            let mut slots = line.slots.iter().copied();
-            slots.find(|&slot| Some(slot) != not && marks.regular != Some(slot))
-        };
         let limit = limits(model).tag_memory;
         let over = |used: u32| {
             let limit = limit.filter(|&limit| used > limit)?;
             let kind = BuildViolationKind::TagChipsExceedMemory { used, limit };
             Some(rules::reason(lang, kind))
         };
+        if !self.is_tagged(&marks, &line) && marks.regular.is_some_and(|slot| line.slots.contains(&slot)) {
+            return self.say(t!(lang, "edit-regular-not-tag"));
+        }
         let mb = megabytes(model, &line.chip);
         let first = self
             .tagging
-            .as_ref()
-            .and_then(|first| self.lines.iter().find(|l| l.chip == *first));
-        if let Some((slot, first_mb)) = first.and_then(|l| Some((free(l, None)?, megabytes(model, &l.chip)))) {
-            let same = first.is_some_and(|first| first.chip == line.chip);
-            let Some(second) = free(&line, Some(slot)) else {
-                // (The same line again, with no other: it is let go.)
-                if same {
-                    self.tagging = None;
-                    return vec![];
-                }
-                return self.say(t!(lang, "edit-regular-not-tag"));
+            .and_then(|slot| self.lines.iter().find(|line| line.slots.contains(&slot)));
+        if let Some((slot, first)) = self.tagging.zip(first) {
+            // (The same line again, with no other: it is let go.)
+            let Some(second) = line.slots.iter().copied().find(|&second| second != slot) else {
+                self.tagging = None;
+                return vec![];
             };
-            if let Some(why_not) = over(first_mb + mb) {
+            if let Some(why_not) = over(megabytes(model, &first.chip) + mb) {
                 return self.say(why_not);
             }
             self.tagging = None;
             return vec![Do::Edit(Edit::Chips(ChipEdit::SetTags(Some([slot, second]))))];
         }
-        if line.slots.iter().any(|&slot| marks.tagged(slot)) {
+        if self.is_tagged(&marks, &line) {
             return vec![Do::Edit(Edit::Chips(ChipEdit::SetTags(None)))];
-        }
-        if free(&line, None).is_none() {
-            return self.say(t!(lang, "edit-regular-not-tag"));
         }
         if let Some(why_not) = over(mb) {
             return self.say(why_not);
         }
-        self.tagging = Some(line.chip);
+        self.tagging = line.slots.first().copied();
         vec![]
+    }
+
+    /// Whether one of a line's is a Tag chip, or picked to be.
+    fn is_tagged(&self, marks: &Marks, line: &Line<Chip>) -> bool {
+        let tags = self.tags(marks);
+        line.slots.iter().any(|slot| tags.contains(slot))
     }
 
     /// The slots of the Tag chips picked: the save's, or while another pair
     /// is being picked, its first.
     fn tags(&self, marks: &Marks) -> Vec<usize> {
-        match &self.tagging {
-            Some(first) => {
-                let line = self.lines.iter().find(|line| line.chip == *first);
-                let mut slots = line.into_iter().flat_map(|line| line.slots.iter().copied());
-                slots.find(|&slot| marks.regular != Some(slot)).into_iter().collect()
-            }
+        match self.tagging {
+            Some(first) => vec![first],
             None => marks.tags.into_iter().flatten().collect(),
         }
     }
@@ -365,13 +366,24 @@ impl FolderPage {
     /// The folder's lines, and what they hold of its limits.
     fn show_folder(&mut self, ed: &Editor) {
         let (lang, model, view) = (ed.lang, ed.model, &ed.folder);
-        self.lines = lines(model);
-        self.line = self.line.min(self.lines.len().saturating_sub(1));
-        if let Some(first) = &self.tagging {
-            if !self.lines.iter().any(|line| line.chip == *first) {
-                self.tagging = None;
-            }
+        // (Grouped, or not, the line is still the same chip's.)
+        let slot = self.lines.get(self.line).map(|line| line.slots[0]);
+        self.lines = lines(model, ed.grouped);
+        if self.grouped != ed.grouped {
+            self.grouped = ed.grouped;
+            self.moving = false;
+            let line = self
+                .lines
+                .iter()
+                .position(|line| slot.is_some_and(|slot| line.slots.contains(&slot)));
+            self.line = line.unwrap_or(0);
+            self.described = Described::Line(self.line);
         }
+        self.line = self.line.min(self.lines.len().saturating_sub(1));
+        let slots = slots(model);
+        self.tagging = self
+            .tagging
+            .filter(|&first| slots.get(first).is_some_and(Option::is_some));
         let Some(chips) = model.save.view_chips() else { return };
         let folder = chips.equipped_folder_index();
         let marks = Marks::of(model);
@@ -393,7 +405,13 @@ impl FolderPage {
             let tagged = [0, 1].map(|at| tags.get(at).is_some_and(|slot| line.slots.contains(slot)));
             entries.push(FolderCard {
                 code: line.chip.code.to_string().into(),
-                held: line.slots.len() as i32,
+                held: if self.grouped { line.slots.len() as i32 } else { 0 },
+                place: if self.grouped {
+                    String::new()
+                } else {
+                    format!("{:02}", line.slots[0] + 1)
+                }
+                .into(),
                 regular: marks.regular.is_some_and(|slot| line.slots.contains(&slot)),
                 tag: match tagged {
                     [true, true] => "TAG1+2",
@@ -412,7 +430,9 @@ impl FolderPage {
         view.set_entry(self.line as i32);
         view.set_has_regular(marks.has_regular);
         view.set_has_tags(marks.has_tags);
-        let slots = slots(model);
+        view.set_group_nav(Control::FolderGroup);
+        view.set_grouping(t!(lang, "folder-group-short").into());
+        view.set_grouped(self.grouped);
         view.set_chips(slots.iter().flatten().count() as i32);
         view.set_size(slots.len() as i32);
         let memories = memories(model, marks.regular, &tags);
@@ -532,8 +552,21 @@ fn slots(model: &SaveModel) -> Vec<Option<Chip>> {
     (0..view.folder_size()).map(|slot| view.chip(folder, slot)).collect()
 }
 
-fn lines(model: &SaveModel) -> Vec<Line<Chip>> {
-    gathered(slots(model))
+/// The folder's lines: a chip's in a code, or each slot's that has one.
+fn lines(model: &SaveModel, grouped: bool) -> Vec<Line<Chip>> {
+    let slots = slots(model);
+    if grouped {
+        return gathered(slots);
+    }
+    let lines = slots.into_iter().enumerate();
+    lines
+        .filter_map(|(slot, chip)| {
+            Some(Line {
+                chip: chip?,
+                slots: vec![slot],
+            })
+        })
+        .collect()
 }
 
 /// The slot the next chip goes in: after the others, or, with a chip in the
@@ -709,13 +742,16 @@ impl Page for FolderPage {
     }
 
     fn acts(&self, ed: &Editor, at: Key) -> RowActs {
-        if self.acted_on(at).is_none() {
+        let Some(line) = self.acted_on(at).and_then(|line| self.lines.get(line)) else {
             return RowActs::default();
-        }
+        };
+        // (One a line has keeps it from the other.)
         let marks = Marks::of(ed.model);
+        let tagged = self.is_tagged(&marks, line);
+        let regular = marks.regular.is_some_and(|slot| line.slots.contains(&slot));
         RowActs {
-            regular: marks.has_regular,
-            tag: marks.has_tags,
+            regular: marks.has_regular && (regular || !tagged),
+            tag: marks.has_tags && (tagged || !regular),
             remove: true,
             ..Default::default()
         }
@@ -771,9 +807,11 @@ impl Page for FolderPage {
             Control::LibRegular => self.toggle_regular(ed, self.line),
             Control::LibTag => self.toggle_tag(ed, self.line),
             Control::LibRemove => self.take_out(ed, self.line),
+            Control::FolderGroup => vec![Do::Group],
             // (Put in order once, not kept so.)
             Control::FolderSort => {
                 self.moving = false;
+                self.tagging = None;
                 self.notice.clear();
                 vec![Do::Pick(sorted_folders(ed.model, ed.lang))]
             }
@@ -867,6 +905,7 @@ impl Page for FolderPage {
         let line = self.lines.get(from.row()).filter(|_| from.id == Control::Slot)?;
         let empty = |&slot: &usize| Do::Edit(Edit::Chips(ChipEdit::PutChip { slot, chip: None }));
         let out: Vec<Do> = line.slots.iter().map(empty).collect();
+        self.tagging = self.tagging.filter(|first| !line.slots.contains(first));
         self.moving = false;
         self.notice.clear();
         Some(out.into_iter().chain(self.stay(ed, 1)).collect())

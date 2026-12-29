@@ -13,6 +13,7 @@ import { ProblemNote } from "@tayne/text.slint";
 import { Name, Number } from "@tayne-battlenetwork/cards.slint";
 import {
     Art, ChipCard, CountMeter, FolderCountBox, FolderLibrary, FolderStrip, LineAct,
+    StripShape,
 } from "@tayne-battlenetwork/folder.slint";
 import { ChipTone, ElementIcon, Held } from "@tayne-battlenetwork/parts.slint";
 
@@ -415,7 +416,7 @@ export component DeckEdit inherits Rectangle {
     property <length> gap: Held.sideways ? 12px : 20px;
     property <length> pane-width: Skin.upright ? self.width : Held.sideways ? floor(self.width * 0.56 / 1px) * 1px : max(528px, min(680px, (root.width - 20px) * 0.56));
     property <length> side-x: root.pane-width + root.gap;
-    property <length> strip: Held.sideways ? 0px : 114px + 12px;
+    property <length> strip: Held.sideways ? 0px : StripShape.tall + 12px;
     property <length> pad: Skin.upright ? 0px : 12px;
     property <length> top: Skin.upright ? 78px : Held.sideways ? 36px : 44px;
     property <length> foot: Skin.upright ? 52px : Held.sideways ? 8px : 12px;
@@ -428,7 +429,6 @@ export component DeckEdit inherits Rectangle {
         x: root.side-x;
         y: 0;
         width: root.width - self.x;
-        height: 114px;
     }
 
     // ---- The deck, framed: its title and its counts, then its board.
