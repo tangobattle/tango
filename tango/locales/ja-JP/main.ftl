@@ -607,6 +607,7 @@ edit-up = 上
 edit-down = 下
 edit-cost = コスト
 edit-programs = プログラム
+edit-plus-parts = プラスパーツ
 edit-file = ファイル
 replays-chart-none = このリプレイのHPグラフはありません。
 link-connection = 接続

@@ -9,6 +9,7 @@
 use super::cards::ChipCards;
 use super::{counts, limits, memories};
 use crate::edit::{matches, refresh, Do, EditKey, Editor, Hints, Keys, Landing, Page, RowActs};
+use crate::groups::{said as grouped_as, word, HEADING};
 use crate::rows::{list, one_line, picture};
 use crate::{rules, Choices, EditView, EditorTab, Tab};
 use crate::{ChipCell, ChipDetail, FolderCard, FolderCode, FolderDetail, FolderGroup};
@@ -55,12 +56,8 @@ impl Sort {
     }
 }
 
-/// The room over a card gone to for its group's heading; and under that for
-/// what is over the card.
-const HEADING: f32 = 30.0;
-
 /// A chip's class, in the library's order.
-fn class(info: &dyn rom::Chip) -> usize {
+pub fn class(info: &dyn rom::Chip) -> usize {
     match info.class() {
         _ if info.dark() => 4,
         ChipClass::Giga => 3,
@@ -70,7 +67,7 @@ fn class(info: &dyn rom::Chip) -> usize {
     }
 }
 
-fn class_name(lang: &LanguageIdentifier, class: usize) -> String {
+pub fn class_name(lang: &LanguageIdentifier, class: usize) -> String {
     match class {
         0 => t!(lang, "folder-class-standard"),
         1 => t!(lang, "folder-count-navi"),
@@ -1003,12 +1000,7 @@ impl Sorted {
         };
         let group = match sort {
             Sort::Id => {
-                let class = class_name(lang, self.class);
-                let group = FolderGroup {
-                    short: class.as_str().into(),
-                    ..titled(class)
-                };
-                return (self.class as i32, group);
+                return word(self.class as i32, class_name(lang, self.class));
             }
             Sort::Element => {
                 let icon = model.assets.element_icon(self.element).map(|icon| picture(&icon));
@@ -1026,12 +1018,7 @@ impl Sorted {
             Sort::Attack => Group::of_damage(self.attack as i32),
             Sort::Mb => Group::of_megabytes(self.mb as i32),
         };
-        let shown = FolderGroup {
-            title: group.title.into(),
-            short: group.short.into(),
-            ..Default::default()
-        };
-        (group.key, shown)
+        grouped_as(group)
     }
 }
 

@@ -3,21 +3,23 @@
 //! or off the board, is held over the board, by the keys or the pointer,
 //! turned and compressed, and put down where it fits.
 //!
-//! The list has each program once, with the colors it comes in to choose
-//! from; a save knows each color of it as a part of its own, and a ROM has
-//! some of those many times over.
+//! The list has each program once in each of its colors, as the folder's has
+//! a chip in each of its codes; a save knows each color of it as a part of
+//! its own, and a ROM has some of those many times over.
 
 use super::{colors, Grid};
 use crate::edit::{matches, Do, EditKey, Editor, Hints, Keys, Page, Spot};
-use crate::rows::{color, list, one_line};
+use crate::groups::{said, show_groups, word, Groups};
+use crate::rows::{color, list, one_line, picture};
 use crate::{BoardCell, CellKind, ColorSlot, Crossing, EditView, EditorTab, PieceCell};
-use crate::{ProgramColor, ProgramDetail, ProgramRow, ProgramState, Tab};
+use crate::{FolderGroup, ProgramDetail, ProgramRow, ProgramState, Tab};
 use std::collections::{HashMap, HashSet};
 use tango_gamesupport_common_dataview::model::{rules, Edit, NavicustEdit, SaveModel};
 use tango_gamesupport_common_dataview::rom::{self, NavicustPartColor};
 use tango_gamesupport_common_dataview::save::NavicustPart;
 use tango_i18n::t;
 use tango_ui::{Control, Direction, Key, Part};
+use tayne_battlenetwork::folder::Group;
 use tayne_battlenetwork::navicust::{boxed, cells, edges, rotate, Cell, Pointer, Shape, Wheel};
 
 /// The colors a NaviCust takes with no bug: the color bar's slots.
@@ -61,9 +63,9 @@ pub struct NavicustPage {
     /// The game's programs, read once; and which of them the list has, for
     /// what it is searched for.
     programs: Option<Vec<Program>>,
-    rows: Vec<usize>,
-    /// The color chosen for a program, by its place among the program's.
-    chosen: HashMap<usize, usize>,
+    /// (Each by its place, and its color's among its.)
+    rows: Vec<(usize, usize)>,
+    groups: Groups,
     held: Option<Held>,
     /// The cell the part held is held over.
     at: Cell,
@@ -112,6 +114,11 @@ fn compresses(model: &SaveModel, id: usize) -> bool {
 
 fn tone(color_of: &NavicustPartColor) -> slint::Color {
     color(colors(color_of).0)
+}
+
+/// A color's square, as its group's heading and the rail show it.
+fn swatch(of: &NavicustPartColor) -> slint::Image {
+    picture(&image::RgbaImage::from_pixel(1, 1, image::Rgba(colors(of).0)))
 }
 
 /// The game's programs. (Two of one name with different shapes are two.)
@@ -273,24 +280,16 @@ impl NavicustPage {
         })
     }
 
-    /// The color a program is in: the one chosen, or else a placed one's.
-    fn color(&self, model: &SaveModel, program: usize) -> usize {
-        self.chosen.get(&program).copied().unwrap_or_else(|| {
-            let of = |(_, part): &(usize, NavicustPart)| self.program_of(part.id).filter(|(at, _)| *at == program);
-            placed(model).iter().find_map(of).map_or(0, |(_, color)| color)
-        })
-    }
-
-    /// The parts that are row `row`'s program, in the color it is in.
-    fn parts(&self, model: &SaveModel, row: usize) -> Option<&[usize]> {
-        let at = *self.rows.get(row)?;
-        let (_, ids) = self.programs.as_ref()?.get(at)?.colors.get(self.color(model, at))?;
+    /// The parts that are row `row`'s program, in its color.
+    fn parts(&self, row: usize) -> Option<&[usize]> {
+        let &(at, color) = self.rows.get(row)?;
+        let (_, ids) = self.programs.as_ref()?.get(at)?.colors.get(color)?;
         Some(ids)
     }
 
     /// The slot of the last placed copy of row `row`'s program, in its color.
     fn last_copy(&self, model: &SaveModel, row: usize) -> Option<usize> {
-        let ids = self.parts(model, row)?;
+        let ids = self.parts(row)?;
         let mut copies = placed(model).into_iter().filter(|(_, part)| ids.contains(&part.id));
         copies.next_back().map(|(slot, _)| slot)
     }
@@ -304,19 +303,6 @@ impl NavicustPage {
         let grid = Grid::of(ed.model)?;
         let (x, y) = NavicustPage::focused_cell(ed, &grid)?;
         grid.slot(x as isize, y as isize)
-    }
-
-    fn colors_of(&self, row: usize) -> usize {
-        let program = self.rows.get(row).and_then(|&at| self.programs.as_ref()?.get(at));
-        program.map_or(0, |program| program.colors.len())
-    }
-
-    fn choose_color(&mut self, row: usize, color: usize) -> bool {
-        let there = color < self.colors_of(row);
-        if there {
-            self.chosen.insert(self.rows[row], color);
-        }
-        there
     }
 
     fn refuse(&mut self, why_not: String) -> Vec<Do> {
@@ -339,7 +325,7 @@ impl NavicustPage {
     /// is let go of for it.)
     fn take(&mut self, ed: &Editor, row: usize) -> Vec<Do> {
         let Some(grid) = Grid::of(ed.model) else { return vec![] };
-        let Some(ids) = self.parts(ed.model, row).map(<[usize]>::to_vec) else {
+        let Some(ids) = self.parts(row).map(<[usize]>::to_vec) else {
             return vec![];
         };
         let back = self.drop_held();
@@ -520,18 +506,47 @@ impl NavicustPage {
         let (view, model) = (&ed.navicust, ed.model);
         let found = matches(ed.search);
         let all = self.programs.as_deref().unwrap_or_default();
-        let mut rows: Vec<usize> = (0..all.len()).filter(|&at| found(&all[at].name)).collect();
+        let mut rows: Vec<(usize, usize)> = (0..all.len())
+            .filter(|&at| found(&all[at].name))
+            .flat_map(|at| (0..all[at].colors.len()).map(move |color| (at, color)))
+            .collect();
         let cells = |at: usize| all[at].shape.iter().flatten().filter(|&&on| on).count();
-        // (By their first color; and by their order where they are alike.)
-        match SORTS.get(ed.sort).copied().unwrap_or(Sort::Id) {
-            Sort::Id => {}
-            Sort::Name => rows.sort_by(|&a, &b| all[a].name.cmp(&all[b].name)),
-            Sort::Color => rows.sort_by_key(|&at| all[at].colors[0].0.clone() as usize),
-            Sort::Size => rows.sort_by_key(|&at| cells(at)),
+        let hue = |(at, color): (usize, usize)| all[at].colors[color].0.clone();
+        let plus = |(at, color): (usize, usize)| {
+            let part = model.assets.navicust_part(all[at].colors[color].1[0]);
+            part.is_some_and(|part| !part.is_solid())
+        };
+        // (By their order where they are alike.)
+        let sort = SORTS.get(ed.sort).copied().unwrap_or(Sort::Id);
+        match sort {
+            Sort::Id => rows.sort_by_key(|&row| plus(row)),
+            Sort::Name => rows.sort_by(|&(a, _), &(b, _)| all[a].name.cmp(&all[b].name)),
+            Sort::Color => rows.sort_by_key(|&row| hue(row) as usize),
+            Sort::Size => rows.sort_by_key(|&(at, _)| cells(at)),
         }
         if ed.descending {
             rows.reverse();
         }
+        self.groups.set(rows.iter().map(|&row| match sort {
+            Sort::Id if plus(row) => word(1, t!(ed.lang, "edit-plus-parts")),
+            Sort::Id => word(0, t!(ed.lang, "edit-programs")),
+            Sort::Name => said(Group::of_name(&all[row.0].name)),
+            Sort::Color => {
+                let swatch = FolderGroup {
+                    icon: swatch(&hue(row)),
+                    ..Default::default()
+                };
+                (hue(row) as i32, swatch)
+            }
+            Sort::Size => {
+                let size = cells(row.0);
+                said(Group {
+                    key: size as i32,
+                    title: size.to_string(),
+                    short: size.to_string(),
+                })
+            }
+        }));
         self.rows = rows;
         // (The parts partly in the ring.)
         let every = (0..grid.rows).flat_map(|y| (0..grid.columns).map(move |x| (x, y)));
@@ -540,9 +555,8 @@ impl NavicustPage {
             .filter_map(|(x, y)| grid.slot(x as isize, y as isize))
             .collect();
         let on = placed(model);
-        let row = |&at: &usize| {
+        let row = |&(at, color): &(usize, usize)| {
             let program = &all[at];
-            let color = self.color(model, at);
             let (shown, ids) = &program.colors[color];
             let copies: Vec<usize> = on
                 .iter()
@@ -557,29 +571,22 @@ impl NavicustPage {
                 tone: tone(shown),
                 plus: model.assets.navicust_part(ids[0]).is_some_and(|p| !p.is_solid()),
                 state: match () {
-                    _ if held.is_some_and(|(program, _)| program == at) => ProgramState::Held,
+                    _ if held == Some((at, color)) => ProgramState::Held,
                     _ if copies.iter().any(|slot| outside.contains(slot)) => ProgramState::Out,
                     _ if !copies.is_empty() => ProgramState::Placed,
                     _ => ProgramState::None,
                 },
                 copies: copies.len() as i32,
-                colors: list(
-                    program
-                        .colors
-                        .iter()
-                        .map(|(c, _)| ProgramColor { tone: tone(c) })
-                        .collect(),
-                ),
-                color: color as i32,
-                flagged: false,
                 description: program.description.as_str().into(),
                 shape: list(shape),
                 columns,
                 compressed: list(compressed),
                 compressed_columns,
+                ..Default::default()
             }
         };
         view.set_programs(list(self.rows.iter().map(row).collect()));
+        show_groups!(ed, view, self.groups, sort == Sort::Id);
         view.set_search(ed.search.into());
         view.set_sort(ed.sort as i32);
         view.set_descending(ed.descending);
@@ -593,7 +600,7 @@ impl NavicustPage {
         }
         let at = shown?;
         match at.id {
-            Control::Programs => self.parts(ed.model, at.row())?.first().copied(),
+            Control::Programs => self.parts(at.row())?.first().copied(),
             Control::Cell => {
                 let slot = self.under_focus(ed)?;
                 Some(ed.model.save.view_navicust()?.navicust_part(slot)?.id)
@@ -660,8 +667,6 @@ impl Page for NavicustPage {
         let (view, model) = (&ed.navicust, ed.model);
         let under = self.held.is_none().then(|| self.under_focus(ed)).flatten();
         view.set_on_piece(under.is_some());
-        let row = ed.focus.filter(|at| at.id == Control::Programs).map(Key::row);
-        view.set_on_colors(self.held.is_none() && row.is_some_and(|row| self.colors_of(row) > 1));
         let part = self.described(ed, shown);
         let Some((id, info)) = part.and_then(|id| Some((id, model.assets.navicust_part(id)?))) else {
             view.set_detail(ProgramDetail::default());
@@ -685,12 +690,7 @@ impl Page for NavicustPage {
             let under = self.under_focus(ed).is_some();
             let mut out = vec![];
             match ed.focus {
-                Some(at) if at.id == Control::Programs => {
-                    if self.colors_of(at.row()) > 1 {
-                        out.push((Keys::LeftRight, t!(lang, "navicust-color")));
-                    }
-                    out.push((Keys::Enter, t!(lang, "hint-take")));
-                }
+                Some(at) if at.id == Control::Programs => out.push((Keys::Enter, t!(lang, "hint-take"))),
                 Some(at) if at.id == Control::Cell && !under => {}
                 Some(at) if at.id == Control::Cell => out.push((Keys::Enter, t!(lang, "hint-pick-up"))),
                 _ => out.push((Keys::Enter, t!(lang, "hint-choose"))),
@@ -762,8 +762,7 @@ impl Page for NavicustPage {
         Some(vec![])
     }
 
-    /// (The part held goes with the keys; on a program's row, Left and Right
-    /// choose its color, and past the first or the last the focus moves on.)
+    /// (The part held goes with the keys.)
     fn go(&mut self, ed: &Editor, dir: Direction) -> Option<Vec<Do>> {
         if self.held.is_some() && ed.on(Control::Cell) {
             let grid = Grid::of(ed.model)?;
@@ -779,17 +778,7 @@ impl Page for NavicustPage {
             );
             return Some(self.carry(&grid, to));
         }
-        let row = ed
-            .focus
-            .filter(|at| at.id == Control::Programs && self.held.is_none())?
-            .row();
-        let color = self.color(ed.model, *self.rows.get(row)?);
-        let to = match dir {
-            Direction::Left => color.checked_sub(1)?,
-            Direction::Right => color + 1,
-            _ => return None,
-        };
-        self.choose_color(row, to).then(Vec::new)
+        None
     }
 
     /// (What is held put back.)
@@ -856,12 +845,9 @@ impl Page for NavicustPage {
         }
     }
 
-    fn chose(&mut self, ed: &Editor, id: Control, row: usize, what: i32) -> Vec<Do> {
+    fn chose(&mut self, ed: &Editor, id: Control, row: usize, _what: i32) -> Vec<Do> {
         match id {
-            Control::Color => {
-                self.choose_color(row, what.max(0) as usize);
-                vec![]
-            }
+            Control::LibJump => self.groups.jump(Control::Programs, row),
             // (A right click on a program's row takes its last copy off.)
             Control::Remove => {
                 let off = self.last_copy(ed.model, row);

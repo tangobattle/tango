@@ -9,6 +9,7 @@
 use super::name;
 use crate::edit::{matches, refresh, Do, EditKey, Editor, Hints, Landing, Page, RowActs};
 use crate::folder::edit::moving_hints;
+use crate::groups::{said, show_groups, word, Groups};
 use crate::rows::list;
 use crate::{rules, EditView, EditorTab, Tab};
 use crate::{EffectLine, PatchCardCounts, PatchCardDetail, PatchCardRow};
@@ -17,6 +18,7 @@ use tango_gamesupport_common_dataview::build;
 use tango_gamesupport_common_dataview::model::{Edit, PatchCard56Edit, SaveModel};
 use tango_i18n::t;
 use tango_ui::{Control, Direction, Key, Part};
+use tayne_battlenetwork::folder::Group;
 use unic_langid::LanguageIdentifier;
 
 /// A game's patch cards, and what a save has of them.
@@ -195,6 +197,7 @@ pub struct CardsPage {
     entries: Vec<usize>,
     /// The library's row the focus was last on.
     row: usize,
+    groups: Groups,
     /// Why the last card wasn't put in.
     notice: String,
     /// What the page moves by: cards refused, and put in or moved, counted.
@@ -228,6 +231,7 @@ impl CardsPage {
             moving: None,
             entries: vec![],
             row: 0,
+            groups: Groups::default(),
             notice: String::new(),
             refused: 0,
             landed: 0,
@@ -383,7 +387,8 @@ impl CardsPage {
         let found = matches(ed.search);
         let all = cards.all().into_iter().map(|id| (id, cards.card(lang, id)));
         let mut all: Vec<(usize, Card)> = all.filter(|(_, card)| found(&card.name)).collect();
-        match SORTS.get(ed.sort).copied().unwrap_or(Sort::Id) {
+        let sort = SORTS.get(ed.sort).copied().unwrap_or(Sort::Id);
+        match sort {
             Sort::Id => {}
             Sort::Name => all.sort_by(|a, b| a.1.name.cmp(&b.1.name)),
             Sort::Cost => all.sort_by_key(|(_, card)| (card.slot, card.mb)),
@@ -409,12 +414,30 @@ impl CardsPage {
         if let Some(rows) = refresh(view.get_rows(), rows.collect()) {
             view.set_rows(rows);
         }
+        self.groups.set(all.iter().map(|(_, card)| match (sort, card.slot) {
+            (Sort::Id, _) => said(by_tens(&card.number)),
+            (Sort::Name, _) => said(Group::of_name(&card.name)),
+            (Sort::Cost, Some(slot)) => word(slot as i32, slots.get(slot).copied().unwrap_or("–").to_string()),
+            (Sort::Cost, None) => said(Group::of_megabytes(card.mb.unwrap_or(0) as i32)),
+        }));
+        show_groups!(ed, view, self.groups, false);
         self.entries = all.into_iter().map(|(id, _)| id).collect();
         view.set_search(ed.search.into());
         view.set_sort(ed.sort as i32);
         view.set_descending(ed.descending);
         let on = ed.focus.filter(|at| at.id == Control::LibRows);
         view.set_on_installed(on.is_some_and(|at| self.is_in(&held, at.row())));
+    }
+}
+
+/// The group of ten a card's number is in.
+fn by_tens(number: &str) -> Group {
+    let digits: String = number.chars().filter(char::is_ascii_digit).collect();
+    let from = digits.parse::<i32>().unwrap_or(0) / 10 * 10;
+    Group {
+        key: from,
+        title: format!("{:03}–{:03}", from.max(1), from + 9),
+        short: from.max(1).to_string(),
     }
 }
 
@@ -704,10 +727,11 @@ impl Page for CardsPage {
         vec![]
     }
 
-    /// (The box of a card, which turns it on and off.)
+    /// (The box of a card, which turns it on and off; the rail's group.)
     fn chose(&mut self, ed: &Editor, id: Control, row: usize, _what: i32) -> Vec<Do> {
         match id {
             Control::Card => with(ed, |cards| CardsPage::switch(cards, row)),
+            Control::LibJump => self.groups.jump(Control::LibRows, row),
             _ => vec![],
         }
     }

@@ -7,13 +7,15 @@
 //! ([`Party`], [`GameUi::party`](crate::GameUi::party)).
 
 use crate::edit::{matches, refresh, Do, EditKey, Editor, Landing, Page, RowActs};
+use crate::groups::{said, show_groups, Groups};
 use crate::rows::list;
 use crate::{rules, EditView, EditorTab, Tab};
-use crate::{PartnerCard, PartyFace, PartyPlace, PartyRow, PartySlot, PartySlotKind, StatLine};
+use crate::{FolderGroup, PartnerCard, PartyFace, PartyPlace, PartyRow, PartySlot, PartySlotKind, StatLine};
 use slint::{Color, Image};
 use tango_gamesupport_common_dataview::model::Edit;
 use tango_i18n::t;
 use tango_ui::{Control, Key, Part};
+use tayne_battlenetwork::folder::Group;
 use unic_langid::LanguageIdentifier;
 
 /// A game's party, and what a save has of it.
@@ -173,6 +175,7 @@ pub struct PartyPage {
     entries: Vec<usize>,
     /// The library's row the focus was last on.
     row: usize,
+    groups: Groups,
     /// Why the last one wasn't put in.
     notice: String,
     /// Those refused, counted: the row shakes.
@@ -481,6 +484,16 @@ impl PartyPage {
         if ed.descending {
             offered.reverse();
         }
+        self.groups.set(offered.iter().map(|(_, program)| match ed.sort {
+            1 => said(Group::of_name(&program.name)),
+            2 => said(Group {
+                key: program.cost as i32,
+                title: program.cost.to_string(),
+                short: program.cost.to_string(),
+            }),
+            _ => (0, FolderGroup::default()),
+        }));
+        show_groups!(ed, view, self.groups, false);
         self.entries = offered.iter().map(|&(id, _)| id).collect();
         let rows = offered.iter().map(|(id, program)| PartyRow {
             why: now
@@ -731,6 +744,14 @@ impl Page for PartyPage {
     fn clear(&mut self, ed: &Editor) -> Option<Edit> {
         self.start_over();
         Some(ed.game.party()?.set(vec![]))
+    }
+
+    /// (The rail's group.)
+    fn chose(&mut self, _ed: &Editor, id: Control, row: usize, _what: i32) -> Vec<Do> {
+        match id {
+            Control::LibJump => self.groups.jump(Control::LibRows, row),
+            _ => vec![],
+        }
     }
 
     fn leave(&mut self) -> Vec<Edit> {

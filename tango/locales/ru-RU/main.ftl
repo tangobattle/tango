@@ -656,6 +656,7 @@ edit-up = Вверх
 edit-down = Вниз
 edit-cost = Стоимость
 edit-programs = Программы
+edit-plus-parts = Плюс-детали
 edit-file = Файл
 replays-chart-none = Для этого повтора нет графика HP.
 link-connection = Соединение

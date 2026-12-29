@@ -644,6 +644,7 @@ edit-up = Hoch
 edit-down = Runter
 edit-cost = Kosten
 edit-programs = Programme
+edit-plus-parts = Plus-Teile
 edit-file = Datei
 replays-chart-none = Für diese Wiederholung gibt es kein KP-Diagramm.
 link-connection = Verbindung

@@ -644,6 +644,7 @@ edit-up = Subir
 edit-down = Descer
 edit-cost = Custo
 edit-programs = Programas
+edit-plus-parts = Peças plus
 edit-file = Arquivo
 replays-chart-none = Não há gráfico de HP para este replay.
 link-connection = Conexão

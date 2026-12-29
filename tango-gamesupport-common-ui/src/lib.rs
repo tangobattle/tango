@@ -24,6 +24,7 @@ pub mod words;
 mod auto_battle_data;
 pub mod cards;
 pub mod folder;
+mod groups;
 mod navi;
 mod navicust;
 pub mod party;

@@ -606,6 +606,7 @@ edit-up = 上
 edit-down = 下
 edit-cost = 消耗
 edit-programs = 程式
+edit-plus-parts = 加成零件
 edit-file = 檔案
 replays-chart-none = 此重播沒有 HP 圖表。
 link-connection = 連線

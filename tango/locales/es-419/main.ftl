@@ -644,6 +644,7 @@ edit-up = Subir
 edit-down = Bajar
 edit-cost = Costo
 edit-programs = Programas
+edit-plus-parts = Piezas plus
 edit-file = Archivo
 replays-chart-none = No hay gráfica de PS para esta repetición.
 link-connection = Conexión

@@ -7,13 +7,15 @@
 use super::sections;
 use crate::edit::{matches, refresh, Do, EditKey, Editor, Hints, Keys, Page};
 use crate::folder::cards::ChipCards;
-use crate::folder::edit::describe;
+use crate::folder::edit::{class, class_name, describe};
+use crate::groups::{said, show_groups, word, Groups};
 use crate::rows::{chip_cell, chip_name, list};
 use crate::{EditView, EditorTab, FolderCard, PlaceBox, PlaceList, Tab};
 use tango_gamesupport_common_dataview::model::{AutoBattleDataEdit, Edit, SaveModel};
 use tango_gamesupport_common_dataview::rom::ChipClass;
 use tango_i18n::t;
 use tango_ui::{Control, Direction, Key, Part};
+use tayne_battlenetwork::folder::Group;
 
 /// A count's most: what the save holds one in.
 const MOST: usize = u16::MAX as usize;
@@ -42,6 +44,7 @@ pub struct CountsPage {
     entries: Vec<usize>,
     /// The library's row the focus was last on.
     row: usize,
+    groups: Groups,
     made: ChipCards,
 }
 
@@ -141,7 +144,7 @@ impl CountsPage {
         let (model, view) = (ed.model, &ed.auto_battle);
         let assets = model.assets.as_ref();
         let found = matches(ed.search);
-        let mut chips: Vec<(usize, String, usize)> = vec![];
+        let mut chips: Vec<(usize, String, usize, usize)> = vec![];
         for id in 0..assets.num_chips() {
             let Some(info) = assets.chip(id) else { continue };
             if !offered(info.class(), model.chip_is_legal(id)) {
@@ -151,12 +154,13 @@ impl CountsPage {
                 continue;
             };
             if found(&name) {
-                chips.push((id, name, counts(model, id).0));
+                chips.push((id, name, counts(model, id).0, class(info.as_ref())));
             }
         }
+        let sort = SORTS.get(ed.sort).copied().unwrap_or(Sort::Id);
         chips.sort_by(|a, b| {
-            let by = match SORTS.get(ed.sort).copied().unwrap_or(Sort::Id) {
-                Sort::Id => a.0.cmp(&b.0),
+            let by = match sort {
+                Sort::Id => (a.3, a.0).cmp(&(b.3, b.0)),
                 Sort::Name => a.1.cmp(&b.1),
                 Sort::Used => a.2.cmp(&b.2),
             };
@@ -164,7 +168,7 @@ impl CountsPage {
             by.then(a.0.cmp(&b.0))
         });
         // (Its uses at its foot.)
-        let rows = chips.iter().map(|(id, _, used)| FolderCard {
+        let rows = chips.iter().map(|(id, _, used, _)| FolderCard {
             fact: match counts(model, *id).1 {
                 Some(second) => format!("{used} · {second}"),
                 None => used.to_string(),
@@ -175,7 +179,13 @@ impl CountsPage {
         if let Some(rows) = refresh(view.get_chips(), rows.collect()) {
             view.set_chips(rows);
         }
-        self.entries = chips.into_iter().map(|(id, _, _)| id).collect();
+        self.groups.set(chips.iter().map(|(_, name, used, class)| match sort {
+            Sort::Id => word(*class as i32, class_name(ed.lang, *class)),
+            Sort::Name => said(Group::of_name(name)),
+            Sort::Used => said(uses(*used)),
+        }));
+        show_groups!(ed, view, self.groups, sort == Sort::Id);
+        self.entries = chips.into_iter().map(|(id, ..)| id).collect();
         view.set_search(ed.search.into());
         view.set_sort(ed.sort as i32);
         view.set_descending(ed.descending);
@@ -190,6 +200,20 @@ impl CountsPage {
         view.set_used(used.to_string().into());
         view.set_has_second(second.is_some());
         view.set_second(second.unwrap_or(0).to_string().into());
+    }
+}
+
+/// The group of chips used about as often: a digit more each.
+fn uses(used: usize) -> Group {
+    let digits = used.checked_ilog10().map_or(0, |n| n + 1);
+    let from = if digits == 0 { 0 } else { 10usize.pow(digits - 1) };
+    Group {
+        key: digits as i32,
+        title: match digits {
+            0 => "0".to_string(),
+            _ => format!("{from}–{}", (from * 10 - 1).min(MOST)),
+        },
+        short: from.to_string(),
     }
 }
 
@@ -285,6 +309,14 @@ impl Page for CountsPage {
             self.show_uses(ed);
         }
         false
+    }
+
+    /// (The rail's group.)
+    fn chose(&mut self, _ed: &Editor, id: Control, row: usize, _what: i32) -> Vec<Do> {
+        match id {
+            Control::LibJump => self.groups.jump(Control::LibRows, row),
+            _ => vec![],
+        }
     }
 
     /// (Not the pointer's, while a count is being typed.)
@@ -428,6 +460,15 @@ impl Page for CountsPage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chips_used_about_as_often_are_together() {
+        let said = |used| (uses(used).key, uses(used).title);
+        assert_eq!(said(0), (0, "0".to_string()));
+        assert_eq!(said(1), said(9));
+        assert_eq!(said(10), (2, "10–99".to_string()));
+        assert_eq!(said(MOST), (5, "10000–65535".to_string()));
+    }
 
     #[test]
     fn counts_stay_in_what_the_save_holds() {

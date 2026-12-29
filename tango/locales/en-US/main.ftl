@@ -650,6 +650,7 @@ edit-up = Up
 edit-down = Down
 edit-cost = Cost
 edit-programs = Programs
+edit-plus-parts = Plus parts
 edit-file = File
 replays-chart-none = No HP chart for this replay.
 link-connection = Connection

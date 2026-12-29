@@ -605,6 +605,7 @@ edit-up = Lên
 edit-down = Xuống
 edit-cost = Chi phí
 edit-programs = Chương trình
+edit-plus-parts = Mảnh cộng
 edit-file = Tệp
 replays-chart-none = Không có biểu đồ HP cho bản phát lại này.
 link-connection = Kết nối

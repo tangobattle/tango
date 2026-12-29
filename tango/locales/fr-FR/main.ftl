@@ -644,6 +644,7 @@ edit-up = Monter
 edit-down = Descendre
 edit-cost = Coût
 edit-programs = Programmes
+edit-plus-parts = Pièces plus
 edit-file = Fichier
 replays-chart-none = Aucun graphique de PV pour ce replay.
 link-connection = Connexion

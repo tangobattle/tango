@@ -644,6 +644,7 @@ edit-up = Omhoog
 edit-down = Omlaag
 edit-cost = Kosten
 edit-programs = Programma's
+edit-plus-parts = Plusonderdelen
 edit-file = Bestand
 replays-chart-none = Geen HP-grafiek voor deze replay.
 link-connection = Verbinding

@@ -59,21 +59,26 @@ impl ChipCards {
         }
         let pictures = self.pictures.clone();
         view.on_picture(move |chip, _, _, _| pictures.borrow().get(&chip).cloned().unwrap_or_default());
-        view.on_lines(|columns, starts, count| {
-            let lines = lines(columns, starts.iter().collect(), count).into_iter().enumerate();
-            let line = |(above, line): (usize, GridLine)| FolderLine {
-                first: line.first,
-                count: line.count,
-                group: line.group,
-                begins: line.begins,
-                above: above as i32,
-            };
-            list(lines.map(line).collect())
-        });
-        view.on_group_at(|columns, starts, count, down, pitch, heading| {
-            group_at(columns, starts.iter().collect(), count, down, pitch, heading)
-        });
+        lay_out(view);
         view.set_art(view.get_art() + 1);
         self.connected = Some(view.get_art());
     }
+}
+
+/// The page told how a list's cards are laid out in their groups.
+pub fn lay_out(view: &FolderView) {
+    view.on_lines(|columns, starts, count| {
+        let lines = lines(columns, starts.iter().collect(), count).into_iter().enumerate();
+        let line = |(above, line): (usize, GridLine)| FolderLine {
+            first: line.first,
+            count: line.count,
+            group: line.group,
+            begins: line.begins,
+            above: above as i32,
+        };
+        list(lines.map(line).collect())
+    });
+    view.on_group_at(|columns, starts, count, down, pitch, heading| {
+        group_at(columns, starts.iter().collect(), count, down, pitch, heading)
+    });
 }
