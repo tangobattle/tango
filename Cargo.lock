@@ -7657,7 +7657,7 @@ dependencies = [
 
 [[package]]
 name = "tango"
-version = "5.2.10"
+version = "5.2.11"
 dependencies = [
  "anyhow",
  "anypad",
