@@ -1,7 +1,7 @@
 //! What a build is drawn from: a chip's line, a navi's name, a page of
 //! cards.
 
-use crate::{BuildCount, BuildData, BuildLine, BuildPage, ChipCell, ChipKind, ShownPatchCard};
+use crate::{BuildCount, BuildData, BuildLine, BuildPage, ChipCell, ChipKind, PatchCardRow};
 use slint::{Image, ModelRc, VecModel};
 use tango_gamesupport_common_dataview::model::SaveModel;
 use tango_gamesupport_common_dataview::rom::{self, ChipClass};
@@ -45,7 +45,7 @@ fn sectioned(mut lines: Vec<BuildLine>) -> Vec<BuildLine> {
 }
 
 /// A build's page as patch cards, under its counts.
-pub fn cards(lang: &LanguageIdentifier, data: &mut BuildData, counts: Vec<BuildCount>, cards: Vec<ShownPatchCard>) {
+pub fn cards(lang: &LanguageIdentifier, data: &mut BuildData, counts: Vec<BuildCount>, cards: Vec<PatchCardRow>) {
     data.counts = list(counts);
     data.empty = t!(lang, "patch-card4-none").into();
     data.page = if cards.is_empty() {
@@ -89,7 +89,7 @@ pub fn chip_cell(lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> Chi
     let info = info.as_deref();
     ChipCell {
         there: true,
-        icon: info.map(|i| picture(&crop_icon(i.icon()))).unwrap_or_default(),
+        icon: info.map(|i| picture(&i.icon())).unwrap_or_default(),
         name: chip_name(lang, model, id).into(),
         kind: info.map(chip_kind).unwrap_or(ChipKind::Standard),
         element: info.map(|i| element(model, i)).unwrap_or_default(),
@@ -101,6 +101,10 @@ pub fn chip_cell(lang: &LanguageIdentifier, model: &SaveModel, id: usize) -> Chi
 pub fn chip_line(lang: &LanguageIdentifier, model: &SaveModel, id: Option<usize>) -> BuildLine {
     BuildLine {
         chip: id.map(|id| chip_cell(lang, model, id)).unwrap_or_default(),
+        art: id
+            .and_then(|id| model.assets.chip(id))
+            .map(|info| picture(&info.image()))
+            .unwrap_or_default(),
         dim: id.is_none(),
         ..Default::default()
     }

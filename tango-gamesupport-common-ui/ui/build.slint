@@ -8,9 +8,10 @@ import { Theme, Tr } from "@tango_ui";
 import { BuildControls, Control, Nav } from "@tango_ui";
 import { Icon, Sign } from "@tango_ui";
 import { Button, Check, KeyCap, Label, ScrollPage, Tab, TabBar } from "@tango_ui";
-import { FolderCount, FolderCountBox } from "@tayne-battlenetwork/folder.slint";
+import { CountMeter, FolderCount, FolderCountKind } from "@tayne-battlenetwork/folder.slint";
 import { BuildLine, LinesPage, LinesSheet } from "@tayne-battlenetwork/lines.slint";
-import { PatchCardsPage, PatchCardsSheet, ShownPatchCard } from "@tayne-battlenetwork/patch-cards_view.slint";
+import { PatchCardsPage, PatchCardsSheet } from "@tayne-battlenetwork/patch-cards_view.slint";
+import { PatchCardRow } from "@tayne-battlenetwork/patch-cards.slint";
 import { NavicustBuild, NavicustPage, NavicustSheet } from "@tayne-battlenetwork/navicust_view.slint";
 
 export struct BuildCount {
@@ -57,7 +58,7 @@ export struct BuildData {
     left: [BuildLine],
     right: [BuildLine],
     navicust: NavicustBuild,
-    cards: [ShownPatchCard],
+    cards: [PatchCardRow],
     // The game whose library's `SaveView` shows it (`GameUi::key`); none
     // when there is no save to show. (Its own pages' lines are in `left`
     // and `right`.)
@@ -83,6 +84,19 @@ export component Words inherits Text {
     letter-spacing: Theme.tracked ? 1.2px : 0px;
 }
 
+// A folder's counts, each over a bar of its limit. (The memories' numbers are the longest: they have more of the width.)
+component Meters inherits HorizontalLayout {
+    in property <[FolderCount]> counts;
+    height: 38px;
+    spacing: 12px;
+    for count in root.counts: CountMeter {
+        count: count;
+        preferred-width: 0px;
+        min-width: 0px;
+        horizontal-stretch: count.kind == FolderCountKind.regular || count.kind == FolderCountKind.tag ? 3 : 2;
+    }
+}
+
 // Over a build's page: the row of tabs with the copies at its right, the
 // counts with the grouping beside them, and what breaks the rules. As tall
 // as those take.
@@ -96,9 +110,8 @@ export component BuildHead inherits Rectangle {
     property <bool> tight: root.data.tabs.length > 3;
     property <bool> narrow: Theme.phone || root.width < 560px;
     property <length> copy-row: root.narrow && (root.data.can-copy || root.data.can-copy-image || root.data.can-group) ? (Theme.phone ? 48px : 40px) : 0px;
-    // (On a phone more counts than four are on two lines, three to a line.)
-    property <bool> lined: Theme.phone && root.data.folder-counts.length > 4;
-    property <length> more: root.lined ? 22px : 0px;
+    property <bool> metered: root.data.folder-counts.length > 0;
+    property <bool> headed: root.metered || root.data.counts.length > 0 || (!root.narrow && root.data.can-group);
     height: problems.y + problems.height;
     // (In some languages the words for a picture are too long to stand
     // beside the rest: then it is an icon.)
@@ -216,27 +229,15 @@ export component BuildHead inherits Rectangle {
         }
     }
 
-    if root.lined: Rectangle {
+    if root.headed: HorizontalLayout {
         x: 0;
-        y: 46px + root.copy-row;
+        y: (Theme.phone ? 42px : 44px) + root.copy-row;
         width: parent.width;
-        height: 24px + root.more;
-        for count[i] in root.data.folder-counts: FolderCountBox {
-            x: mod(i, 3) * parent.width / 3;
-            y: floor(i / 3) * 22px + (24px - self.height) / 2;
-            count: count;
-        }
-    }
-
-    if !root.lined && (root.data.counts.length + root.data.folder-counts.length > 0 || (!root.narrow && root.data.can-group)): HorizontalLayout {
-        x: 0;
-        y: 46px + root.copy-row;
-        width: parent.width;
-        height: 24px;
+        height: root.metered ? 38px : 24px;
         spacing: 16px;
-        for count in root.data.folder-counts: VerticalLayout {
-            alignment: center;
-            FolderCountBox { count: count; }
+        if root.metered: Meters {
+            horizontal-stretch: 1;
+            counts: root.data.folder-counts;
         }
         for count in root.data.counts: Text {
             text: count.text;
@@ -245,18 +246,20 @@ export component BuildHead inherits Rectangle {
             font-weight: 700;
             vertical-alignment: center;
         }
-        Rectangle { horizontal-stretch: 1; }
+        if !root.metered: Rectangle { horizontal-stretch: 1; }
 
-        if !root.narrow && root.data.can-group: Check {
-            text: Tr.t("folder-group");
-            checked: root.data.grouped;
-            nav: root.nav.group;
+        if !root.narrow && root.data.can-group: VerticalLayout {
+            alignment: center;
+            Check {
+                text: Tr.t("folder-group");
+                checked: root.data.grouped;
+                nav: root.nav.group;
+            }
         }
     }
     problems := VerticalLayout {
-        property <bool> headed: root.data.counts.length + root.data.folder-counts.length > 0 || (!root.narrow && root.data.can-group);
         x: 0;
-        y: (self.headed ? 76px + root.more : 48px) + root.copy-row;
+        y: (root.metered ? 92px : root.headed ? 76px : 48px) + root.copy-row;
         width: parent.width;
         height: root.data.problems.length > 0 ? self.preferred-height : 0px;
         padding-bottom: root.data.problems.length > 0 ? 10px : 0px;
@@ -287,9 +290,9 @@ export component BuildHead inherits Rectangle {
 export component BuildBody inherits Rectangle {
     in property <BuildData> data;
     in property <Control> nav;
-    if root.data.page == BuildPage.lines: LinesPage { left: root.data.left; right: root.data.right; face: root.data.face; nav: root.nav; }
+    if root.data.page == BuildPage.lines: LinesPage { left: root.data.left; right: root.data.right; nav: root.nav; }
     if root.data.page == BuildPage.navicust: NavicustPage { build: root.data.navicust; face: root.data.face; nav: root.nav; }
-    if root.data.page == BuildPage.cards: PatchCardsPage { cards: root.data.cards; face: root.data.face; nav: root.nav; }
+    if root.data.page == BuildPage.cards: PatchCardsPage { cards: root.data.cards; nav: root.nav; }
     if root.data.page == BuildPage.none: Text {
         text: root.data.empty;
         color: Theme.muted;
@@ -386,14 +389,8 @@ export component SheetSurface inherits VerticalLayout {
         counts: root.data.counts;
     }
 
-    // (A folder's, three to a line.)
-    if root.data.folder-counts.length > 0: Rectangle {
-        height: ceil(root.data.folder-counts.length / 3) * 20px;
-        for count[i] in root.data.folder-counts: FolderCountBox {
-            x: mod(i, 3) * parent.width / 3;
-            y: floor(i / 3) * 20px;
-            count: count;
-        }
+    if root.data.folder-counts.length > 0: Meters {
+        counts: root.data.folder-counts;
     }
 
     for problem in root.data.problems: Text {
@@ -408,9 +405,9 @@ export component SheetSurface inherits VerticalLayout {
 // The parts of a build that games share, as they are on a sheet.
 export component SheetBody inherits VerticalLayout {
     in property <BuildData> data;
-    if root.data.page == BuildPage.lines: LinesSheet { left: root.data.left; right: root.data.right; face: root.data.face; }
+    if root.data.page == BuildPage.lines: LinesSheet { left: root.data.left; right: root.data.right; }
     if root.data.page == BuildPage.navicust: NavicustSheet { build: root.data.navicust; face: root.data.face; }
-    if root.data.page == BuildPage.cards: PatchCardsSheet { cards: root.data.cards; face: root.data.face; }
+    if root.data.page == BuildPage.cards: PatchCardsSheet { cards: root.data.cards; }
     if root.data.page == BuildPage.none: Text {
         text: root.data.empty;
         color: Theme.muted;

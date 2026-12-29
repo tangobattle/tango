@@ -158,10 +158,9 @@ impl Party<'_> {
                 ..Default::default()
             });
         }
-        lines.extend(programs.iter().enumerate().map(|(i, program)| BuildLine {
-            place: (i + 1).to_string().into(),
+        lines.extend(programs.iter().map(|program| BuildLine {
             chip: named(self.program_name(*program)),
-            note: self.cost(*program).map(|c| c.to_string()).unwrap_or_default().into(),
+            place: self.cost(*program).map(|c| c.to_string()).unwrap_or_default().into(),
             ..Default::default()
         }));
         lines

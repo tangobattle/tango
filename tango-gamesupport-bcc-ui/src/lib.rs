@@ -168,6 +168,12 @@ impl<'a> ProgramDeck<'a> {
                     slot => label(slot).into(),
                 };
                 line.note = chip.map(|(_, mb)| format!("{mb} MB")).unwrap_or_default().into();
+                let attack = chip.and_then(|(id, _)| Some(self.model.assets.chip(id)?.attack_power()));
+                line.fact = attack
+                    .filter(|&attack| attack > 0)
+                    .map(|a| a.to_string())
+                    .unwrap_or_default()
+                    .into();
                 line.chip.flagged = bad.contains(&slot);
                 line
             })

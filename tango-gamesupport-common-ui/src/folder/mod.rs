@@ -5,7 +5,7 @@
 pub mod cards;
 pub mod edit;
 
-use crate::rows::{self, chip_cell, chip_name, crop_icon};
+use crate::rows::{self, chip_line, chip_name, crop_icon};
 use crate::{rules, BuildData, BuildLine, ChipCell, ChipMark, FolderCount, FolderCountKind};
 use indexmap::IndexMap;
 use std::collections::HashSet;
@@ -90,25 +90,22 @@ fn lines(lang: &LanguageIdentifier, model: &SaveModel, grouped: bool) -> Vec<Bui
         .map(|row| {
             // (A row of more than one chip can have more than one mark: the rest are said before it.)
             let mut marks = row.marks().into_iter();
+            let line = chip_line(lang, model, row.chip.as_ref().map(|c| c.id));
             BuildLine {
                 chip: ChipCell {
                     mark: marks.next().map(|(mark, _)| mark).unwrap_or(ChipMark::None),
                     code: row.chip.as_ref().map(|c| c.code.to_string()).unwrap_or_default().into(),
                     flagged: row.slots.iter().any(|slot| bad.contains(slot)),
-                    ..row
-                        .chip
-                        .as_ref()
-                        .map(|c| chip_cell(lang, model, c.id))
-                        .unwrap_or_default()
+                    ..line.chip
                 },
                 place: match grouped {
-                    true => format!("{}×", row.slots.len()),
+                    true => String::new(),
                     false => format!("{:02}", row.slots[0] + 1),
                 }
                 .into(),
+                count: if grouped { row.slots.len() as i32 } else { 0 },
                 note: marks.map(|(_, word)| word).collect::<Vec<_>>().join(" ").into(),
-                dim: row.chip.is_none(),
-                ..Default::default()
+                ..line
             }
         })
         .collect()

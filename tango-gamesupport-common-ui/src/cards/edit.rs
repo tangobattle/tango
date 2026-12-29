@@ -93,7 +93,7 @@ pub struct Effect {
 }
 
 /// BN5's and BN6's: a list, in order, that takes so many MB.
-struct List<'a>(&'a SaveModel);
+pub(super) struct List<'a>(pub(super) &'a SaveModel);
 
 impl Cards for List<'_> {
     fn held(&self) -> Vec<Option<Held>> {
@@ -419,7 +419,7 @@ impl CardsPage {
 }
 
 /// A card, as its row has it.
-fn row(slots: &[&str], card: &Card) -> PatchCardRow {
+pub fn row(slots: &[&str], card: &Card) -> PatchCardRow {
     let slot = card.slot.and_then(|slot| slots.get(slot));
     PatchCardRow {
         there: true,

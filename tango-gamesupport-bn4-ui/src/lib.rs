@@ -8,9 +8,9 @@ use tango_gamesupport_bn4_dataview::edit::PatchCard4Edit;
 use tango_gamesupport_bn4_dataview::rom::{Assets, PatchCard4Info};
 use tango_gamesupport_bn4_dataview::save::Save;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
-use tango_gamesupport_common_ui::cards::edit::{Card, Cards, Effect, Held};
+use tango_gamesupport_common_ui::cards::edit::{row, Card, Cards, Effect, Held};
 use tango_gamesupport_common_ui::{rows, shared_tabs, words, GameUi, OwnTab, Tab};
-use tango_gamesupport_common_ui::{BuildData, PatchCardLine, PatchCardRow, ShownPatchCard};
+use tango_gamesupport_common_ui::{BuildData, PatchCardRow};
 use tango_i18n::t;
 use unic_langid::LanguageIdentifier;
 
@@ -121,25 +121,11 @@ impl OwnTab for ModCards<'_> {
         let rows = SLOTS.iter().enumerate().map(|(slot, label)| {
             let card = cards.patch_card(slot);
             let shown = card.as_ref().map(|card| Cards::card(self, lang, card.id));
-            let effects = shown.map(|card| card.effects).unwrap_or_default();
-            let of = |bug: bool| {
-                let lines = effects.iter().filter(|e| e.bug == bug).map(|e| PatchCardLine {
-                    text: e.text.as_str().into(),
-                    bug: e.bug,
-                });
-                rows::list(lines.collect())
-            };
-            ShownPatchCard {
-                card: PatchCardRow {
-                    there: card.is_some(),
-                    slot: (*label).into(),
-                    name: card.as_ref().map(|card| self.name(card.id)).unwrap_or_default().into(),
-                    off: !card.as_ref().is_some_and(|c| c.enabled),
-                    bad: bad.contains(&slot),
-                    ..Default::default()
-                },
-                first: of(false),
-                second: of(true),
+            PatchCardRow {
+                off: !card.as_ref().is_some_and(|c| c.enabled),
+                bad: bad.contains(&slot),
+                slot: (*label).into(),
+                ..shown.map(|card| row(&[], &card)).unwrap_or_default()
             }
         });
         rows::cards(lang, data, vec![], rows.collect());

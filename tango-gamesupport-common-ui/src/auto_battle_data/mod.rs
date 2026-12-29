@@ -45,7 +45,7 @@ pub(crate) fn show(data: &mut BuildData, lang: &LanguageIdentifier, model: &Save
         for section in sections {
             out.push(heading(section.title));
             out.extend(section.runs.into_iter().map(|(chip, count)| BuildLine {
-                place: format!("{count}×").into(),
+                count: count as i32,
                 ..chip_line(lang, model, chip)
             }));
         }

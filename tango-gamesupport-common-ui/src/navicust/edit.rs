@@ -90,7 +90,7 @@ fn shape_of(bitmap: &rom::NavicustBitmap) -> Shape {
 }
 
 /// A part's shape, as it lies.
-fn shape(model: &SaveModel, id: usize, compressed: bool, rot: u8) -> Shape {
+pub(super) fn shape(model: &SaveModel, id: usize, compressed: bool, rot: u8) -> Shape {
     let Some(info) = model.assets.navicust_part(id) else {
         return vec![];
     };

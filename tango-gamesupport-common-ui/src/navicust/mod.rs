@@ -7,9 +7,11 @@ mod picture;
 
 use crate::rows::{color, list, one_line};
 use crate::{BuildData, BuildPage, NavicustBuild, PlacedProgram};
+use indexmap::IndexMap;
 use tango_gamesupport_common_dataview::model::SaveModel;
 use tango_gamesupport_common_dataview::rom::NavicustPartColor;
 use tango_i18n::t;
+use tayne_battlenetwork::navicust::boxed;
 use unic_langid::LanguageIdentifier;
 
 pub(crate) type Rgba = [u8; 4];
@@ -130,7 +132,11 @@ pub(crate) fn show(data: &mut BuildData, lang: &LanguageIdentifier, model: &Save
     let parts = (0..view.count()).filter_map(|i| {
         let part = view.navicust_part(i)?;
         let info = model.assets.navicust_part(part.id)?;
-        Some(PlacedProgram {
+        let (shape, columns) = boxed(&edit::shape(model, part.id, part.compressed, 0));
+        let program = PlacedProgram {
+            shape: list(shape),
+            columns,
+            copies: 1,
             tone: info.color().map(|c| color(colors(&c).0)).unwrap_or_default(),
             plus: !info.is_solid(),
             name: info
@@ -138,8 +144,15 @@ pub(crate) fn show(data: &mut BuildData, lang: &LanguageIdentifier, model: &Save
                 .unwrap_or_else(|| t!(lang, "build-navicust-part-unknown", id = part.id as i64))
                 .into(),
             description: one_line(&info.description().unwrap_or_default()).into(),
-        })
+        };
+        Some(((part.id, part.compressed), program))
     });
+    // (Two of one are on one card.)
+    let mut programs: IndexMap<(usize, bool), PlacedProgram> = IndexMap::new();
+    for (what, program) in parts {
+        let shown = programs.entry(what).and_modify(|shown| shown.copies += 1);
+        shown.or_insert(program);
+    }
     let ring = i32::from(grid.has_ring());
     data.counts = Default::default();
     data.navicust = NavicustBuild {
@@ -154,7 +167,7 @@ pub(crate) fn show(data: &mut BuildData, lang: &LanguageIdentifier, model: &Save
         color_bar: list(edit::color_bar(&grid)),
         bar_slots: edit::BAR_SLOTS as i32,
         style: grid.style.clone().unwrap_or_default().into(),
-        programs: list(parts.collect()),
+        programs: list(programs.into_values().collect()),
     };
     data.page = BuildPage::Navicust;
 }
