@@ -11,6 +11,9 @@ use std::sync::Arc;
 /// Noto Sans's faces for the three scripts, registered.
 pub struct Faces {
     families: Vec<(Script, fontique::FamilyId)>,
+    /// Chinese's headings' face, registered the first time it is wanted: it
+    /// is unpacked for it.
+    chinese_headings: Option<fontique::FamilyId>,
 }
 
 use tango_ui::fonts::{EMOJI, JAPANESE, LATIN, SIMPLIFIED, TRADITIONAL};
@@ -26,14 +29,27 @@ pub fn family(script: Script) -> &'static str {
 }
 
 /// The face for headings, buttons and labels. Chakra Petch has Latin
-/// letters alone: Japanese among them is in one as bold and square
-/// ([`Faces::prefer`]), and the other scripts have headings in the face of
+/// letters alone: Japanese and Chinese among them are each in one as bold and
+/// square ([`Faces::prefer`]), and Cyrillic has headings in the face of
 /// everything else.
 pub fn display(script: Script) -> &'static str {
     match script {
-        Script::Latin | Script::Japanese => "Chakra Petch",
-        _ => family(script),
+        Script::Cyrillic => family(script),
+        _ => "Chakra Petch",
     }
+}
+
+/// The weight of a bold heading: Chinese's face has one, its semibold.
+pub fn bold(script: Script) -> i32 {
+    if chinese(script) {
+        600
+    } else {
+        700
+    }
+}
+
+fn chinese(script: Script) -> bool {
+    matches!(script, Script::SimplifiedChinese | Script::TraditionalChinese)
 }
 
 /// The face of [`family`], its file.
@@ -69,20 +85,33 @@ impl Faces {
             let key = fontique::FallbackKey::new(fontique::Script::from_bytes(*script), None);
             collection.append_fallbacks(key, emoji.iter().copied());
         }
-        Faces { families }
+        Faces {
+            families,
+            chinese_headings: None,
+        }
     }
 
     /// The faces letters are looked for in when the text's own lacks them,
     /// the UI language's first.
-    pub fn prefer(&self, script: Script) {
+    pub fn prefer(&mut self, script: Script) {
         let mut collection = slint::fontique_012::shared_collection();
         let first = self.families.iter().filter(|(s, _)| *s == script);
         let rest = self.families.iter().filter(|(s, _)| *s != script);
-        // (With a Japanese UI only its headings look here: the rest of it
-        // is in a face that has every letter.)
-        let heading = (script == Script::Japanese).then(|| collection.family_id("Corporate Logo ver3"));
+        // (With a Japanese or a Chinese UI only its headings look here: the
+        // rest of it is in a face that has every letter.)
+        let heading = if chinese(script) {
+            if self.chinese_headings.is_none() {
+                let font = fontique::Blob::new(Arc::new(tango_ui::fonts::chinese_headings()));
+                let registered = collection.register_fonts(font, None);
+                self.chinese_headings = registered.first().map(|(family, _)| *family);
+            }
+            self.chinese_headings
+        } else if script == Script::Japanese {
+            collection.family_id("Corporate Logo ver3")
+        } else {
+            None
+        };
         let order: Vec<fontique::FamilyId> = heading
-            .flatten()
             .into_iter()
             .chain(first.chain(rest).map(|(_, family)| *family))
             .collect();
@@ -90,5 +119,11 @@ impl Faces {
             let script = fontique::Script::from_bytes(*script);
             collection.set_fallbacks(fontique::FallbackKey::new(script, None), order.iter().copied());
         }
+        // (The numbers' face, which a few words are in too, has no Cyrillic.)
+        let latin = collection.family_id("Noto Sans");
+        collection.set_fallbacks(
+            fontique::FallbackKey::new(fontique::Script::from_bytes(*b"Cyrl"), None),
+            latin.into_iter(),
+        );
     }
 }

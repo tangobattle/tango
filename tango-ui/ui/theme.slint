@@ -9,12 +9,12 @@
 // 100%, which has less room than the reference size: down to 640 by 400 of
 // them, in two columns (`Theme.split`).
 
+import "../fonts/chakra-petch/ChakraPetch-Medium.ttf";
 import "../fonts/chakra-petch/ChakraPetch-SemiBold.ttf";
 import "../fonts/chakra-petch/ChakraPetch-Bold.ttf";
 import "../fonts/corporate-logo/Corporate-Logo-Bold-ver3.otf";
 import "../fonts/NotoSans-Bold.ttf";
 import "../fonts/NotoSans-Regular.ttf";
-import "../fonts/mplus1code/MPLUS1Code-Latin.ttf";
 
 export global Theme {
     // (The app sets these for the theme and the accent chosen; what is
@@ -79,8 +79,11 @@ export global Theme {
     // written in anything else.
     in property <string> display: "Chakra Petch";
     in property <string> body: "Noto Sans";
-    // Numbers and codes, their digits all one width.
-    out property <string> mono: "M PLUS 1 Code";
+    // The display face's bold: Chinese's has the one weight, the semibold, and
+    // asked for more is thickened by the renderer.
+    in property <int> display-bold: 700;
+    // Numbers and codes, in every language.
+    out property <string> mono: "Chakra Petch";
     // Tracking spreads Latin capitals; it only gaps other scripts.
     in property <bool> tracked: true;
 

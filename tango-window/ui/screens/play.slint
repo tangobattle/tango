@@ -173,7 +173,7 @@ component Tile inherits Rectangle {
         color: root.ink;
         font-family: Theme.display;
         font-size: root.name.character-count > 6 ? 18px : root.name.character-count > 5 ? 21px : root.name.character-count > 4 ? 25px : 28px;
-        font-weight: 700;
+        font-weight: Theme.display-bold;
         overflow: elide;
     }
 
@@ -622,7 +622,7 @@ component GameButton inherits Rectangle {
                 color: Theme.text;
                 font-family: Theme.display;
                 font-size: 20px;
-                font-weight: 700;
+                font-weight: Theme.display-bold;
                 vertical-alignment: center;
                 overflow: elide;
             }

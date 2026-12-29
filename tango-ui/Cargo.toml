@@ -15,6 +15,7 @@ links = "tango_ui"
 [dependencies]
 slint.workspace = true
 tayne.workspace = true
+wuff.workspace = true
 
 [build-dependencies]
 slint-build.workspace = true

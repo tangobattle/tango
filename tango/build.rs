@@ -43,14 +43,14 @@ const FONTS: &[Font] = &[
         files: &["../tango-ui/fonts/chakra-petch/OFL.txt"],
     },
     Font {
+        name: "Chakra Petch SC",
+        license: "OFL-1.1",
+        files: &["../tango-ui/fonts/chakra-petch-sc/OFL.txt"],
+    },
+    Font {
         name: "Corporate Logo",
         license: "OFL-1.1",
         files: &["../tango-ui/fonts/corporate-logo/OFL.txt"],
-    },
-    Font {
-        name: "M PLUS 1 Code",
-        license: "OFL-1.1",
-        files: &["../tango-ui/fonts/mplus1code/OFL.txt"],
     },
     Font {
         name: "Noto Emoji",

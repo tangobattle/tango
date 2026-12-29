@@ -79,7 +79,7 @@ export component Words inherits Text {
     visible: false;
     accessible-role: none;
     font-family: Theme.display;
-    font-weight: 700;
+    font-weight: Theme.display-bold;
     letter-spacing: Theme.tracked ? 1.2px : 0px;
 }
 
@@ -370,7 +370,7 @@ export component SheetSurface inherits VerticalLayout {
             color: root.data.tabs[root.data.tab].flagged ? Theme.bad : Theme.gold;
             font-family: Theme.display;
             font-size: 13px;
-            font-weight: 700;
+            font-weight: Theme.display-bold;
             letter-spacing: Theme.tracked ? 1.2px : 0px;
             vertical-alignment: center;
             overflow: elide;

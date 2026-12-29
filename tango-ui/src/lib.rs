@@ -17,5 +17,21 @@ pub mod fonts {
     pub static JAPANESE: &[u8] = include_bytes!("../fonts/NotoSansJP-Regular.otf");
     pub static SIMPLIFIED: &[u8] = include_bytes!("../fonts/NotoSansSC-Regular.otf");
     pub static TRADITIONAL: &[u8] = include_bytes!("../fonts/NotoSansTC-Regular.otf");
+    /// Chinese's headings, as WOFF2, a third of the font's size.
+    static CHINESE_HEADINGS: &[u8] = include_bytes!("../fonts/chakra-petch-sc/ChakraPetchSC-SemiBold.woff2");
     pub static EMOJI: &[u8] = include_bytes!("../fonts/NotoEmoji-Regular.ttf");
+
+    /// The face of Chinese's headings (Chakra Petch SC), unpacked.
+    pub fn chinese_headings() -> Vec<u8> {
+        wuff::decompress_woff2(CHINESE_HEADINGS).expect("the bundled font unpacks")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The packed face unpacks to a TrueType font.
+    #[test]
+    fn chinese_headings_unpack() {
+        assert_eq!(super::fonts::chinese_headings()[..4], [0, 1, 0, 0]);
+    }
 }

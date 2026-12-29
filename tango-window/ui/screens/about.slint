@@ -164,9 +164,9 @@ component Reading inherits Rectangle {
             for part in AboutView.parts: Text {
                 text: part.text;
                 color: part.heading ? Theme.muted : Theme.soft;
-                font-family: part.heading ? Theme.display : Theme.mono;
+                font-family: part.heading ? Theme.display : Theme.body;
                 font-size: 12px;
-                font-weight: part.heading ? 700 : 400;
+                font-weight: part.heading ? Theme.display-bold : 400;
                 wrap: word-wrap;
             }
         }

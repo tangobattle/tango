@@ -83,7 +83,7 @@ export component MatchChart inherits Rectangle {
         Text {
             text: root.readout-at >= 0 && root.readout != "" ? root.readout : root.max-hp;
             color: root.readout-at >= 0 && root.readout != "" ? Theme.text : Theme.muted;
-            font-family: root.readout-at >= 0 && root.readout != "" ? "Noto Sans Mono" : Theme.body;
+            font-family: root.readout-at >= 0 && root.readout != "" ? Theme.mono : Theme.body;
             font-size: 12px;
             vertical-alignment: center;
         }

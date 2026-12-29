@@ -88,6 +88,7 @@ tango-signaling = { git = "https://github.com/tangobattle/tango-signaling" }
 tayne = { git = "https://github.com/tangobattle/tayne" }
 tayne-battlenetwork = { git = "https://github.com/tangobattle/tayne" }
 tayne-build = { git = "https://github.com/tangobattle/tayne" }
+wuff = { version = "0.2.9", default-features = false, features = ["brotli"] }
 thiserror = "1"
 tiny-skia = "0.11"
 tokio = "1"

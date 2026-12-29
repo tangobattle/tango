@@ -333,6 +333,7 @@ impl App {
         let theme = self.ui.global::<Theme>();
         theme.set_body(fonts::family(script).into());
         theme.set_display(fonts::display(script).into());
+        theme.set_display_bold(fonts::bold(script));
         theme.set_tracked(matches!(script, Script::Latin | Script::Cyrillic));
         let lang = self.config.language.clone();
         let tr = self.ui.global::<Tr>();
