@@ -18,17 +18,16 @@ export { EditView } from "edit.slint";
 // The pages Tango shares with Nettai: the folder's, the auto battle data's,
 // the patch cards' and the NaviCust's.
 export {
-    ChipKind, ChipMark, ChipCell, ChipDetail, StatLine, VersionTag, LibraryRow,
+    ChipKind, ChipMark, ChipCell, ChipDetail, StatLine, VersionTag,
 } from "@tayne-battlenetwork/parts.slint";
 
-// (`FolderDrag` isn't listed: a global made here would read this library's own
-// copy of the globals it draws on, and never the drag the window has.)
 export {
-    FolderCountKind, FolderCount, FolderNames, FolderView,
+    FolderCountKind, FolderCount, FolderNames, FolderCard, FolderGroup,
+    FolderLine, FolderCode, FolderDetail, FolderView,
 } from "@tayne-battlenetwork/folder.slint";
 
 export {
-    PlaceLine, AutoBattleView,
+    PlaceList, PlaceBox, AutoBattleView,
 } from "@tayne-battlenetwork/auto-battle.slint";
 
 export {
@@ -36,7 +35,8 @@ export {
 } from "@tayne-battlenetwork/navi.slint";
 
 export {
-    PartySlotKind, PartyRow, PartySlot, PartyDetail, PartyView,
+    PartySlotKind, PartyRow, PartySlot, PartnerCard, PartyPlace,
+    PartyFace, PartyView,
 } from "@tayne-battlenetwork/party.slint";
 
 export {
@@ -46,7 +46,7 @@ export {
 
 export {
     CellKind, Crossing, BoardCell, PieceCell, ProgramState, ProgramColor,
-    ColorSlot, ProgramRow, EffectKind, EffectLine, ProgramDetail,
+    ColorSlot, ProgramRow, EffectLine, ProgramDetail,
     NavicustView,
 } from "@tayne-battlenetwork/navicust.slint";
 

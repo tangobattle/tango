@@ -81,6 +81,11 @@ pub enum Do {
     Edit(Edit),
     /// The focus put on a row of a control.
     Focus(Key),
+    /// The focus put on a row of the library's, which is brought to its top,
+    /// this far under it.
+    FocusAtTop(Key, f32),
+    /// The library shown from its top.
+    LibraryTop,
     /// Why something wasn't done, said under the lists.
     Say(String),
     /// A list opened, whose rows are each an edit.
@@ -223,6 +228,11 @@ pub trait Page {
         false
     }
 
+    /// Where row `from` goes wherever it is let go over what the save holds.
+    fn takes(&self, _ed: &Editor, _from: Key) -> Option<Landing> {
+        None
+    }
+
     /// Where row `from`, dragged onto row `onto` of what the save holds, would go.
     fn lands(&self, _ed: &Editor, _from: Key, _onto: usize) -> Option<Landing> {
         None
@@ -231,6 +241,12 @@ pub trait Page {
     /// Row `from` let go where [`Page::lands`] says.
     fn dropped(&mut self, _ed: &Editor, _from: Key, _to: Landing) -> Vec<Do> {
         vec![]
+    }
+
+    /// Row `from` let go over the library; nothing, if it is taken out as Del
+    /// takes it.
+    fn dragged_out(&mut self, _ed: &Editor, _from: Key) -> Option<Vec<Do>> {
+        None
     }
 
     /// The button that empties the tab.
@@ -320,7 +336,7 @@ pub fn row_hints<P: Page + ?Sized>(page: &P, ed: &Editor) -> Vec<(Keys, String)>
         out.push((Keys::Edit(EditKey::Tag), t!(lang, "hint-tag")));
     }
     if acts.remove {
-        if page.reorders() {
+        if page.reorders() && !ed.on(Control::LibRows) {
             out.push((Keys::Edit(EditKey::Move), t!(lang, "hint-reorder")));
         }
         out.push((Keys::Edit(EditKey::Remove), t!(lang, "hint-remove")));

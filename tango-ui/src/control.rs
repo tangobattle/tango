@@ -97,6 +97,7 @@ impl Control {
             | C::Color
             | C::Compress
             | C::Drag
+            | C::FolderAdd
             | C::FolderSort
             | C::OpenPrograms
             | C::Remove
@@ -109,10 +110,15 @@ impl Control {
             | C::Library
             | C::Turn
             | C::TurnBack => Part::Edit,
-            C::Programs | C::ProgramsClose | C::ProgramsSearch => Part::Programs,
-            C::LibClose
+            C::Programs | C::ProgramsClose | C::ProgramsDirection | C::ProgramsSearch | C::ProgramsSort => {
+                Part::Programs
+            }
+            C::LibClass
+            | C::LibClose
             | C::LibDirection
             | C::LibDown
+            | C::LibJump
+            | C::LibNavis
             | C::LibRegular
             | C::LibRemove
             | C::LibRows

@@ -1,18 +1,20 @@
 // Battle Chip Challenge's program deck, on its board: in a build view, and in
-// the editor, where its page is the folder's in all else
-// (`@tayne-battlenetwork/folder.slint`): the strip, the library, the look of
-// what is chosen and of what is dragged.
+// the editor, where the strip and the library beside it are the folder's
+// (`@tayne-battlenetwork/folder.slint`).
 
 import { Skin } from "@app/skin.slint";
 import { Colors, Words } from "@app/battlenetwork.slint";
 import { Icon, Sign } from "@tango_ui";
 import { Control, Drag, Focusable, Label, PanelBack, RemoveTarget, ScrollPage } from "@tango_ui";
-import { BuildData, BuildLineRow, ChipCell, FolderView } from "@tango_gamesupport_common_ui";
-import { WordButton } from "@tayne/controls.slint";
-import { DropGap } from "@tayne/dragged.slint";
+import { BuildData, BuildLineRow, ChipCell, FolderCard, FolderView } from "@tango_gamesupport_common_ui";
+import { Button, ButtonKind, WordButton } from "@tayne/controls.slint";
 import { Flash } from "@tayne/motion.slint";
-import { FolderCountBox, FolderDrag, FolderMark, LibraryPane } from "@tayne-battlenetwork/folder.slint";
-import { ChipStrip, ChipTone, LiftedRow } from "@tayne-battlenetwork/parts.slint";
+import { ProblemNote } from "@tayne/text.slint";
+import { Name, Number } from "@tayne-battlenetwork/cards.slint";
+import {
+    Art, ChipCard, CountMeter, FolderCountBox, FolderLibrary, FolderStrip, LineAct,
+} from "@tayne-battlenetwork/folder.slint";
+import { ChipTone, ElementIcon, Held } from "@tayne-battlenetwork/parts.slint";
 
 // Where a card of the deck sits: its column (the navi's first, with R
 // over it and L under it), and how far down, in half cards.
@@ -44,19 +46,10 @@ component DeckCard inherits Rectangle {
     in property <ChipCell> chip;
     in property <string> note;
     in property <string> face: Skin.body;
-    in property <bool> chosen;
-    in property <bool> hover;
     background: Skin.inset;
     Rectangle {
-        background: root.chosen ? @linear-gradient(90deg, Skin.tint 0%, Skin.clear 85%) : root.hover ? @linear-gradient(90deg, Skin.tint-hover 0%, Skin.clear 85%) : transparent;
         border-width: 1px;
         border-color: root.chip.flagged ? Skin.bad : Skin.line;
-    }
-
-    Rectangle {
-        x: 0;
-        width: 2px;
-        background: root.chosen ? Skin.cursor : transparent;
     }
 
     Rectangle {
@@ -124,11 +117,14 @@ component DeckCard inherits Rectangle {
 // It draws the wires; the cards go in it, the navi's first, then the
 // run's, R's and L's, each where `card-x` and `card-y` say.
 component DeckBoard inherits Rectangle {
-    // The most there is from a card to the next under it.
-    in property <length> most-pitch: 54px;
-    property <length> pitch: max(40px, min(root.most-pitch, (root.height - 2 * 8px - 44px) / 3));
-    out property <length> card-h: min(52px, root.pitch - 6px);
-    property <length> top: max(0px, (root.height - 3 * root.pitch - root.card-h) / 2);
+    // The cards fill it, but for the gaps between them; R and L are named on
+    // their cards.
+    in property <bool> fills;
+    in property <length> across: 18px;
+    in property <length> down: 8px;
+    property <length> pitch: root.fills ? floor((root.height + root.down) / 4 / 1px) * 1px : max(40px, min(54px, (root.height - 2 * 8px - 44px) / 3));
+    out property <length> card-h: root.fills ? root.pitch - root.down : min(52px, root.pitch - 6px);
+    property <length> top: root.fills ? 0px : max(0px, (root.height - 3 * root.pitch - root.card-h) / 2);
     // (The board as wide as it would like: its cards, its gaps and the
     // room the R and L beside their cards take.)
     property <length> cards-width: 4 * 184px;
@@ -136,9 +132,9 @@ component DeckBoard inherits Rectangle {
     property <length> letters-width: 2 * 18px;
     property <float> gap-scale: max(0.4, min(1, (root.width - root.letters-width - root.cards-width) / root.gaps-width));
     property <float> card-scale: max(0.4, min(1, (root.width - root.letters-width - root.gaps-width * root.gap-scale) / root.cards-width));
-    out property <length> card-w: 184px * root.card-scale;
-    property <length> column-gap: 28px * root.gap-scale;
-    property <length> side: 16px * root.gap-scale + 18px;
+    out property <length> card-w: root.fills ? floor((root.width - 3 * root.across) / 4 / 1px) * 1px : 184px * root.card-scale;
+    property <length> column-gap: root.fills ? root.across : 28px * root.gap-scale;
+    property <length> side: root.fills ? 0px : 16px * root.gap-scale + 18px;
     property <length> board-width: 2 * root.side + 4 * root.card-w + 3 * root.column-gap;
     property <length> left: max(0px, (root.width - root.board-width) / 2);
     // The navi's, the run's two, three and four, then R and L.
@@ -219,7 +215,7 @@ component DeckBoard inherits Rectangle {
     }
 
     // The buttons that set R and L off, beside their cards.
-    for letter[i] in ["R", "L"]: Text {
+    for letter[i] in root.fills ? [] : ["R", "L"]: Text {
         x: root.card-x(10 + i) - 18px;
         y: root.card-y(10 + i);
         width: 14px;
@@ -282,59 +278,186 @@ export component DeckLines inherits VerticalLayout {
     }
 }
 
-// A card of the deck in the editor, as the folder's entries are: a click on
-// it marks it, and a drag has it trade places with another. (The navi stays
-// where it is.)
-component DeckSlot inherits DeckCard {
-    in property <int> index;
-    chosen: root.index == FolderMark.marked;
-    hover: hit.has-hover && !Drag.on;
-    opacity: FolderDrag.on && Drag.from == root.index ? 0.35 : 1;
-    hit := Focusable {
-        nav: Control.slot;
-        nav-index: root.index;
-        drag: root.index > 0 && root.chip.there ? Control.slot : Control.none;
-        removable: root.index > 0;
-        describes: true;
+// A card of the deck in the editor: its program's picture, and under it its
+// name, its attack and what it takes of the deck; or that nothing is in it.
+component DeckTile inherits Rectangle {
+    in property <FolderCard> card;
+    in property <bool> chosen;
+    in property <bool> hover;
+    // (R's and L's: the buttons that set them off.)
+    out property <bool> named: root.card.place == "R" || root.card.place == "L";
+    property <length> foot: 38px;
+    property <length> lead: root.flat && root.named ? 26px : 6px;
+    property <bool> small: root.width < 120px;
+    // (Too low for the picture: the words alone.)
+    out property <bool> flat: root.height < 72px;
+    background: Colors.card;
+    clip: true;
+    if !root.card.empty: Rectangle {
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - root.foot - 1px;
+            visible: !root.flat;
+            clip: true;
+            Art {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) * 0.4;
+                width: max(parent.width, parent.height * 8 / 7);
+                height: self.width * 7 / 8;
+                chip: root.card.chip;
+            }
+        }
+
+        if !root.small: Image {
+            x: root.lead;
+            y: parent.height - 36px;
+            width: 16px;
+            height: 16px;
+            source: root.card.icon;
+            image-rendering: pixelated;
+        }
+
+        Name {
+            x: root.small ? root.lead : root.lead + 21px;
+            y: parent.height - 37px;
+            width: parent.width - self.x - 5px;
+            height: 18px;
+            text: root.card.name;
+            size: 13px;
+            color: root.card.flagged ? Skin.bad : ChipTone.of(root.card.kind, Skin.text);
+        }
+
+        HorizontalLayout {
+            x: root.lead;
+            y: parent.height - 19px;
+            width: self.preferred-width;
+            height: 16px;
+            spacing: 7px;
+            if root.card.fact != "": Number {
+                text: root.card.fact;
+                color: Colors.code;
+                font-size: 12px;
+            }
+            Number {
+                text: root.card.cost;
+                color: Skin.muted;
+                font-size: 12px;
+            }
+        }
+
+        ElementIcon {
+            x: parent.width - 20px;
+            y: root.small && !root.flat ? 4px : parent.height - 20px;
+            width: 16px;
+            height: 16px;
+            source: root.card.element;
+        }
+    }
+    if root.card.empty: Name {
+        x: 6px;
+        width: parent.width - 12px;
+        text: Words.empty;
+        color: Skin.dim;
+        horizontal-alignment: center;
+    }
+    Rectangle {
+        background: root.hover ? Skin.text.with-alpha(0.08) : transparent;
+        border-width: root.chosen ? 2px : 1px;
+        border-color: root.card.flagged ? Skin.bad : root.chosen ? Skin.cursor : Skin.line;
+    }
+
+    if root.named: Rectangle {
+        x: 0;
+        y: 0;
+        width: 20px;
+        height: 18px;
+        background: Skin.cursor;
+        Number {
+            text: root.card.place;
+            color: Skin.action-ink;
+            horizontal-alignment: center;
+        }
     }
 }
 
-// In the editor, in a wide window. (A phone has the folder's own page, the
-// deck a list on it.)
+// One in its place: a click on it marks it, and a drag has it trade places
+// with another. (The navi stays where it is.)
+component DeckSlot inherits DeckTile {
+    in property <int> index;
+    chosen: root.index == FolderView.entry;
+    hover: hit.has-hover && !Drag.on;
+    opacity: Drag.on && Drag.list == Control.slot && Drag.from == root.index ? 0.35 : 1;
+    hit := Focusable {
+        nav: Control.slot;
+        nav-index: root.index;
+        drag: !root.card.stays && !root.card.empty ? Control.slot : Control.none;
+        removable: !root.card.stays;
+        describes: true;
+    }
+
+    // (Elsewhere it is Del, a right click, or a drag onto the library.)
+    if Skin.handheld && root.chosen && !root.card.stays && !root.card.empty: LineAct {
+        x: root.named ? 20px : root.flat ? parent.width - self.width : 0px;
+        y: 0;
+        width: 34px;
+        height: min(32px, parent.height - self.y);
+        text: "−";
+        tone: Skin.bad;
+        act: Control.lib-remove;
+    }
+}
+
+// In the editor. On a phone the deck has the page, and what can go in it is
+// on a sheet (`FolderOverlay`).
 export component DeckEdit inherits Rectangle {
-    // (As the folder's page is laid out; what holds the deck is wider than
-    // the folder's, for the board.)
-    property <length> top: -4px;
-    property <length> pane-width: max(528px, min(680px, (root.width - 24px) * 0.56));
-    property <length> side-x: root.pane-width + 24px;
-    property <length> pane-height: root.height - root.top;
-    ChipStrip {
+    property <length> gap: Held.sideways ? 12px : 20px;
+    property <length> pane-width: Skin.upright ? self.width : Held.sideways ? floor(self.width * 0.56 / 1px) * 1px : max(528px, min(680px, (root.width - 20px) * 0.56));
+    property <length> side-x: root.pane-width + root.gap;
+    property <length> strip: Held.sideways ? 0px : 114px + 12px;
+    property <length> pad: Skin.upright ? 0px : 12px;
+    property <length> top: Skin.upright ? 78px : Held.sideways ? 36px : 44px;
+    property <length> foot: Skin.upright ? 52px : Held.sideways ? 8px : 12px;
+    // (A phone has no strip to say what is wrong on. Sideways it has the counts' room.)
+    property <string> wrong: Skin.handheld ? FolderView.detail.problem : "";
+    // A program of the deck's dragged, and one of the library's.
+    property <bool> moving: Drag.on && Drag.list == Control.slot;
+    property <bool> filling: Drag.on && Drag.list == Control.lib-rows;
+    if !Skin.handheld: FolderStrip {
         x: root.side-x;
-        y: root.top;
+        y: 0;
         width: root.width - self.x;
-        detail: FolderView.detail;
+        height: 114px;
     }
 
     // ---- The deck, framed: its title and its counts, then its board.
     PanelBack {
         x: 0;
-        y: root.top;
+        y: 0;
         width: root.pane-width;
-        height: root.pane-height;
+        visible: !Skin.upright;
+        accent: true;
     }
 
-    Label {
-        x: 12px;
-        y: root.top;
-        width: root.pane-width - 24px;
-        height: 44px;
-        text: Skin.upper(FolderMark.title);
+    title := Label {
+        x: root.pad;
+        y: Skin.handheld ? 8px : 12px;
+        width: self.preferred-width;
+        height: 20px;
+        text: Skin.upper(FolderView.names.title);
         color: FolderView.in-library ? Skin.muted : Skin.cursor;
     }
 
-    HorizontalLayout {
+    if root.wrong != "": ProblemNote {
+        x: title.x + title.width + 10px;
+        y: 10px;
+        width: max(0px, clear.x - self.x - 4px);
+        text: root.wrong;
+    }
+    if !Skin.upright && root.wrong == "": HorizontalLayout {
         x: clear.x + clear.pad - 12px - self.width;
-        y: root.top + 14px;
+        y: clear.y;
         width: self.preferred-width;
         height: 16px;
         spacing: 12px;
@@ -342,38 +465,54 @@ export component DeckEdit inherits Rectangle {
             count: count;
         }
     }
+    if Skin.upright: HorizontalLayout {
+        x: root.pad;
+        y: 32px;
+        width: root.pane-width - 2 * root.pad;
+        height: 38px;
+        spacing: 12px;
+        for i in FolderView.counts.length: CountMeter {
+            count: FolderView.counts[i];
+            preferred-width: 0px;
+            min-width: 0px;
+            horizontal-stretch: 1;
+        }
+    }
 
     clear := WordButton {
-        x: root.pane-width - 12px + self.pad - self.width;
-        y: root.top + 14px;
+        x: root.pane-width - root.pad + self.pad - self.width;
+        y: Skin.handheld ? 9px : 14px;
         nav: Control.clear;
         text: Skin.upper(Words.clear);
-        enabled: FolderView.holds;
+        enabled: FolderView.chips > 0;
     }
 
     board := DeckBoard {
-        x: 8px;
-        y: root.top + 44px;
-        width: root.pane-width - 16px;
-        height: root.pane-height - 44px - 12px;
-        most-pitch: 112px;
-        for chip[i] in FolderView.slots: DeckSlot {
+        x: root.pad;
+        y: root.top;
+        width: root.pane-width - 2 * root.pad;
+        height: root.height - self.y - root.foot;
+        fills: true;
+        across: Skin.handheld ? 10px : 18px;
+        for card[i] in FolderView.entries: DeckSlot {
             x: board.card-x(i);
             y: board.card-y(i);
             width: board.card-w;
             height: board.card-h;
-            chip: chip;
-            note: FolderView.names.notes[i];
+            card: card;
             index: i;
         }
 
         // (Where what is dragged would go.)
-        DropGap {
-            x: board.card-x(max(0, FolderDrag.to));
-            y: board.card-y(max(0, FolderDrag.to));
+        Rectangle {
+            x: board.card-x(max(0, Drag.to));
+            y: board.card-y(max(0, Drag.to));
             width: board.card-w;
             height: board.card-h;
-            visible: FolderDrag.to >= 0;
+            visible: (root.moving || root.filling) && Drag.to >= 0;
+            background: Skin.tint;
+            border-width: 2px;
+            border-color: Skin.cursor;
         }
 
         // (The card a program landed in.)
@@ -386,34 +525,51 @@ export component DeckEdit inherits Rectangle {
         }
     }
 
-    // ---- What can go in it, open.
-    library := LibraryPane {
+    // ---- What can go in it, open; or an upright phone's way to it.
+    if !Skin.upright: FolderLibrary {
         x: root.side-x;
-        y: root.top + 104px + 12px;
+        y: root.strip;
         width: root.width - self.x;
-        height: root.top + root.pane-height - self.y - 12px;
+        height: parent.height - self.y;
+    }
+    if Skin.upright: Button {
+        x: 0;
+        y: parent.height - 44px;
+        width: parent.width;
+        nav: Control.folder-add;
+        text: Skin.upper(Words.add-chips);
+        kind: ButtonKind.main;
     }
 
     // (A card dragged over the library is taken out, let go there.)
-    RemoveTarget {
-        x: library.x - 8px;
-        y: library.y - 8px;
-        width: library.width + 8px;
-        height: library.height + 16px;
-        shown: FolderDrag.on && Drag.removing;
+    if !Skin.upright: RemoveTarget {
+        x: root.side-x - 6px;
+        y: root.strip - 6px;
+        width: parent.width - self.x;
+        height: parent.height - self.y;
+        shown: root.moving && Drag.removing;
         text: Skin.upper(Words.drop-to-remove);
     }
 
     // (What is dragged, under the pointer: faint, for one of the library's,
     // until it is over a card it would go in.)
-    LiftedRow {
-        x: Drag.x - root.absolute-position.x - min(Drag.grab-x, self.width / 2);
-        y: Drag.y - root.absolute-position.y - min(Drag.grab-y, self.height / 2);
-        width: 200px;
-        height: 30px;
-        visible: FolderDrag.on || FolderDrag.filling;
-        opacity: FolderDrag.filling && FolderDrag.to < 0 ? 0.7 : 1;
-        chip: FolderDrag.filling ? FolderView.ghost : FolderView.slots[max(0, Drag.from)];
-        removing: Drag.removing;
+    if root.moving: DeckTile {
+        x: Drag.x - root.absolute-position.x - Drag.grab-x;
+        y: Drag.y - root.absolute-position.y - Drag.grab-y;
+        width: board.card-w;
+        height: board.card-h;
+        opacity: Drag.removing ? 0.6 : 1;
+        card: FolderView.entries[max(0, Drag.from)];
+        chosen: true;
+    }
+    if root.filling: Rectangle {
+        x: Drag.x - root.absolute-position.x - self.width / 2;
+        y: Drag.y - root.absolute-position.y - 40px;
+        width: 104px;
+        height: 87px + 52px;
+        opacity: Drag.to >= 0 ? 1 : 0.75;
+        ChipCard {
+            card: FolderView.ghost;
+        }
     }
 }

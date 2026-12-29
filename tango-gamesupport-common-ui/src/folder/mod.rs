@@ -2,6 +2,7 @@
 //! code), with the Regular chip and the Tag chips marked; how full it is and
 //! how much of each limit it uses; and the folder as it is copied.
 
+pub mod cards;
 pub mod edit;
 
 use crate::rows::{self, chip_cell, chip_name, crop_icon};

@@ -1,7 +1,7 @@
 //! A party, edited, on the page Tango shares with Nettai
 //! (`@tayne-battlenetwork/party.slint`): the navis a save brings along, each
-//! with the programs filling its gauge, and beside them what goes in the
-//! place chosen, navis or programs.
+//! with the programs filling its gauge, and beside them the navis there are,
+//! and the programs for the one chosen.
 //!
 //! Who can be in the party, and what the programs are, is the game's
 //! ([`Party`], [`GameUi::party`](crate::GameUi::party)).
@@ -9,7 +9,7 @@
 use crate::edit::{matches, refresh, Do, EditKey, Editor, Landing, Page, RowActs};
 use crate::rows::list;
 use crate::{rules, EditView, EditorTab, Tab};
-use crate::{PartyDetail, PartyRow, PartySlot, PartySlotKind, StatLine};
+use crate::{PartnerCard, PartyFace, PartyPlace, PartyRow, PartySlot, PartySlotKind, StatLine};
 use slint::{Color, Image};
 use tango_gamesupport_common_dataview::model::Edit;
 use tango_i18n::t;
@@ -88,9 +88,18 @@ enum Slot {
 }
 
 impl Slot {
-    /// Whether what goes in it is a navi.
+    /// Whether it is a card's own row.
     fn is_head(self) -> bool {
         matches!(self, Slot::Head(_) | Slot::Open)
+    }
+
+    /// Where a program goes while it is the one chosen: with a navi, after
+    /// that navi's last.
+    fn for_program(self) -> Slot {
+        match self {
+            Slot::Head(i) => Slot::End(i),
+            slot => slot,
+        }
     }
 
     fn member(self) -> Option<usize> {
@@ -157,9 +166,10 @@ fn head_at(slots: &[Slot], onto: usize) -> Option<usize> {
 
 #[derive(Default)]
 pub struct PartyPage {
-    /// The row the cursor was last on: the library is of what goes in it.
+    /// The row the cursor was last on: the programs are for its navi.
     at: usize,
-    /// What each row of the library is: navis, or programs.
+    /// The navis there are, and what each row of the programs is.
+    navis: Vec<usize>,
     entries: Vec<usize>,
     /// The library's row the focus was last on.
     row: usize,
@@ -229,13 +239,6 @@ impl Now<'_> {
         (cost > self.free(member) + freed).then(|| t!(lang, "party-needs-slots", count = cost as i64))
     }
 
-    fn refusal(&self, lang: &LanguageIdentifier, slot: Slot, id: usize) -> Option<String> {
-        match slot.is_head() {
-            true => self.navi_refusal(lang, id),
-            false => self.program_refusal(lang, slot, id),
-        }
-    }
-
     /// The party changed, and the focus on `to`, if it is on the party's
     /// rows.
     fn change(&self, ed: &Editor, change: impl FnOnce(&mut Vec<Member>), to: impl Fn(&Now) -> Slot) -> Changed {
@@ -278,29 +281,38 @@ impl PartyPage {
         vec![]
     }
 
-    /// The library's row `row` put in the row `at` of the party's: in the
-    /// place of what is there, or where there is nothing.
-    fn put(&mut self, ed: &Editor, now: &Now, row: usize, at: usize) -> Vec<Do> {
+    /// The library's navi `row` put in the row `at` of the party's: in the
+    /// place of who is there, or where there is nobody. (Its programs are
+    /// next.)
+    fn put_navi(&mut self, ed: &Editor, now: &Now, row: usize, at: usize) -> Vec<Do> {
+        let Some(&navi) = self.navis.get(row) else {
+            return vec![];
+        };
+        if let Some(why_not) = now.navi_refusal(ed.lang, navi) {
+            self.notice = why_not;
+            return vec![];
+        }
+        let member = Member { navi, programs: vec![] };
+        let place = now.slot(at).member().unwrap_or(now.members.len());
+        let set = |members: &mut Vec<Member>| match members.get_mut(place) {
+            Some(old) => *old = member,
+            None => members.push(member),
+        };
+        let changed = now.change(ed, set, |_| Slot::End(place));
+        self.changed(changed)
+    }
+
+    /// The library's program `row` put in the row chosen: in the place of
+    /// the one there, or after the navi's last.
+    fn put(&mut self, ed: &Editor, now: &Now, row: usize) -> Vec<Do> {
         let Some(&id) = self.entries.get(row) else {
             return vec![];
         };
-        let slot = now.slot(at);
-        if let Some(why_not) = now.refusal(ed.lang, slot, id) {
+        let slot = now.slot(self.at).for_program();
+        if let Some(why_not) = now.program_refusal(ed.lang, slot, id) {
             return self.refuse(ed, row, why_not);
         }
         let changed = match slot {
-            Slot::Head(_) | Slot::Open => {
-                let member = Member {
-                    navi: id,
-                    programs: vec![],
-                };
-                let place = slot.member().unwrap_or(now.members.len());
-                let set = |members: &mut Vec<Member>| match members.get_mut(place) {
-                    Some(old) => *old = member,
-                    None => members.push(member),
-                };
-                now.change(ed, set, |_| Slot::Head(place))
-            }
             Slot::Program(i, k) => now.change(ed, |m| m[i].programs[k] = id, |_| slot),
             // (The next goes after it.)
             Slot::End(i) => now.change(
@@ -311,6 +323,7 @@ impl PartyPage {
                     None => Slot::Program(i, then.members[i].programs.len() - 1),
                 },
             ),
+            Slot::Head(_) | Slot::Open => return vec![],
         };
         self.changed(changed)
     }
@@ -394,89 +407,96 @@ impl PartyPage {
             view.set_slots(rows);
         }
         view.set_slot(self.at as i32);
-        view.set_has_changes(false);
         view.set_partners(now.members.len() as i32);
         view.set_room(now.party.room() as i32);
         view.set_free(now.slot(self.at).member().map_or(0, |i| now.free(i)) as i32);
         view.set_problems(rules::on_tab(lang, ed.model, ed.game, Tab::Own).join(" · ").into());
     }
 
-    /// What can go in the row chosen, and why each that can't, can't.
+    /// The party's cards, and which each row is on. (A card has room for
+    /// three programs at least; one nobody is in, for none.)
+    fn show_cards(&self, ed: &Editor, now: &Now) {
+        const LEAST: usize = 3;
+        let (mut cards, mut places) = (vec![], vec![]);
+        let (mut over, mut line) = (0, -1);
+        for (row, &slot) in now.slots.iter().enumerate() {
+            line = if slot.is_head() { -1 } else { line + 1 };
+            if slot.is_head() {
+                let member = slot.member().and_then(|i| now.members.get(i));
+                let of = |s: &&Slot| s.member().is_some() && s.member() == slot.member();
+                let lines = match member {
+                    Some(_) => (now.slots.iter().filter(of).count() - 1).max(LEAST),
+                    None => 0,
+                };
+                let stats = member.map(|m| now.party.navi(ed.lang, m.navi).stats);
+                cards.push(PartnerCard {
+                    slot: row as i32,
+                    there: member.is_some(),
+                    stats: list(stats.unwrap_or_default()),
+                    over: over as i32,
+                    lines: lines as i32,
+                    ..Default::default()
+                });
+                over += lines;
+            }
+            places.push(PartyPlace {
+                card: cards.len() as i32 - 1,
+                line,
+            });
+        }
+        ed.party.set_cards(list(cards));
+        ed.party.set_places(list(places));
+    }
+
+    /// The navis there are, and the programs for the one chosen; and why
+    /// each that can't go in, can't.
     fn show_library(&mut self, ed: &Editor, now: &Now) {
         let (lang, view) = (ed.lang, &ed.party);
         let slot = now.slot(self.at);
+        let chosen = slot.member().map(|i| now.members[i].navi);
+        self.navis = now.party.navis();
+        let faces = self.navis.iter().map(|&id| {
+            let navi = now.party.navi(lang, id);
+            let why = now.navi_refusal(lang, id).filter(|_| chosen != Some(id));
+            PartyFace {
+                name: navi.name.into(),
+                face: navi.face,
+                chosen: chosen == Some(id),
+                why: why.unwrap_or_default().into(),
+                ..Default::default()
+            }
+        });
+        if let Some(faces) = refresh(view.get_navis(), faces.collect()) {
+            view.set_navis(faces);
+        }
         let found = matches(ed.search);
-        let programs = now.party.programs();
-        let most = programs.iter().map(|&id| now.cost(id)).max().unwrap_or(1);
-        // (What each is, by the name and the cost it is sorted by.)
-        let mut offered: Vec<(usize, usize, PartyRow)> = match slot.is_head() {
-            true => {
-                let navis = now.party.navis().into_iter();
-                navis.map(|id| (id, 0, navi_row(now.party.navi(lang, id)))).collect()
-            }
-            false => {
-                let programs = programs.into_iter().map(|id| (id, now.party.program(id)));
-                programs.map(|(id, p)| (id, p.cost, program_row(&p))).collect()
-            }
-        };
-        offered.retain(|(_, _, row)| found(&row.name));
+        let programs = now.party.programs().into_iter();
+        let mut offered: Vec<(usize, Program)> = programs.map(|id| (id, now.party.program(id))).collect();
+        offered.retain(|(_, program)| found(&program.name));
         match ed.sort {
-            1 => offered.sort_by(|a, b| a.2.name.cmp(&b.2.name)),
-            2 => offered.sort_by_key(|(_, cost, _)| *cost),
+            1 => offered.sort_by(|a, b| a.1.name.cmp(&b.1.name)),
+            2 => offered.sort_by_key(|(_, program)| program.cost),
             _ => {}
         }
         if ed.descending {
             offered.reverse();
         }
-        self.entries = offered.iter().map(|&(id, _, _)| id).collect();
-        let rows = offered
-            .into_iter()
-            .map(|(id, _, row)| match now.refusal(lang, slot, id) {
-                Some(why) => PartyRow { why: why.into(), ..row },
-                None => row,
-            });
+        self.entries = offered.iter().map(|&(id, _)| id).collect();
+        let rows = offered.iter().map(|(id, program)| PartyRow {
+            why: now
+                .program_refusal(lang, slot.for_program(), *id)
+                .unwrap_or_default()
+                .into(),
+            ..program_row(program)
+        });
         if let Some(rows) = refresh(view.get_rows(), rows.collect()) {
             view.set_rows(rows);
         }
-        view.set_navis_shown(slot.is_head());
-        view.set_most_blocks(most as i32);
+        let whose = chosen.map(|id| now.party.navi(lang, id).name);
+        view.set_whose(whose.unwrap_or_default().into());
         view.set_search(ed.search.into());
         view.set_sort(ed.sort as i32);
         view.set_descending(ed.descending);
-    }
-
-    /// Program `id`, as the strip says it, and whether it fits where it
-    /// would go.
-    fn program_detail(&self, ed: &Editor, now: &Now, id: usize, goes_in: Option<Slot>) -> PartyDetail {
-        let program = now.party.program(id);
-        let why_not = goes_in.and_then(|slot| now.program_refusal(ed.lang, slot, id));
-        PartyDetail {
-            there: true,
-            name: program.name.into(),
-            blocks: program.cost as i32,
-            tone: program.color,
-            description: list(vec![program.text.into()]),
-            facts: list(vec![t!(ed.lang, "party-slots", count = program.cost as i64).into()]),
-            fault: why_not.unwrap_or_default().into(),
-            ..Default::default()
-        }
-    }
-
-    fn navi_detail(&self, ed: &Editor, now: &Now, id: usize) -> PartyDetail {
-        let navi = now.party.navi(ed.lang, id);
-        let mut stats = navi.stats;
-        stats.push(StatLine {
-            label: t!(ed.lang, "edit-slots").into(),
-            value: now.party.gauge(id).to_string().into(),
-            ..Default::default()
-        });
-        PartyDetail {
-            there: true,
-            name: navi.name.into(),
-            face: navi.face,
-            stats: list(stats),
-            ..Default::default()
-        }
     }
 
     fn start_over(&mut self) {
@@ -485,19 +505,12 @@ impl PartyPage {
     }
 }
 
-fn navi_row(navi: Navi) -> PartyRow {
-    PartyRow {
-        name: navi.name.into(),
-        face: navi.face,
-        ..Default::default()
-    }
-}
-
 fn program_row(program: &Program) -> PartyRow {
     PartyRow {
         name: program.name.as_str().into(),
         blocks: program.cost as i32,
         tone: program.color,
+        effects: list(vec![program.text.as_str().into()]),
         ..Default::default()
     }
 }
@@ -511,8 +524,8 @@ impl Page for PartyPage {
         Control::Slots
     }
 
-    /// (By their places in the page's own: `Words.party-program-sorts`. The
-    /// navis, which cost nothing, are only sorted by the first two.)
+    /// (The programs', by their places in the page's own:
+    /// `Words.party-program-sorts`.)
     fn sorts(&self, ed: &Editor) -> Vec<String> {
         let lang = ed.lang;
         vec![
@@ -526,10 +539,11 @@ impl Page for PartyPage {
         view.set_page(EditorTab::Party);
         let Some(now) = Now::of(ed) else { return };
         self.show_slots(ed, &now);
+        self.show_cards(ed, &now);
         self.show_library(ed, &now);
     }
 
-    /// (The library follows the row the focus is on; why something didn't
+    /// (The programs are for the row the focus is on; why something didn't
     /// go in is said until the focus moves.)
     fn focused(&mut self, ed: &Editor, at: Key) -> bool {
         ed.party.set_in_library(at.id.part() == Some(Part::Library));
@@ -547,29 +561,20 @@ impl Page for PartyPage {
 
     fn aside(&self, ed: &Editor, shown: Option<Key>) {
         let Some(now) = Now::of(ed) else { return };
-        let offered = shown.filter(|at| at.id == Control::LibRows);
-        let offered = offered.and_then(|at| self.entries.get(at.row()).copied());
-        let chosen = now.slot(self.at);
-        let at = shown.filter(|at| at.id == Control::Slots).map_or(self.at, Key::row);
-        let detail = match (offered, now.slot(at)) {
-            (Some(id), _) if chosen.is_head() => PartyDetail {
-                fault: now.navi_refusal(ed.lang, id).unwrap_or_default().into(),
-                ..self.navi_detail(ed, &now, id)
-            },
-            (Some(id), _) => self.program_detail(ed, &now, id, Some(chosen)),
-            (None, Slot::Head(i)) => PartyDetail {
-                fault: now.party.wrong(ed.lang, i, None).join(" · ").into(),
-                ..self.navi_detail(ed, &now, now.members[i].navi)
-            },
-            (None, Slot::Program(i, k)) => PartyDetail {
-                fault: now.party.wrong(ed.lang, i, Some(k)).join(" · ").into(),
-                ..self.program_detail(ed, &now, now.members[i].programs[k], None)
-            },
-            (None, Slot::End(_) | Slot::Open) => PartyDetail::default(),
+        let (lang, view) = (ed.lang, &ed.party);
+        let row = |id| shown.filter(|at| at.id == id).map(Key::row);
+        // (The navi it is on; else the one chosen.)
+        let chosen = now.slot(self.at).member().map(|i| now.members[i].navi);
+        let on = row(Control::LibNavis).or_else(|| self.navis.iter().position(|&id| Some(id) == chosen));
+        view.set_on(on.map_or(-1, |on| on as i32));
+        let wrong = match now.slot(row(Control::Slots).unwrap_or(self.at)) {
+            Slot::Head(i) => now.party.wrong(lang, i, None),
+            Slot::Program(i, k) => now.party.wrong(lang, i, Some(k)),
+            Slot::End(_) | Slot::Open => vec![],
         };
-        ed.party.set_detail(PartyDetail {
-            problem: self.notice.as_str().into(),
-            ..detail
+        view.set_fault(match self.notice.is_empty() {
+            true => wrong.join(" · ").into(),
+            false => self.notice.as_str().into(),
         });
     }
 
@@ -587,13 +592,17 @@ impl Page for PartyPage {
     fn does(&self, ed: &Editor, at: Key) -> Option<String> {
         Some(match at.id {
             Control::Slots => t!(ed.lang, "edit-library"),
-            Control::LibRows => t!(ed.lang, "hint-add"),
+            Control::LibRows | Control::LibNavis => t!(ed.lang, "hint-add"),
             _ => return None,
         })
     }
 
     fn activate(&mut self, ed: &Editor, at: Key) -> Vec<Do> {
+        // (From a navi, or a place nobody is in, to the navis; from its
+        // programs, to those.)
+        let from = Now::of(ed).map_or(Slot::Open, |now| now.slot(self.at));
         let library = match self.entries.len() {
+            _ if from.is_head() => Key::new(Control::LibNavis, ed.party.get_on().max(0)),
             0 => Key::new(Control::LibSearch, 0),
             rows => Key::new(Control::LibRows, self.row.min(rows - 1) as i32),
         };
@@ -607,7 +616,11 @@ impl Page for PartyPage {
             },
             Control::Library => vec![Do::Library(Some(library))],
             Control::LibRows => match Now::of(ed) {
-                Some(now) => self.put(ed, &now, at.row(), self.at),
+                Some(now) => self.put(ed, &now, at.row()),
+                None => vec![],
+            },
+            Control::LibNavis => match Now::of(ed) {
+                Some(now) => self.put_navi(ed, &now, at.row(), self.at),
                 None => vec![],
             },
             Control::Clear => {
@@ -635,12 +648,12 @@ impl Page for PartyPage {
         let now = Now::of(ed)?;
         let slots = &now.slots;
         let say = |why_not: Option<String>| ed.party.set_drag_why(why_not.unwrap_or_default().into());
+        if from.id == Control::LibNavis {
+            say(now.navi_refusal(ed.lang, *self.navis.get(from.row())?));
+            return head_at(slots, onto).map(Landing::On);
+        }
         if from.id == Control::LibRows {
             let id = *self.entries.get(from.row())?;
-            if now.slot(self.at).is_head() {
-                say(now.navi_refusal(ed.lang, id));
-                return head_at(slots, onto).map(Landing::On);
-            }
             let gap = gap_at(slots, onto)?;
             let (member, _) = place_at(slots, gap)?;
             say(now.program_refusal(ed.lang, Slot::End(member), id));
@@ -672,10 +685,10 @@ impl Page for PartyPage {
     fn dropped(&mut self, ed: &Editor, from: Key, to: Landing) -> Vec<Do> {
         let (Landing::On(to) | Landing::Between(to)) = to;
         let Some(now) = Now::of(ed) else { return vec![] };
+        if from.id == Control::LibNavis {
+            return self.put_navi(ed, &now, from.row(), to);
+        }
         if from.id == Control::LibRows {
-            if now.slot(self.at).is_head() {
-                return self.put(ed, &now, from.row(), to);
-            }
             let (Some(&id), Some((i, at))) = (self.entries.get(from.row()), place_at(&now.slots, to)) else {
                 return vec![];
             };

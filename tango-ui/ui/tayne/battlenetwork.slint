@@ -14,6 +14,10 @@ export global Colors {
     out property <color> code: Theme.gold;
     out property <color> regular: Theme.regular;
     out property <color> tag: Theme.tag;
+    // A chip's card, and it at the foot of the picture on a line, which goes
+    // into it.
+    out property <color> card: Theme.inset;
+    out property <color> card-foot: Theme.inset;
     // The NaviCust's board: the ring around it and its hatching, the command
     // line, a plus part's cross, the line around a part, and around the one
     // held.
@@ -30,9 +34,8 @@ export global Layout {
     // them; and a thing's name on one.
     out property <length> chip-row: 26px;
     out property <length> list-row: Theme.phone ? 40px : 30px;
-    out property <length> list-gap: 2px;
-    out property <length> row-name-size: Theme.phone ? 14px : 13px;
-    out property <int> row-name-weight: 600;
+    // The chips' pictures are the game's own: their pixels stay sharp.
+    out property <bool> pixel-art: true;
 }
 
 export global Words {
@@ -46,13 +49,19 @@ export global Words {
     out property <string> clear: Tr.t("save-edit-clear");
     out property <string> remove: Tr.t("hint-remove");
     out property <string> drop-to-remove: Tr.t("hint-remove");
+    // A phone's sheet's button.
+    out property <string> done: Tr.t("session-results-done");
     // The folder's; its sorts, by their places in its page's
     // (`folder::edit::SORTS`); its counts, by theirs in `FolderCountKind`.
     out property <string> folder: Tr.t("folder-edit-folder");
     out property <string> search-chips: Tr.t("edit-search");
     out property <[string]> folder-sorts: [Tr.t("folder-sort-id"), Tr.t("folder-sort-name"), Tr.t("folder-sort-code"), Tr.t("folder-sort-attack"), Tr.t("folder-sort-mb"), Tr.t("folder-sort-element")];
-    out property <string> regular: Tr.t("hint-regular");
-    out property <string> tag: Tr.t("hint-tag");
+    out property <string> chip-attack: Tr.t("folder-sort-attack");
+    out property <string> add-chips: Tr.t("edit-add-chips");
+    out property <string> no-chips-found: Tr.t("edit-no-chips-found");
+    public pure function chips-held(held: int, size: int) -> string {
+        return Tr.t("folder-count-chips") + " " + held + "/" + size;
+    }
     public pure function folder-count(kind: int) -> string {
         return kind == 0 ? Tr.t("folder-count-chips") : kind == 1 ? Tr.t("folder-count-navi") : kind == 2 ? Tr.t("folder-count-mega") : kind == 3 ? Tr.t("folder-count-giga") : kind == 4 ? Tr.t("folder-count-dark") : kind == 5 ? Tr.t("folder-count-regular") : kind == 6 ? Tr.t("folder-count-tag") : kind == 7 ? Tr.t("folder-count-run") : Tr.t("folder-count-slot-in");
     }
@@ -62,6 +71,7 @@ export global Words {
     out property <string> search-patch-cards: Tr.t("edit-search");
     out property <[string]> patch-card-sorts: [Tr.t("patch-card-sort-id"), Tr.t("patch-card-sort-name"), Tr.t("patch-card-sort-mb")];
     out property <[string]> patch-card-slot-sorts: [Tr.t("patch-card-sort-id"), Tr.t("patch-card-sort-name"), Tr.t("edit-slot")];
+    out property <string> no-cards-found: Tr.t("edit-no-cards-found");
     out property <string> cards: Tr.t("edit-cards");
     out property <string> megabytes: Tr.t("patch-card-sort-mb");
     out property <string> slots: Tr.t("edit-slots");
@@ -84,46 +94,47 @@ export global Words {
     public pure function navi-note(own: string) -> string {
         return "";
     }
-    // (Never shown: no game here has the forms they pick.)
-    out property <string> all: "";
+    // (A library's classes. Never shown, the other: no game here has the
+    // forms it picks.)
+    out property <string> all: Tr.t("edit-all");
     out property <string> none-of: "";
-    // The party's; its sorts, by their places in its page's. (The navis are
-    // sorted as the programs are: they have no cost, so by it they stay in
-    // their order.)
+    // The party's; its programs' sorts, by their places in its page's.
     out property <string> party: Tr.t("save-tab-party");
-    out property <string> partners: Tr.t("party-partners");
-    // (Never shown: no game here counts them.)
-    out property <string> navi-changes: "";
-    out property <string> search-navis: Tr.t("edit-search");
+    out property <string> partner: Tr.t("party-partners");
+    public pure function programs-for(navi: string) -> string {
+        return Tr.t("edit-programs");
+    }
+    public pure function free-word(n: int) -> string {
+        return Tr.t("party-free") + " " + n;
+    }
+    public pure function blocks-word(n: int) -> string {
+        return Tr.t("edit-slots") + " " + n;
+    }
     out property <[string]> party-program-sorts: [Tr.t("folder-sort-id"), Tr.t("folder-sort-name"), Tr.t("edit-cost")];
-    out property <[string]> party-navi-sorts: self.party-program-sorts;
     out property <string> hp: Tr.t("navi-base-hp");
     out property <string> attack: Tr.t("navi-buster-attack");
-    out property <string> element: Tr.t("folder-sort-element");
     // The NaviCust's.
     out property <string> navicust: Tr.t("navicust-edit-grid");
     out property <string> board: Tr.t("navicust-board");
     out property <string> command-line: Tr.t("navicust-command-line");
     out property <string> plus-part: Tr.t("navicust-plus-part");
     out property <string> out-of-bounds: Tr.t("navicust-out-of-bounds");
-    out property <string> colors: Tr.t("navicust-colors");
     out property <string> programs: Tr.t("edit-programs");
     out property <string> search-programs: Tr.t("edit-search");
-    out property <string> placed: Tr.t("navicust-placed");
-    public pure function placed-copies(copies: int) -> string {
-        return root.placed + " ×" + copies;
-    }
+    out property <string> no-programs-found: Tr.t("edit-no-programs-found");
+    out property <[string]> program-sorts: [Tr.t("folder-sort-id"), Tr.t("folder-sort-name"), Tr.t("navicust-color"), Tr.t("navicust-size")];
     out property <string> in-hand: Tr.t("navicust-in-hand");
     out property <string> put-away: Tr.t("navicust-put-away");
     out property <string> click-to-put-away: Tr.t("navicust-click-to-put-away");
     out property <string> compress: Tr.t("navicust-edit-compress");
     out property <string> uncompress: Tr.t("navicust-edit-uncompress");
-    out property <string> compressed: Tr.t("navicust-compressed");
-    out property <string> uncompressed: Tr.t("navicust-uncompressed");
     // (Never shown: no rules here hold a program back.)
     out property <string> not-allowed: "";
     // What the cards add up to.
     out property <string> effects: Tr.t("edit-effects");
     out property <string> bugs: Tr.t("edit-bugs");
     out property <string> none: Tr.t("patch-card4-none");
+    public pure function more(n: int) -> string {
+        return "+" + n;
+    }
 }

@@ -365,6 +365,7 @@ save-edit = Изменить
 save-edit-save = Сохранить
 save-edit-cancel = Отмена
 folder-edit-folder = Папка
+folder-class-standard = Стандарт
 folder-count-chips = Чипы
 folder-count-navi = Нави
 folder-count-mega = Мега
@@ -443,14 +444,11 @@ navicust-board = Поле
 navicust-command-line = Командная строка
 navicust-plus-part = Плюс-деталь
 navicust-out-of-bounds = За пределами
-navicust-colors = Цвета
 navicust-color = Цвет
-navicust-placed = Установлено
+navicust-size = Размер
 navicust-in-hand = В руке
 navicust-put-away = Убрать
 navicust-click-to-put-away = Нажмите, чтобы убрать
-navicust-compressed = Сжато
-navicust-uncompressed = Без сжатия
 patch-card-edit-mb = { $mb }MB / { $limit }MB
 patch-card-sort-id = ID
 patch-card-sort-name = Название
@@ -539,11 +537,7 @@ deck-mb-uncapped = { $used }MB
 deck-slot-in = Слот-ин { $max }MB
 party-partners = Напарники
 party-in-party = Уже в отряде
-party-slots = { $count ->
-    [one] { $count } слот
-    [few] { $count } слота
-   *[other] { $count } слотов
-}
+party-free = Свободно
 party-needs-slots = { $count ->
     [one] Нужен { $count } слот
     [few] Нужно { $count } слота
@@ -631,14 +625,18 @@ edit-card-installed = Установлена
 edit-card-needs = Нужно { $mb }MB
 edit-library = Библиотека
 edit-cards = Карты
-edit-copies = Копии
 edit-not-legal = Эта сборка нарушает правила игры.
 edit-no-regular = В этой игре нет регулярного чипа.
 edit-no-tag = В этой игре нет тег-чипов.
 edit-tag-not-regular = Тег-чип не может быть регулярным.
 edit-regular-not-tag = Регулярный чип не может быть тег-чипом.
-edit-two-tags = Тег-чипов уже два.
 edit-navicust-full = NaviCust заполнен.
+edit-folder-full = Папка заполнена.
+edit-add-chips = Добавить чипы
+edit-no-chips-found = Чипы не найдены.
+edit-no-cards-found = Карты не найдены.
+edit-no-programs-found = Программы не найдены.
+edit-all = Все
 edit-part-doesnt-fit = Сюда не помещается.
 edit-not-saved = Сохранение не записано: { $error }
 edit-discard-title = Отменить изменения?
@@ -651,7 +649,6 @@ hint-zero = Обнулить
 edit-slot = Слот
 edit-effects = Эффекты
 edit-bugs = Баги
-edit-more = ещё { $count }
 edit-slots = Слоты
 edit-empty = Пусто
 edit-up = Вверх

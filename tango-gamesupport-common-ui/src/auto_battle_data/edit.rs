@@ -6,9 +6,10 @@
 
 use super::sections;
 use crate::edit::{matches, refresh, Do, EditKey, Editor, Hints, Keys, Page};
-use crate::folder::edit::{describe, library_row};
-use crate::rows::{chip_cell, chip_name};
-use crate::{EditView, EditorTab, LibraryRow, PlaceLine, Tab};
+use crate::folder::cards::ChipCards;
+use crate::folder::edit::describe;
+use crate::rows::{chip_cell, chip_name, list};
+use crate::{EditView, EditorTab, FolderCard, PlaceBox, PlaceList, Tab};
 use tango_gamesupport_common_dataview::model::{AutoBattleDataEdit, Edit, SaveModel};
 use tango_gamesupport_common_dataview::rom::ChipClass;
 use tango_i18n::t;
@@ -30,8 +31,9 @@ const SORTS: [Sort; 3] = [Sort::Id, Sort::Name, Sort::Used];
 
 #[derive(Default)]
 pub struct CountsPage {
-    /// What each place was dealt.
+    /// What each place was dealt, and what it is called.
     dealt: Vec<Option<usize>>,
+    names: Vec<String>,
     /// The place the cursor was last on.
     place: usize,
     /// The chip whose uses are being counted.
@@ -40,6 +42,7 @@ pub struct CountsPage {
     entries: Vec<usize>,
     /// The library's row the focus was last on.
     row: usize,
+    made: ChipCards,
 }
 
 impl CountsPage {
@@ -72,41 +75,62 @@ impl CountsPage {
     /// The places, under their sections' titles.
     fn show_places(&mut self, ed: &Editor) {
         let (lang, model, view) = (ed.lang, ed.model, &ed.auto_battle);
-        let columns = if ed.phone { 1 } else { 2 };
-        let mut lines = vec![];
-        let mut row = 0;
+        let columns = if ed.phone { 2 } else { 3 };
+        let (mut lists, mut boxes) = (vec![], vec![]);
+        let (mut line, mut heads) = (0, 0);
         self.dealt.clear();
-        for (nth, section) in sections(lang, model).into_iter().enumerate() {
-            lines.push(PlaceLine {
-                title: true,
-                text: section.title.into(),
-                row: row as i32,
-                section: nth as i32,
-                ..Default::default()
-            });
-            row += 1;
-            let runs = section.runs.into_iter();
-            let places: Vec<Option<usize>> = runs
-                .flat_map(|(chip, count)| std::iter::repeat_n(chip, count))
-                .collect();
-            for (at, chip) in places.iter().enumerate() {
-                lines.push(PlaceLine {
-                    number: at as i32 + 1,
-                    chip: chip.map(|id| chip_cell(ed.lang, ed.model, id)).unwrap_or_default(),
-                    place: self.dealt.len() as i32,
-                    column: (at % columns) as i32,
-                    row: (row + at / columns) as i32,
-                    section: nth as i32,
-                    ..Default::default()
-                });
-                self.dealt.push(*chip);
+        self.names.clear();
+        let mut sections = sections(lang, model).into_iter().peekable();
+        while let Some(section) = sections.next() {
+            // (Sections of one place are side by side.)
+            let alone = |section: &super::Section| section.runs.iter().map(|run| run.1).sum::<usize>() == 1;
+            let mut row = vec![section];
+            while alone(&row[0]) && row.len() < columns {
+                let Some(next) = sections.next_if(alone) else { break };
+                row.push(next);
             }
-            row += places.len().div_ceil(columns);
+            heads += 1;
+            let across = row.len();
+            let mut lines = 0;
+            for (side, section) in row.into_iter().enumerate() {
+                let runs = section.runs.into_iter();
+                let places: Vec<Option<usize>> = runs
+                    .flat_map(|(chip, count)| std::iter::repeat_n(chip, count))
+                    .collect();
+                lists.push(PlaceList {
+                    title: section.title.as_str().into(),
+                    filled: places.iter().flatten().count() as i32,
+                    places: places.len() as i32,
+                    line,
+                    heads,
+                    column: side as i32,
+                    columns: across as i32,
+                });
+                for (at, chip) in places.iter().enumerate() {
+                    let card = chip.map(|id| self.made.card(lang, model, id));
+                    boxes.push(PlaceBox {
+                        place: self.dealt.len() as i32,
+                        number: at as i32 + 1,
+                        there: chip.is_some(),
+                        card: card.unwrap_or_default(),
+                        line: line + (at / columns) as i32,
+                        heads,
+                        column: (side + at % columns) as i32,
+                        columns: if across > 1 { across } else { columns } as i32,
+                    });
+                    self.dealt.push(*chip);
+                    self.names.push(format!("{} {}", section.title, at + 1));
+                }
+                lines = lines.max(places.len().div_ceil(columns));
+            }
+            line += lines as i32;
         }
-        if let Some(lines) = refresh(view.get_lines(), lines) {
-            view.set_lines(lines);
+        view.set_lists(list(lists));
+        if let Some(boxes) = refresh(view.get_boxes(), boxes) {
+            view.set_boxes(boxes);
         }
-        view.set_rows(row as i32);
+        view.set_rows(line);
+        view.set_heads(heads);
         view.set_place(self.place as i32);
         view.set_filled(self.dealt.iter().flatten().count() as i32);
         view.set_places(self.dealt.len() as i32);
@@ -139,13 +163,14 @@ impl CountsPage {
             let by = if ed.descending { by.reverse() } else { by };
             by.then(a.0.cmp(&b.0))
         });
-        let rows = chips.iter().map(|(id, _, used)| LibraryRow {
-            note: match counts(model, *id).1 {
+        // (Its uses at its foot.)
+        let rows = chips.iter().map(|(id, _, used)| FolderCard {
+            fact: match counts(model, *id).1 {
                 Some(second) => format!("{used} · {second}"),
                 None => used.to_string(),
             }
             .into(),
-            ..library_row(model, *id, chip_cell(ed.lang, ed.model, *id))
+            ..self.made.card(ed.lang, model, *id)
         });
         if let Some(rows) = refresh(view.get_chips(), rows.collect()) {
             view.set_chips(rows);
@@ -240,6 +265,7 @@ impl Page for CountsPage {
         self.show_places(ed);
         self.show_library(ed);
         self.show_uses(ed);
+        self.made.connect(&ed.folder);
     }
 
     /// (The chip whose uses are counted follows the focus.)
@@ -272,6 +298,12 @@ impl Page for CountsPage {
     fn aside(&self, ed: &Editor, shown: Option<Key>) {
         let id = shown.and_then(|at| self.chip_at(at));
         let detail = id.map(|id| describe(ed.lang, ed.model, id, chip_cell(ed.lang, ed.model, id)));
+        let place = shown
+            .filter(|at| at.id == Control::PlacesPlace)
+            .map_or(self.place, Key::row);
+        let name = self.names.get(place).cloned().unwrap_or_default();
+        ed.auto_battle.set_empty(name.into());
+        ed.auto_battle.set_chip(id.map_or(-1, |id| id as i32));
         ed.auto_battle.set_detail(detail.unwrap_or_default());
     }
 

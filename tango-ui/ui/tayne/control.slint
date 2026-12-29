@@ -66,9 +66,10 @@ export enum Control {
     // Its folder's page, its patch cards', its auto battle data's and its
     // party's, by the names the pages have for them
     // (`@tayne-battlenetwork/folder.slint`, `patch-cards.slint`,
-    // `auto-battle.slint`, `party.slint`): what sorts the folder, its slots, the party's,
+    // `auto-battle.slint`, `party.slint`): what adds to the folder and sorts it, its slots, the party's,
     // the cards, the places, what opens a phone's library, and what a
     // library beside any of them has.
+    folder-add,
     folder-sort,
     slot,
     slots,
@@ -76,9 +77,12 @@ export enum Control {
     // (A card's picture, shown large: no game here has them.)
     card-large,
     library,
+    lib-class,
     lib-close,
     lib-direction,
     lib-down,
+    lib-jump,
+    lib-navis,
     lib-regular,
     lib-remove,
     lib-rows,
@@ -113,7 +117,9 @@ export enum Control {
     open-programs,
     programs,
     programs-close,
+    programs-direction,
     programs-search,
+    programs-sort,
     remove,
     turn,
     turn-back,

@@ -11,10 +11,11 @@ use tango_gamesupport_bcc_dataview::save::{DECK_SLOTS, NAVI_CHIP_IDS, NAVI_SLOT,
 use tango_gamesupport_common_dataview::model::{ChipEdit, Edit};
 use tango_gamesupport_common_dataview::save::{Chip, ChipCode};
 use tango_gamesupport_common_ui::edit::{matches, refresh, Do, EditKey, Editor, Landing, Page, RowActs};
-use tango_gamesupport_common_ui::folder::edit::{copies, describe, facts, library_row};
-use tango_gamesupport_common_ui::rows::{chip_cell, list};
-use tango_gamesupport_common_ui::{ChipCell, ChipDetail, EditView, EditorTab, LibraryRow, OwnTab, Tab};
-use tango_gamesupport_common_ui::{FolderCount, FolderCountKind, FolderNames};
+use tango_gamesupport_common_ui::folder::cards::ChipCards;
+use tango_gamesupport_common_ui::folder::edit::copies;
+use tango_gamesupport_common_ui::rows::{list, one_line};
+use tango_gamesupport_common_ui::{EditView, EditorTab, OwnTab, Tab};
+use tango_gamesupport_common_ui::{FolderCard, FolderCount, FolderCountKind, FolderDetail, FolderGroup, FolderNames};
 use tango_i18n::t;
 use tango_ui::{Control, Key, Part};
 use unic_langid::LanguageIdentifier;
@@ -49,6 +50,7 @@ pub struct DeckPage {
     /// counted.
     refused: i32,
     landed: i32,
+    made: ChipCards,
 }
 
 /// Why, on one line.
@@ -106,21 +108,28 @@ impl ProgramDeck<'_> {
         ]
     }
 
-    fn describe(&self, lang: &LanguageIdentifier, id: usize) -> ChipDetail {
-        let cell = chip_cell(lang, self.model, id);
-        let mut said = facts(lang, self.model, id);
-        if let Some(info) = self.assets.chip_info(id) {
-            let stats = [
-                (t!(lang, "folder-sort-hp"), info.hp()),
-                (t!(lang, "folder-sort-sp"), info.speed()),
-            ];
-            let stats = stats.into_iter().filter(|(_, value)| *value > 0);
-            said.extend(stats.map(|(name, value)| format!("{name} {value}")));
+    /// What the strip says of chip `id`: its card has its attack.
+    fn describe(&self, lang: &LanguageIdentifier, card: FolderCard, id: usize) -> FolderDetail {
+        let mut detail = FolderDetail {
+            there: true,
+            card,
+            ..Default::default()
+        };
+        let Some(info) = self.assets.chip_info(id) else {
+            return detail;
+        };
+        let stats = [
+            (t!(lang, "folder-sort-hp"), info.hp()),
+            (t!(lang, "folder-sort-sp"), info.speed()),
+        ];
+        let stats = stats.into_iter().filter(|(_, value)| *value > 0);
+        let facts = stats.map(|(name, value)| format!("{name} {value}").into());
+        detail.facts = list(facts.collect());
+        detail.megabytes = info.mb().to_string().into();
+        if let Some(chip) = self.model.assets.chip(id) {
+            detail.description = chip.description().map(|d| one_line(&d)).unwrap_or_default().into();
         }
-        ChipDetail {
-            facts: list(said.into_iter().map(Into::into).collect()),
-            ..describe(lang, self.model, id, cell)
-        }
+        detail
     }
 }
 
@@ -189,30 +198,35 @@ impl DeckPage {
         vec![Do::Edit(set(slot, None))]
     }
 
-    fn show_deck(&self, ed: &Editor, deck: &ProgramDeck) {
+    fn show_deck(&mut self, ed: &Editor, deck: &ProgramDeck) {
         let (lang, view) = (ed.lang, &ed.folder);
-        let cards = deck.cards(lang);
-        let slots: Vec<ChipCell> = cards.iter().map(|card| card.chip.clone()).collect();
-        if let Some(slots) = refresh(view.get_slots(), slots) {
-            view.set_slots(slots);
+        let shown = deck.cards(lang).into_iter().zip(deck.slots().collect::<Vec<_>>());
+        let entries = shown.map(|(line, (slot, chip))| FolderCard {
+            place: match slot {
+                NAVI_SLOT => "N".into(),
+                slot => label(slot).into(),
+            },
+            empty: chip.is_none(),
+            stays: slot == NAVI_SLOT,
+            flagged: line.chip.flagged,
+            cost: line.note,
+            ..chip
+                .map(|(id, _)| self.made.card(lang, ed.model, id))
+                .unwrap_or_default()
+        });
+        if let Some(entries) = refresh(view.get_entries(), entries.collect()) {
+            view.set_entries(entries);
         }
-        let place = |slot| match slot {
-            NAVI_SLOT => "N".into(),
-            slot => label(slot).into(),
-        };
         view.set_names(FolderNames {
             title: deck.title(lang).into(),
-            places: list(deck.slots().map(|(slot, _)| place(slot)).collect()),
-            notes: list(cards.into_iter().map(|card| card.note).collect()),
             sorts: list(self.sorts(ed).into_iter().map(Into::into).collect()),
-            uncoded: true,
         });
-        view.set_slot(self.filling as i32);
+        view.set_entry(self.filling as i32);
         view.set_has_regular(false);
         view.set_has_tags(false);
-        view.set_holds(deck.chips.iter().any(Option::is_some));
+        view.set_chips(deck.chips.iter().flatten().count() as i32);
+        view.set_size(DECK_SLOTS as i32);
         view.set_counts(list(deck.limits()));
-        view.set_memories(list(vec![]));
     }
 
     /// The library: the navis there are for the navi's card, and for any
@@ -248,19 +262,28 @@ impl DeckPage {
         let held = copies(model);
         let mut in_deck = held.clone();
         in_deck.extend(deck.navi.map(|(id, _)| (id, 1)));
-        let rows = chips.iter().map(|&(id, ..)| {
-            let why = deck.breaks(self.filling, id);
-            let refused = !why.is_empty();
-            let copies = in_deck.get(&id).map(|n| format!("×{n}")).unwrap_or_default();
-            LibraryRow {
-                note: if refused { reasons(lang, why) } else { copies }.into(),
-                refused,
-                ..library_row(model, id, chip_cell(lang, model, id))
+        let cards = chips.iter().map(|(id, _, info)| FolderCard {
+            held: in_deck.get(id).map_or(0, |&held| held as i32),
+            refused: !deck.breaks(self.filling, *id).is_empty(),
+            // (What they are sorted by; else what it costs.)
+            fact: match sort {
+                Sort::Attack => info.attack_power().to_string(),
+                Sort::Hp => info.hp().to_string(),
+                Sort::Speed => info.speed().to_string(),
+                Sort::Id | Sort::Name | Sort::Mb => format!("{} MB", info.mb()),
             }
+            .into(),
+            ..self.made.card(lang, model, *id)
         });
-        if let Some(rows) = refresh(view.get_rows(), rows.collect()) {
-            view.set_rows(rows);
+        if let Some(cards) = refresh(view.get_cards(), cards.collect()) {
+            view.set_cards(cards);
         }
+        // (They are all one group, with no heading.)
+        view.set_headed(false);
+        view.set_jumps(false);
+        view.set_starts(list(vec![0]));
+        view.set_groups(list(vec![FolderGroup::default()]));
+        view.set_classes(list(vec![]));
         self.entries = chips.into_iter().map(|(id, ..)| id).collect();
         view.set_search(ed.search.into());
         view.set_sort(ed.sort as i32);
@@ -296,10 +319,11 @@ impl Page for DeckPage {
     }
 
     fn show(&mut self, ed: &Editor, view: &EditView) {
-        view.set_page(if ed.phone { EditorTab::Folder } else { EditorTab::None });
+        view.set_page(EditorTab::None);
         let Some(deck) = ProgramDeck::of(ed.model) else { return };
         self.show_deck(ed, &deck);
         self.show_library(ed, &deck);
+        self.made.connect(&ed.folder);
     }
 
     /// (The mark follows the cursor; why something wasn't done is said until
@@ -328,10 +352,14 @@ impl Page for DeckPage {
                 (deck.held(at), fault)
             }
         };
-        ed.folder.set_detail(ChipDetail {
-            problem: self.notice.as_str().into(),
-            fault: reasons(ed.lang, fault).into(),
-            ..id.map(|id| deck.describe(ed.lang, id)).unwrap_or_default()
+        let problem = match self.notice.is_empty() {
+            true => reasons(ed.lang, fault),
+            false => self.notice.clone(),
+        };
+        ed.folder.set_detail(FolderDetail {
+            problem: problem.into(),
+            ..id.map(|id| deck.describe(ed.lang, self.made.made(id), id))
+                .unwrap_or_default()
         });
     }
 
@@ -356,20 +384,24 @@ impl Page for DeckPage {
 
     fn activate(&mut self, ed: &Editor, at: Key) -> Vec<Do> {
         match at.id {
-            // The keys go on to the library, for what to put there, and a
-            // phone's library opens. The pointer goes there by itself: the
-            // card clicked is marked.
-            Control::Slot => {
+            // The keys go on to the library, for what to put there. The
+            // pointer goes there by itself: the card clicked is marked. A
+            // phone's library opens for an empty one, and by its button.
+            Control::Slot | Control::FolderAdd => {
+                let add = at.id == Control::FolderAdd;
+                let at = if add { self.filling } else { at.row() };
+                let empty = ProgramDeck::of(ed.model).is_some_and(|deck| deck.held(at).is_none());
                 // (The navis are one list, and the programs another.)
-                let other = (self.filling == 0) != (at.row() == 0);
-                self.filling = at.row();
+                let other = (self.filling == 0) != (at == 0);
+                self.filling = at;
                 let row = if other { 0 } else { self.row };
                 let library = match self.entries.len() {
                     0 => Key::new(Control::LibSearch, 0),
                     rows => Key::new(Control::LibRows, row.min(rows - 1) as i32),
                 };
                 match (ed.upright, ed.keys) {
-                    (true, _) => vec![Do::Library(Some(library))],
+                    (true, _) if add || empty => vec![Do::Library(Some(library))],
+                    (true, _) => vec![],
                     (false, true) => vec![Do::Focus(library)],
                     (false, false) => vec![],
                 }
@@ -413,7 +445,7 @@ impl Page for DeckPage {
         let goes = match from.id {
             Control::LibRows => {
                 let &id = self.entries.get(from.row())?;
-                ed.folder.set_ghost(chip_cell(ed.lang, ed.model, id));
+                ed.folder.set_ghost(self.made.made(id));
                 NAVI_CHIP_IDS.contains(&id) == to_navi
             }
             _ => from.row() != onto && from.row() != row_of(NAVI_SLOT) && !to_navi && deck.held(from.row()).is_some(),

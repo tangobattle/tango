@@ -366,6 +366,7 @@ save-edit = Edit
 save-edit-save = Save
 save-edit-cancel = Cancel
 folder-edit-folder = Folder
+folder-class-standard = Standard
 folder-count-chips = Chips
 folder-count-navi = Navi
 folder-count-mega = Mega
@@ -439,14 +440,11 @@ navicust-board = Board
 navicust-command-line = Command line
 navicust-plus-part = Plus part
 navicust-out-of-bounds = Out of bounds
-navicust-colors = Colors
 navicust-color = Color
-navicust-placed = Placed
+navicust-size = Size
 navicust-in-hand = In hand
 navicust-put-away = Put away
 navicust-click-to-put-away = Click to put away
-navicust-compressed = Compressed
-navicust-uncompressed = Uncompressed
 patch-card-edit-mb = { $mb }MB / { $limit }MB
 patch-card-sort-id = ID
 patch-card-sort-name = ABCDE
@@ -538,10 +536,7 @@ deck-slot-in = Slot-in { $max }MB
 # the cart, so only the line around it is translated.
 party-partners = Partners
 party-in-party = In party
-party-slots = { $count ->
-    [one] { $count } slot
-   *[other] { $count } slots
-}
+party-free = Free
 party-needs-slots = { $count ->
     [one] Needs { $count } slot
    *[other] Needs { $count } slots
@@ -624,14 +619,18 @@ edit-card-installed = Installed
 edit-card-needs = Needs { $mb }MB
 edit-library = Library
 edit-cards = Cards
-edit-copies = Copies
 edit-not-legal = This build breaks the game's rules.
 edit-no-regular = This game has no Regular chip.
 edit-no-tag = This game has no Tag chips.
 edit-tag-not-regular = A Tag chip can't be the Regular chip.
 edit-regular-not-tag = The Regular chip can't be a Tag chip.
-edit-two-tags = There are two Tag chips already.
 edit-navicust-full = The NaviCust is full.
+edit-folder-full = The folder is full.
+edit-add-chips = Add chips
+edit-no-chips-found = No chips found.
+edit-no-cards-found = No cards found.
+edit-no-programs-found = No programs found.
+edit-all = All
 edit-part-doesnt-fit = It doesn't fit there.
 edit-not-saved = The save wasn't written: { $error }
 edit-discard-title = Forget your changes?
@@ -644,7 +643,6 @@ hint-zero = Zero
 edit-slot = Slot
 edit-effects = Effects
 edit-bugs = Bugs
-edit-more = +{ $count } more
 edit-slots = Slots
 edit-empty = Empty
 edit-up = Up

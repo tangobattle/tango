@@ -11,18 +11,13 @@ use crate::edit::{matches, refresh, Do, EditKey, Editor, Hints, Landing, Page, R
 use crate::folder::edit::moving_hints;
 use crate::rows::list;
 use crate::{rules, EditView, EditorTab, Tab};
-use crate::{EffectKind, EffectLine, PatchCardCounts, PatchCardDetail, PatchCardLine, PatchCardRow};
-use slint::ModelRc;
+use crate::{EffectLine, PatchCardCounts, PatchCardDetail, PatchCardRow};
+use slint::{ModelRc, SharedString};
 use tango_gamesupport_common_dataview::build;
 use tango_gamesupport_common_dataview::model::{Edit, PatchCard56Edit, SaveModel};
 use tango_i18n::t;
 use tango_ui::{Control, Direction, Key, Part};
 use unic_langid::LanguageIdentifier;
-
-/// The lines a panel of what the cards add up to has room for, under its
-/// title; and each of the strip's groups.
-const LINES: usize = 10;
-const GROUP_LINES: usize = 4;
 
 /// A game's patch cards, and what a save has of them.
 pub trait Cards {
@@ -370,17 +365,14 @@ impl CardsPage {
             filled,
             slots: slots.len() as i32,
         });
-        view.set_problems(rules::on_tab(lang, ed.model, ed.game, self.tab).join(" · ").into());
-
         // (What the cards that are off do doesn't count.)
         let on = held.iter().flatten().filter(|card| card.enabled);
         let does: Vec<Effect> = on.flat_map(|card| cards.card(lang, card.id).effects).collect();
         let (bugs, effects) = does.into_iter().partition::<Vec<_>, _>(|effect| effect.bug);
         let (effects, bugs) = (added(effects), added(bugs));
-        view.set_effects(panel(lang, EffectKind::Effects, EffectKind::Effect, &effects));
-        view.set_bugs(panel(lang, EffectKind::Bugs, EffectKind::Bug, &bugs));
-        view.set_effect_items(list(effects.into_iter().map(Into::into).collect()));
-        view.set_bug_items(list(bugs.into_iter().map(Into::into).collect()));
+        view.set_effects(lines(effects));
+        view.set_bugs(lines(bugs));
+        view.set_numbered(true);
     }
 
     /// Every card, one in marked, and one that can't go in greyed.
@@ -435,6 +427,8 @@ fn row(slots: &[&str], card: &Card) -> PatchCardRow {
         name: card.name.as_str().into(),
         megabytes: card.mb.map(|mb| format!("{mb} MB")).unwrap_or_default().into(),
         slot: slot.copied().unwrap_or_default().into(),
+        effects: does(card, false),
+        bugs: does(card, true),
         ..Default::default()
     }
 }
@@ -453,53 +447,18 @@ fn added(effects: Vec<Effect>) -> Vec<String> {
         .collect()
 }
 
-/// How many of `count` lines are shown where there is room for `room`, the
-/// last line then saying how many more there are.
-fn fits(count: usize, room: usize) -> usize {
-    if count > room {
-        room - 1
-    } else {
-        count
-    }
-}
-
-/// A panel's lines, under its title.
-fn panel(lang: &LanguageIdentifier, title: EffectKind, kind: EffectKind, items: &[String]) -> ModelRc<EffectLine> {
-    let line = |kind, text: &str| EffectLine {
-        kind,
+fn lines(items: Vec<String>) -> ModelRc<EffectLine> {
+    let line = |text: String| EffectLine {
         text: text.into(),
         ..Default::default()
     };
-    let shown = fits(items.len(), LINES);
-    let mut out = vec![line(title, "")];
-    out.extend(items[..shown].iter().map(|item| line(kind, item)));
-    if items.is_empty() {
-        out.push(line(EffectKind::Nothing, ""));
-    } else if shown < items.len() {
-        let more = t!(lang, "edit-more", count = (items.len() - shown) as i64);
-        out.push(line(EffectKind::More, &more));
-    }
-    list(out)
+    list(items.into_iter().map(line).collect())
 }
 
-/// A group of the strip's: a card's effects, or its bugs.
-fn group(lang: &LanguageIdentifier, effects: &[Effect], bug: bool) -> ModelRc<PatchCardLine> {
-    let of: Vec<&Effect> = effects.iter().filter(|effect| effect.bug == bug).collect();
-    let shown = fits(of.len(), GROUP_LINES);
-    let mut out: Vec<PatchCardLine> = of[..shown]
-        .iter()
-        .map(|effect| PatchCardLine {
-            text: effect.text.as_str().into(),
-            bug,
-        })
-        .collect();
-    if shown < of.len() {
-        out.push(PatchCardLine {
-            text: t!(lang, "edit-more", count = (of.len() - shown) as i64).into(),
-            bug: false,
-        });
-    }
-    list(out)
+/// A card's effects, or its bugs.
+fn does(card: &Card, bug: bool) -> ModelRc<SharedString> {
+    let of = card.effects.iter().filter(|effect| effect.bug == bug);
+    list(of.map(|effect| effect.text.as_str().into()).collect())
 }
 
 impl Page for CardsPage {
@@ -553,38 +512,21 @@ impl Page for CardsPage {
         let lang = ed.lang;
         let detail = with(ed, |cards| {
             let row = shown.filter(|at| at.id == Control::LibRows).map(Key::row);
-            let (id, fault) = match row.and_then(|row| self.entries.get(row)) {
+            let fault = match row.and_then(|row| self.entries.get(row)) {
                 Some(&id) => {
                     let is_in = place_of(&cards.held(), id).is_some();
                     let why_not = (!is_in).then(|| cards.refusal(lang, id)).flatten();
-                    (Some(id), why_not.unwrap_or_default())
+                    why_not.unwrap_or_default()
                 }
                 None => {
                     let at = shown.filter(|at| at.id == Control::Card).map_or(self.at, Key::row);
                     let id = cards.held().get(at).copied().flatten().map(|card| card.id);
-                    (id, id.map(|_| cards.wrong(lang, at).join(" · ")).unwrap_or_default())
+                    id.map(|_| cards.wrong(lang, at).join(" · ")).unwrap_or_default()
                 }
             };
-            let said = PatchCardDetail {
+            PatchCardDetail {
                 problem: self.notice.as_str().into(),
                 fault: fault.into(),
-                ..Default::default()
-            };
-            let Some(id) = id else { return said };
-            let card = cards.card(lang, id);
-            let mb = card.mb.map(|mb| format!("{mb} MB"));
-            let slot = card.slot.and_then(|slot| cards.slots().get(slot));
-            let slot = slot.map(|slot| format!("{} {slot}", t!(lang, "edit-slot")));
-            PatchCardDetail {
-                there: true,
-                number: card.number.into(),
-                name: card.name.into(),
-                facts: mb.into_iter().chain(slot).collect::<Vec<_>>().join(" · ").into(),
-                first_title: t!(lang, "edit-effects").into(),
-                first: group(lang, &card.effects, false),
-                second_title: t!(lang, "edit-bugs").into(),
-                second: group(lang, &card.effects, true),
-                ..said
             }
         });
         ed.patch_cards.set_detail(detail);
@@ -794,12 +736,5 @@ mod tests {
     fn an_effect_several_cards_have_is_said_once() {
         let does = ["HP+50", "SuperArmor", "HP+50"].map(effect);
         assert_eq!(added(does.into()), ["HP+50 ×2", "SuperArmor"]);
-    }
-
-    #[test]
-    fn the_last_line_of_too_many_says_how_many_more() {
-        assert_eq!(fits(0, 4), 0);
-        assert_eq!(fits(4, 4), 4);
-        assert_eq!(fits(5, 4), 3);
     }
 }

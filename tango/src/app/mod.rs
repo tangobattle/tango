@@ -2240,7 +2240,7 @@ fn wire(app: &Rc<RefCell<App>>) {
                 app.navicust_pointer(index, value);
                 app.settle();
             }
-            Control::Color | Control::Remove => {
+            Control::Color | Control::LibJump | Control::Remove => {
                 app.pointer();
                 app.edit_chose(id, index.max(0) as usize, value);
                 app.settle();
@@ -2259,6 +2259,7 @@ fn wire(app: &Rc<RefCell<App>>) {
                     | Control::Card
                     | Control::PlacesPlace
                     | Control::LibRows
+                    | Control::LibNavis
             ) {
                 app.edit_hovered(id, index, on);
             }

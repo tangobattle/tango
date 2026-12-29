@@ -17,15 +17,31 @@ use tango_gamesupport_common_dataview::model::{rules, Edit, NavicustEdit, SaveMo
 use tango_gamesupport_common_dataview::rom::{self, NavicustPartColor};
 use tango_gamesupport_common_dataview::save::NavicustPart;
 use tango_i18n::t;
-use tango_ui::{Control, Direction, Key};
+use tango_ui::{Control, Direction, Key, Part};
 use tayne_battlenetwork::navicust::{boxed, cells, edges, rotate, Cell, Pointer, Shape, Wheel};
 
 /// The colors a NaviCust takes with no bug: the color bar's slots.
 pub(super) const BAR_SLOTS: usize = 4;
 
+/// What the programs are sorted by, by their places in the page's own
+/// (`Words.program-sorts`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sort {
+    Id,
+    Name,
+    Color,
+    Size,
+}
+
+const SORTS: [Sort; 4] = [Sort::Id, Sort::Name, Sort::Color, Sort::Size];
+
 /// A program: the parts that are it, by their colors, in the ROM's order.
 struct Program {
     name: String,
+    description: String,
+    shape: Shape,
+    /// (Where it is another.)
+    compressed: Option<Shape>,
     colors: Vec<(NavicustPartColor, Vec<usize>)>,
 }
 
@@ -115,7 +131,16 @@ fn programs(model: &SaveModel) -> Vec<Program> {
         }
         let what = (name.clone(), info.is_solid(), shape, info.compressed_bitmap());
         let at = *places.entry(what).or_insert_with(|| {
-            out.push(Program { name, colors: vec![] });
+            let small = info
+                .compressed_bitmap()
+                .filter(|small| *small != info.uncompressed_bitmap());
+            out.push(Program {
+                name,
+                description: info.description().map(|d| one_line(&d)).unwrap_or_default(),
+                shape: shape_of(&info.uncompressed_bitmap()),
+                compressed: small.map(|small| shape_of(&small)),
+                colors: vec![],
+            });
             out.len() - 1
         });
         let of = &mut out[at].colors;
@@ -495,7 +520,19 @@ impl NavicustPage {
         let (view, model) = (&ed.navicust, ed.model);
         let found = matches(ed.search);
         let all = self.programs.as_deref().unwrap_or_default();
-        self.rows = (0..all.len()).filter(|&at| found(&all[at].name)).collect();
+        let mut rows: Vec<usize> = (0..all.len()).filter(|&at| found(&all[at].name)).collect();
+        let cells = |at: usize| all[at].shape.iter().flatten().filter(|&&on| on).count();
+        // (By their first color; and by their order where they are alike.)
+        match SORTS.get(ed.sort).copied().unwrap_or(Sort::Id) {
+            Sort::Id => {}
+            Sort::Name => rows.sort_by(|&a, &b| all[a].name.cmp(&all[b].name)),
+            Sort::Color => rows.sort_by_key(|&at| all[at].colors[0].0.clone() as usize),
+            Sort::Size => rows.sort_by_key(|&at| cells(at)),
+        }
+        if ed.descending {
+            rows.reverse();
+        }
+        self.rows = rows;
         // (The parts partly in the ring.)
         let every = (0..grid.rows).flat_map(|y| (0..grid.columns).map(move |x| (x, y)));
         let outside: HashSet<usize> = every
@@ -513,6 +550,8 @@ impl NavicustPage {
                 .map(|(slot, _)| *slot)
                 .collect();
             let held = self.held.as_ref().and_then(|held| self.program_of(held.id));
+            let (shape, columns) = boxed(&program.shape);
+            let (compressed, compressed_columns) = program.compressed.as_ref().map(boxed).unwrap_or_default();
             ProgramRow {
                 name: program.name.as_str().into(),
                 tone: tone(shown),
@@ -533,12 +572,17 @@ impl NavicustPage {
                 ),
                 color: color as i32,
                 flagged: false,
+                description: program.description.as_str().into(),
+                shape: list(shape),
+                columns,
+                compressed: list(compressed),
+                compressed_columns,
             }
         };
         view.set_programs(list(self.rows.iter().map(row).collect()));
-        let most = self.rows.iter().map(|&at| all[at].colors.len()).max();
-        view.set_most_colors(most.unwrap_or(1) as i32);
         view.set_search(ed.search.into());
+        view.set_sort(ed.sort as i32);
+        view.set_descending(ed.descending);
     }
 
     /// The part the strip has: the one held, the row's the pointer is on, or
@@ -580,8 +624,14 @@ impl Page for NavicustPage {
         }
     }
 
-    fn sorts(&self, _ed: &Editor) -> Vec<String> {
-        vec![]
+    fn sorts(&self, ed: &Editor) -> Vec<String> {
+        let name = |sort| match sort {
+            Sort::Id => t!(ed.lang, "folder-sort-id"),
+            Sort::Name => t!(ed.lang, "folder-sort-name"),
+            Sort::Color => t!(ed.lang, "navicust-color"),
+            Sort::Size => t!(ed.lang, "navicust-size"),
+        };
+        SORTS.into_iter().map(name).collect()
     }
 
     fn show(&mut self, ed: &Editor, view: &EditView) {
@@ -598,8 +648,7 @@ impl Page for NavicustPage {
 
     /// (Why something wasn't done is said until the focus moves.)
     fn focused(&mut self, ed: &Editor, at: Key) -> bool {
-        ed.navicust
-            .set_in_list(matches!(at.id, Control::Programs | Control::ProgramsSearch));
+        ed.navicust.set_in_list(at.id.part() == Some(Part::Programs));
         if self.held.is_some() || self.notice.is_empty() {
             return false;
         }
@@ -618,12 +667,6 @@ impl Page for NavicustPage {
             view.set_detail(ProgramDetail::default());
             return;
         };
-        let (whole, columns) = boxed(&shape_of(&info.uncompressed_bitmap()));
-        let small = info.compressed_bitmap().filter(|_| compresses(model, id));
-        let (compressed, compressed_columns) = small.map(|small| boxed(&shape_of(&small))).unwrap_or_default();
-        let program = self.program_of(id);
-        let colors = program.and_then(|(at, _)| Some(&self.programs.as_ref()?.get(at)?.colors));
-        let colors = colors.into_iter().flatten().map(|(c, _)| tone(c));
         view.set_detail(ProgramDetail {
             there: true,
             name: info
@@ -633,12 +676,6 @@ impl Page for NavicustPage {
             tone: info.color().map(|c| tone(&c)).unwrap_or_default(),
             plus: !info.is_solid(),
             description: info.description().map(|d| one_line(&d)).unwrap_or_default().into(),
-            shape: list(whole),
-            columns,
-            compressed: list(compressed),
-            compressed_columns,
-            colors: list(colors.collect()),
-            color: program.map_or(0, |(_, color)| color as i32),
         });
     }
 

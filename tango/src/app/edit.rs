@@ -192,6 +192,8 @@ impl App {
             match step {
                 Do::Edit(edit) => self.apply(edit),
                 Do::Focus(key) => self.nav.focus(key.id, key.index),
+                Do::FocusAtTop(key, room) => self.nav.focus_at_top(key.id, key.index, room),
+                Do::LibraryTop => self.library_to_top(),
                 Do::Say(why_not) => self.say(why_not),
                 Do::Pick(choices) => self.pick_one_of(choices),
                 Do::Programs(open) => self.open_programs(open),
@@ -330,11 +332,11 @@ impl App {
             Control::EditFile => self.pick_file(),
             Control::ProgramsClose => self.open_programs(false),
             Control::LibClose | Control::SheetClose => self.open_library(None),
-            Control::LibSort => {
+            Control::LibSort | Control::ProgramsSort => {
                 self.pick_sort();
                 return;
             }
-            Control::LibDirection => {
+            Control::LibDirection | Control::ProgramsDirection => {
                 if let Some(editing) = &mut self.editing {
                     editing.descending = !editing.descending;
                 }
@@ -446,7 +448,7 @@ impl App {
     pub(super) fn picked_sort(&mut self, sort: usize) {
         self.sort_by(sort);
         self.show_edit();
-        self.nav.list_to_top(&self.ui, Control::LibRows);
+        self.library_to_top();
     }
 
     /// What row `index` of list `id` holds, taken out, as Del does it.
@@ -463,17 +465,20 @@ impl App {
         // over.)
         let nav = self.ui.global::<tango_ui::Nav>();
         let at = (at.0 - nav.get_safe_left(), at.1 - nav.get_safe_top() + nav.get_lift());
+        let from = Key::new(id, from as i32);
         let onto = {
             let main = self.ask_page(|page, ed| page.main(ed.upright))?;
             let registry = self.nav.registry();
             let registry = registry.borrow();
-            let library = [Control::LibRows, Control::LibSearch];
-            if id != Control::LibRows && library.into_iter().any(|on| registry.over(on, at)) {
+            let library = [Control::LibRows, Control::LibNavis, Control::LibSearch];
+            if !library.contains(&id) && library.into_iter().any(|on| registry.over(on, at)) {
                 return Some(Drop::Out);
+            }
+            if let Some(Some(anywhere)) = self.ask_page(|page, ed| page.takes(ed, from)) {
+                return registry.over(main, at).then_some(Drop::To(anywhere));
             }
             registry.row_under(main, at)?
         };
-        let from = Key::new(id, from as i32);
         self.ask_page(|page, ed| page.lands(ed, from, onto))
             .flatten()
             .map(Drop::To)
@@ -505,7 +510,13 @@ impl App {
         };
         self.say(String::new());
         match landing {
-            Drop::Out => self.remove_row(id, from as i32),
+            Drop::Out => {
+                let row = Key::new(id, from as i32);
+                match self.tell_page(|page, ed| page.dragged_out(ed, row)).flatten() {
+                    Some(done) => self.run(done),
+                    None => self.remove_row(id, from as i32),
+                }
+            }
             Drop::To(to) => {
                 let from = Key::new(id, from as i32);
                 let done = self.tell_page(|page, ed| page.dropped(ed, from, to));
@@ -602,7 +613,11 @@ impl App {
             return;
         }
         self.show_sheet(match on {
-            Some(_) => self.ui.global::<EditView>().get_page(),
+            // (A page of a game's own has the folder's.)
+            Some(_) => match self.ui.global::<EditView>().get_page() {
+                EditorTab::None => EditorTab::Folder,
+                page => page,
+            },
             None => EditorTab::None,
         });
         match on {
@@ -852,8 +867,14 @@ impl App {
             editing.search = text;
         }
         self.show_edit();
-        // (What is found, from its top.)
-        self.nav.list_to_top(&self.ui, Control::LibRows);
+        self.library_to_top();
+    }
+
+    /// What there is to put in (the NaviCust's programs, too), from its top.
+    fn library_to_top(&mut self) {
+        for list in [Control::LibRows, Control::Programs] {
+            self.nav.list_to_top(&self.ui, list);
+        }
     }
 }
 
