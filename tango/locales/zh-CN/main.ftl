@@ -605,6 +605,7 @@ edit-empty = 空
 edit-up = 上
 edit-down = 下
 edit-cost = 消耗
+edit-programs = 程序
 edit-solid-parts = 实心零件
 edit-plus-parts = 加成零件
 edit-file = 文件

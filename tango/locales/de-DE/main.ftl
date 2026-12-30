@@ -643,6 +643,7 @@ edit-empty = Leer
 edit-up = Hoch
 edit-down = Runter
 edit-cost = Kosten
+edit-programs = Programme
 edit-solid-parts = Solide Teile
 edit-plus-parts = Plus-Teile
 edit-file = Datei

@@ -655,6 +655,7 @@ edit-empty = Пусто
 edit-up = Вверх
 edit-down = Вниз
 edit-cost = Стоимость
+edit-programs = Программы
 edit-solid-parts = Сплошные детали
 edit-plus-parts = Плюс-детали
 edit-file = Файл

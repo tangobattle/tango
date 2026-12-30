@@ -604,6 +604,7 @@ edit-empty = Trống
 edit-up = Lên
 edit-down = Xuống
 edit-cost = Chi phí
+edit-programs = Chương trình
 edit-solid-parts = Mảnh đặc
 edit-plus-parts = Mảnh cộng
 edit-file = Tệp

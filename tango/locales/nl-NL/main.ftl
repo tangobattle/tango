@@ -643,6 +643,7 @@ edit-empty = Leeg
 edit-up = Omhoog
 edit-down = Omlaag
 edit-cost = Kosten
+edit-programs = Programma's
 edit-solid-parts = Massieve onderdelen
 edit-plus-parts = Plusonderdelen
 edit-file = Bestand
