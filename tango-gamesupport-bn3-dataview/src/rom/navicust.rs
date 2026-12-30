@@ -256,6 +256,31 @@ pub enum NavicustBug {
     LoseCustomSlot,
 }
 
+impl NavicustBug {
+    /// The bug of the group numbered `group`, as [`EffectGroup`] and the save
+    /// number them.
+    pub fn of_group(group: usize) -> Option<NavicustBug> {
+        use NavicustBug::*;
+        const BUGS: [NavicustBug; 14] = [
+            PlayerMovement,
+            BattleHpDrain,
+            CustomHpDrain,
+            PanelChange,
+            CustomGauge,
+            EncounterRate,
+            Buster,
+            Support,
+            ModifiedShot,
+            BattleResult,
+            AutoChipUse,
+            SwampPanel,
+            HalveHp,
+            LoseCustomSlot,
+        ];
+        BUGS.get(group.checked_sub(1)?).copied()
+    }
+}
+
 /// The bug type(s) inflicted when programs of `group` are bugged.
 /// Reverse-engineered from the bug-dispatch jump table at `0x0803c3e8` (A6BE) —
 /// each group's handler writes a bug-status field, with the magnitude scaled by

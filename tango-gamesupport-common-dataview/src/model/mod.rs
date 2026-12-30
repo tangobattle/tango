@@ -15,8 +15,7 @@ pub use tango_gamesupport::AppliedPatch;
 /// pure capability probe — `view_*_mut().is_some()` — which needs `&mut save`,
 /// so it's computed once and cached on the immutable [`SaveModel`] (a frontend's
 /// per-frame render only holds `&SaveModel`, and the read-only `view_*()` probes
-/// answer a different question: BN3 has a viewable-but-not-writable navicust,
-/// BN1–4 a viewable-but-not-writable navi). Swapping the equipped navi flips
+/// answer a different question: BN1–4 have a viewable-but-not-writable navi). Swapping the equipped navi flips
 /// some of these (a link navi has no navicust / patch cards), so re-probe via
 /// [`refresh_editability`] after any in-memory edit that can change
 /// capability.
@@ -24,7 +23,7 @@ pub use tango_gamesupport::AppliedPatch;
 pub struct Editability {
     /// `view_chips_mut().is_some()` — drives the Folder tab's Edit button.
     pub folder: bool,
-    /// `view_navicust_mut().is_some()` (BN4/5/6, and not a link navi).
+    /// `view_navicust_mut().is_some()` (BN3/4/5/6, and not a link navi).
     pub navicust: bool,
     /// `view_navi_mut().is_some()` — the equipped navi (BN5/BN6/BN4.5).
     pub navi: bool,

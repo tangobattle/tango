@@ -647,6 +647,29 @@ edit-programs = Programma's
 edit-solid-parts = Massieve onderdelen
 edit-plus-parts = Plusonderdelen
 edit-file = Bestand
+edit-armor = Pantser
+edit-style = Stijl
+edit-style-off-color = Te veel onderdelen in een andere kleur
+edit-ex-code = EX-code
+edit-ex-code-none = Geen
+edit-part-off-color = Er mag maar één onderdeel een andere kleur hebben, en dat is er al.
+edit-part-copies = De andere exemplaren zouden zo gecomprimeerd niet passen.
+navicust-bug = { $bug ->
+    [movement] Bewegingsbug
+    [hp] HP-bug
+    [custom-hp] Custom-HP-bug
+    [panel] Paneelbug
+    [buster] Busterbug
+    [shot] B-schotbug
+    [gauge] Trage Custom-meter
+    [encounters] Meer ontmoetingen
+    [support] Geen hulpnavi
+    [result] Alleen Zenny
+    [auto-chips] Chips worden meteen gebruikt
+    [poison-step] Stappen laten gifpanelen achter
+    [half-hp] HP gehalveerd
+   *[custom] Custom −{ $amount }
+}
 replays-chart-none = Geen HP-grafiek voor deze replay.
 link-connection = Verbinding
 link-jitter = Jitter

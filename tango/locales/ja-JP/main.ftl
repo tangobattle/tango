@@ -610,6 +610,29 @@ edit-programs = プログラム
 edit-solid-parts = ソリッドパーツ
 edit-plus-parts = プラスパーツ
 edit-file = ファイル
+edit-armor = アーマー
+edit-style = スタイル
+edit-style-off-color = 色ちがいのパーツが多すぎます
+edit-ex-code = EXコード
+edit-ex-code-none = なし
+edit-part-off-color = 色ちがいのパーツは1つまでで、すでに入っています。
+edit-part-copies = 同じパーツのほかの分が、この圧縮状態では入りません。
+navicust-bug = { $bug ->
+    [movement] いどうバグ
+    [hp] バトルHPバグ
+    [custom-hp] カスタムHPバグ
+    [panel] パネルバグ
+    [buster] バスターバグ
+    [shot] Bボタンショットバグ
+    [gauge] カスタムゲージ低速
+    [encounters] エンカウント増加
+    [support] サポートナビなし
+    [result] ゼニーのみ
+    [auto-chips] チップ自動使用
+    [poison-step] 歩くと毒パネル
+    [half-hp] HP半減
+   *[custom] カスタム−{ $amount }
+}
 replays-chart-none = このリプレイのHPグラフはありません。
 link-connection = 接続
 link-jitter = ジッター

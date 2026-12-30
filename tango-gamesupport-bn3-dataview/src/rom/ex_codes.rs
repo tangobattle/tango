@@ -25,6 +25,30 @@ pub enum ExCodeEffect {
     Humor,
 }
 
+impl ExCodeEffect {
+    /// The NaviCust program that does the same, where there is one: its
+    /// parts are the four from four times this.
+    pub fn program(self) -> Option<usize> {
+        Some(match self {
+            ExCodeEffect::SuperArmor => 1,
+            ExCodeEffect::BreakBuster => 2,
+            ExCodeEffect::BreakCharge => 3,
+            ExCodeEffect::Block => 14,
+            ExCodeEffect::Shield => 15,
+            ExCodeEffect::Reflect => 16,
+            ExCodeEffect::ShadowShoes => 17,
+            ExCodeEffect::FloatShoes => 18,
+            ExCodeEffect::AntiDamage => 19,
+            ExCodeEffect::SneakRun => 23,
+            ExCodeEffect::AirShoes => 29,
+            ExCodeEffect::UnderShirt => 30,
+            ExCodeEffect::FastGauge => 31,
+            ExCodeEffect::Humor => 45,
+            ExCodeEffect::MaxHp(_) | ExCodeEffect::MegaFolder(_) | ExCodeEffect::GigaFolder(_) => return None,
+        })
+    }
+}
+
 /// The drawback a code carries, if any.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExCodeBug {

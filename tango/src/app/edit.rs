@@ -16,7 +16,7 @@ use slint::ComponentHandle;
 use std::path::Path;
 use tango_gamesupport_common_dataview::model::{self, Edit, SaveModel};
 use tango_gamesupport_common_ui::edit::{self as pages, Do, EditKey, Editor, Hints, Keys, Landing, Page, Spot};
-use tango_gamesupport_common_ui::{rules, view, Choices, EditView, EditorTab, GameUi, SheetView, Tab};
+use tango_gamesupport_common_ui::{rules, view, Choices, EditSetting, EditView, EditorTab, GameUi, SheetView, Tab};
 use tango_gamesupport_common_ui::{NavicustView, PartyView};
 use tango_library::save;
 use tango_library::storage::Storage as _;
@@ -251,6 +251,16 @@ impl App {
         let files = game.files(&lang);
         view.set_can_file(files.as_ref().is_some_and(|files| files.rows.len() > 1));
         view.set_file(files.map(|files| files.now()).unwrap_or_default().into());
+        let tab = editing.pages.get(editing.page).map(|page| page.tab());
+        let extras = tab.and_then(|tab| game.extras(tab, &lang));
+        let (settings, bugs) = extras.map(|extras| (extras.settings, extras.bugs)).unwrap_or_default();
+        let settings = settings.into_iter().map(|(label, choices)| EditSetting {
+            label: label.into(),
+            text: choices.now().into(),
+        });
+        view.set_settings(list(settings.collect()));
+        view.set_has_bugs(bugs.is_some());
+        view.set_bugs(bugs.unwrap_or_default().into());
         view.set_changed(editing.changed || editing.renamed());
         view.set_legal(broken.is_empty() && name_wrong.is_none());
         // (Why it can't have its name stays said until it can.)
@@ -334,6 +344,7 @@ impl App {
             Control::EditTab => self.edit_page(at),
             Control::EditNavi => self.pick_navi(),
             Control::EditFile => self.pick_file(),
+            Control::EditSetting => self.pick_setting(at),
             Control::ProgramsClose => self.open_programs(false),
             Control::LibClose | Control::SheetClose => self.open_library(None),
             Control::LibSort | Control::ProgramsSort => {
@@ -683,6 +694,21 @@ impl App {
         let game = self.library.model.as_ref().and_then(games::of);
         if let Some(files) = game.and_then(|game| game.files(&self.config.language)) {
             self.pick_one_of(files);
+        }
+    }
+
+    /// The `at`th of what is picked over the page.
+    fn pick_setting(&mut self, at: usize) {
+        // (A part in hand goes back first: what can be picked is by the parts
+        // on the board.)
+        let back = self.tell_page(|page, _| page.put_back()).unwrap_or_default();
+        for edit in back {
+            self.apply(edit);
+        }
+        self.nav.focus(Control::EditSetting, at as i32);
+        let extras = self.ask_page(|page, ed| ed.game.extras(page.tab(), ed.lang)).flatten();
+        if let Some((_, choices)) = extras.and_then(|extras| extras.settings.into_iter().nth(at)) {
+            self.pick_one_of(choices);
         }
     }
 

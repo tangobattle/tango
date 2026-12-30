@@ -647,6 +647,29 @@ edit-programs = Programas
 edit-solid-parts = Peças sólidas
 edit-plus-parts = Peças plus
 edit-file = Arquivo
+edit-armor = Armadura
+edit-style = Estilo
+edit-style-off-color = Peças demais de outra cor
+edit-ex-code = Código EX
+edit-ex-code-none = Nenhum
+edit-part-off-color = Só uma peça pode ser de outra cor, e já há uma.
+edit-part-copies = As outras cópias não caberiam comprimidas do mesmo jeito.
+navicust-bug = { $bug ->
+    [movement] Bug de movimento
+    [hp] Bug de HP
+    [custom-hp] Bug de HP no Custom
+    [panel] Bug de painéis
+    [buster] Bug do Buster
+    [shot] Bug do tiro com B
+    [gauge] Barra Custom lenta
+    [encounters] Mais encontros
+    [support] Sem Navi de apoio
+    [result] Só Zennys
+    [auto-chips] Chips usados sozinhos
+    [poison-step] Deixa painéis venenosos ao pisar
+    [half-hp] HP pela metade
+   *[custom] Custom −{ $amount }
+}
 replays-chart-none = Não há gráfico de HP para este replay.
 link-connection = Conexão
 link-jitter = Variação

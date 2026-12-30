@@ -434,6 +434,21 @@ pub trait NavicustView {
     fn navicust_part(&self, i: usize) -> Option<NavicustPart>;
     fn materialized(&self) -> crate::navicust::MaterializedNavicust;
     fn navicust_color_bar(&self) -> Vec<Option<crate::rom::NavicustPartColor>>;
+    /// Why the game's own rules don't let `part` in with the parts there, if
+    /// they don't. That there is room for it is for the caller to see to.
+    fn refuses(&self, _part: &NavicustPart, _assets: &dyn crate::rom::Assets) -> Option<NavicustRefusal> {
+        None
+    }
+}
+
+/// Why a game doesn't let a part into its NaviCust ([`NavicustView::refuses`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NavicustRefusal {
+    /// Only one part may be of a color that isn't the style's, and one is.
+    OffColor,
+    /// A program is compressed in all its copies at once, and the others
+    /// don't fit as this one is.
+    Copies,
 }
 
 pub trait NavicustViewMut: NavicustView {

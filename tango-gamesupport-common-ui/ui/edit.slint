@@ -4,6 +4,12 @@
 import { EditorTab } from "@tayne-battlenetwork/editor.slint";
 import { Tab } from "@tango_ui";
 
+// Something picked over the page: its name, and what it is now.
+export struct EditSetting {
+    label: string,
+    text: string,
+}
+
 export global EditView {
     // The save's name, a field that renames it once it is saved; and whether
     // it can't have the name typed (`message` says why).
@@ -22,6 +28,11 @@ export global EditView {
     // BN5 DS: which of the cartridge's files is played.
     in property <string> file;
     in property <bool> can-file;
+    // What the page has over it to pick; and the bugs, in a line under it
+    // (with nothing to say it keeps its room), where the page has one.
+    in property <[EditSetting]> settings;
+    in property <bool> has-bugs;
+    in property <string> bugs;
     // Why the last thing asked for wasn't done; and what on the tab shown
     // breaks the game's rules, a line each.
     in property <string> message;

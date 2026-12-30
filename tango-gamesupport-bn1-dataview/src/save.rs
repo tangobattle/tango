@@ -4,6 +4,16 @@ pub const SAVE_SIZE: usize = 0x2308;
 pub const GAME_NAME_OFFSET: usize = 0x03fc;
 pub const CHECKSUM_OFFSET: usize = 0x03f0;
 
+/// The items he has, a count each.
+const ITEMS_OFFSET: usize = 0x02d0;
+const ARMOR_OFFSET: usize = 0x0227;
+/// An armor is worn by the item it is, counted from this one: the normal
+/// armor, which is none.
+pub(crate) const ARMOR_ITEMS: usize = 0x42;
+/// The armors there are: the normal one, Heat, Aqua and Wood. (There is no
+/// item for a 1.)
+pub const ARMORS: [u8; 4] = [0, 2, 3, 4];
+
 #[derive(PartialEq, Debug, Clone, Copy)]
 pub enum Region {
     US,
@@ -59,9 +69,22 @@ impl Save {
         save::compute_raw_checksum(&self.buf, CHECKSUM_OFFSET) + 0x16
     }
 
-    #[allow(dead_code)]
-    pub fn armor(&self) -> usize {
-        self.buf[0x0227] as usize
+    /// The armor worn, of [`ARMORS`].
+    pub fn armor(&self) -> u8 {
+        self.buf[ARMOR_OFFSET]
+    }
+
+    /// Put on an armor, which he then has. Returns `false` if there is no
+    /// such armor. (The game's own menu writes nothing else: `0x0801BB04` in
+    /// the US version.)
+    pub fn set_armor(&mut self, armor: u8) -> bool {
+        if !ARMORS.contains(&armor) {
+            return false;
+        }
+        self.buf[ARMOR_OFFSET] = armor;
+        let owned = &mut self.buf[ITEMS_OFFSET + ARMOR_ITEMS + usize::from(armor)];
+        *owned = (*owned).max(1);
+        true
     }
 }
 
@@ -210,5 +233,22 @@ impl<S: std::ops::Deref<Target = Save>> tango_gamesupport_common_dataview::save:
             max_copies: |_| 10,
             ..Default::default()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_armor_put_on_is_had() {
+        let mut save = Save::from_wram(&[0; SAVE_SIZE], GameInfo { region: Region::US }).unwrap();
+        assert!(!save.set_armor(1));
+        assert!(!save.set_armor(5));
+        assert!(save.buf.iter().all(|&byte| byte == 0));
+        assert!(save.set_armor(3));
+        assert_eq!((save.armor(), save.buf[0x0315]), (3, 1));
+        assert!(save.set_armor(0));
+        assert_eq!((save.armor(), save.buf[0x0315]), (0, 1));
     }
 }

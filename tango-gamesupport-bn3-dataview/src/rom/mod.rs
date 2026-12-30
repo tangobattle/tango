@@ -1,7 +1,8 @@
-pub(crate) mod ex_codes;
+pub mod ex_codes;
 mod msg;
 pub mod navicust;
 
+use crate::rebuild::PartInfo;
 use tango_gamesupport_common_dataview::rom::LegalChips;
 
 const WHITE_LEGAL_CHIPS: LegalChips = LegalChips::from_ranges(&[1..=301, 304..=308, 312..=312]);
@@ -16,6 +17,9 @@ pub struct Offsets {
     ncp_data: u32,
     ncp_names_pointer: u32,
     ncp_descriptions_pointer: u32,
+    ncp_free_colors: u32,
+    ncp_error_codes: u32,
+    ncp_error_code_values: u32,
     element_icon_palette_pointer: u32,
     element_icons_pointer: u32,
     key_items_names_pointer: u32,
@@ -37,6 +41,9 @@ pub static A6BJ_01: Offsets = Offsets {
     ncp_data:                       0x080398d8,
     ncp_names_pointer:              0x08027c44,
     ncp_descriptions_pointer:       0x0802ef4c,
+    ncp_free_colors:                0x08039614,
+    ncp_error_codes:                0x0803afc0,
+    ncp_error_code_values:          0x0803bea4,
     key_items_names_pointer:        0x08027c30,
 
     navicust_bg: NAVICUST_BG_W,
@@ -54,6 +61,9 @@ pub static A3XJ_01: Offsets = Offsets {
     ncp_data:                       0x080398c0,
     ncp_names_pointer:              0x08027c2c,
     ncp_descriptions_pointer:       0x0802ef34,
+    ncp_free_colors:                0x080395fc,
+    ncp_error_codes:                0x0803afa8,
+    ncp_error_code_values:          0x0803be8c,
     key_items_names_pointer:        0x08027c18,
 
     navicust_bg: NAVICUST_BG_B,
@@ -71,6 +81,9 @@ pub static A6BE_00: Offsets = Offsets {
     ncp_data:                       0x08039420,
     ncp_names_pointer:              0x08027ae4,
     ncp_descriptions_pointer:       0x0802ea94,
+    ncp_free_colors:                0x0803915c,
+    ncp_error_codes:                0x0803ab08,
+    ncp_error_code_values:          0x0803b9ec,
     key_items_names_pointer:        0x08027ad0,
 
     navicust_bg: NAVICUST_BG_W,
@@ -88,6 +101,9 @@ pub static A3XE_00: Offsets = Offsets {
     ncp_data:                       0x08039408,
     ncp_names_pointer:              0x08027acc,
     ncp_descriptions_pointer:       0x0802ea7c,
+    ncp_free_colors:                0x08039144,
+    ncp_error_codes:                0x0803aaf0,
+    ncp_error_code_values:          0x0803b9d4,
     key_items_names_pointer:        0x08027ab8,
 
     navicust_bg: NAVICUST_BG_B,
@@ -317,7 +333,7 @@ struct NavicustPart<'a> {
 #[repr(packed, C)]
 #[derive(bytemuck::AnyBitPattern, Clone, Copy)]
 struct RawNavicustPart {
-    _unk_00: u8,
+    kind: u8,
     is_solid: u8,
     _unk_02: u8,
     color: u8,
@@ -334,6 +350,45 @@ impl<'a> NavicustPart<'a> {
             &self.assets.mapper.get(self.assets.offsets.ncp_data)[self.id * std::mem::size_of::<RawNavicustPart>()..]
                 [..std::mem::size_of::<RawNavicustPart>()],
         )
+    }
+}
+
+impl Assets {
+    /// What the ROM says of NaviCust part `id`, for the game's own working
+    /// out of a build.
+    pub(crate) fn part_info(&self, id: u8) -> PartInfo {
+        if usize::from(id) >= super::NUM_NAVICUST_PARTS {
+            return PartInfo::default();
+        }
+        let raw = NavicustPart {
+            id: usize::from(id),
+            assets: self,
+        }
+        .raw();
+        PartInfo {
+            kind: raw.kind,
+            plus: raw.is_solid == 1,
+            color: raw.color,
+            group: raw.effect_group,
+        }
+    }
+
+    /// Whether a part is of a color the style has no room for: neither
+    /// white, pink, yellow nor its own. A NaviCust runs with one such part,
+    /// once its error code has been entered, and never with two.
+    pub(crate) fn is_off_color(&self, id: u8, style: u8) -> bool {
+        let typ = usize::from(RawStyle::from_bits(style & 0x3f).typ());
+        let free = &self.mapper.get(self.offsets.ncp_free_colors)[typ * 4..][..4];
+        !free.contains(&self.part_info(id).color)
+    }
+
+    /// The error code that lets a NaviCust run with part `id` off color: its
+    /// place among the save's, and what the save has there once it is entered.
+    pub(crate) fn error_code(&self, id: u8, style: u8) -> (usize, u8) {
+        let typ = usize::from(RawStyle::from_bits(style & 0x3f).typ());
+        let at = self.mapper.get(self.offsets.ncp_error_codes)[usize::from(id / 4) * 8 + typ];
+        let value = self.mapper.get(self.offsets.ncp_error_code_values)[usize::from(at)];
+        (usize::from(at), value)
     }
 }
 
@@ -481,6 +536,13 @@ pub(crate) enum StyleType {
     Ground,
     Shadow,
     Bug,
+}
+
+/// Whether a packed style id is a style of the game's: the normal one, or one
+/// of the seven in one of the four elements.
+pub fn is_style(id: u8) -> bool {
+    let raw = RawStyle::from_bits(id);
+    id == 0 || (1..=7).contains(&raw.typ()) && (1..=4).contains(&raw.element())
 }
 
 /// Decode a packed style id's type bits.

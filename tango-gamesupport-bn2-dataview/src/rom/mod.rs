@@ -277,8 +277,7 @@ struct RawStyle {
 }
 
 /// The style *type* half of a packed style id. BN2's style system is
-/// this crate's own model — nothing displays BN2 styles (there's no
-/// navicust view), it only feeds `folder_limits`.
+/// this crate's own model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StyleType {
     Normal,
@@ -287,6 +286,17 @@ pub(crate) enum StyleType {
     Team,
     Shield,
     Hub,
+}
+
+/// Whether a packed style id is a style of the game's: the normal one, Hub,
+/// or one of the four others in one of the four elements.
+pub fn is_style(id: u8) -> bool {
+    let raw = RawStyle::from_bits(id);
+    match raw.typ() {
+        0 | 5 => raw.element() == 0,
+        1..=4 => (1..=4).contains(&raw.element()),
+        _ => false,
+    }
 }
 
 /// Decode a packed style id's type bits.

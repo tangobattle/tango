@@ -128,6 +128,12 @@ pub trait GameUi {
         None
     }
 
+    /// What the editor has around the page of tab `tab`, where the game has
+    /// something there that isn't on the page itself.
+    fn extras(&self, _tab: Tab, _lang: &LanguageIdentifier) -> Option<Extras> {
+        None
+    }
+
     /// The files the save has in it, of which one is played.
     fn files(&self, _lang: &LanguageIdentifier) -> Option<Choices> {
         None
@@ -159,6 +165,15 @@ pub struct Identity {
     pub name: String,
     pub emblem: Image,
     pub stats: Vec<(String, String)>,
+}
+
+/// What a game has around a page of the editor's ([`GameUi::extras`]).
+pub struct Extras {
+    /// What is picked over it, each with its name.
+    pub settings: Vec<(String, Choices)>,
+    /// The bugs MegaMan has, said in a line under it (which keeps its room
+    /// with nothing to say), where the page is about any.
+    pub bugs: Option<String>,
 }
 
 /// A list to pick from, and the edit each of its rows makes.

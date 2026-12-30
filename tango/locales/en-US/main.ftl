@@ -653,6 +653,29 @@ edit-programs = Programs
 edit-solid-parts = Solid parts
 edit-plus-parts = Plus parts
 edit-file = File
+edit-armor = Armor
+edit-style = Style
+edit-style-off-color = Too many off-color parts
+edit-ex-code = EX Code
+edit-ex-code-none = None
+edit-part-off-color = Only one part can be off-color, and one already is.
+edit-part-copies = Its other copies wouldn't fit compressed the same way.
+navicust-bug = { $bug ->
+    [movement] Movement bug
+    [hp] HP bug
+    [custom-hp] Custom HP bug
+    [panel] Panel bug
+    [buster] Buster bug
+    [shot] B button shot bug
+    [gauge] Slow Custom gauge
+    [encounters] More encounters
+    [support] No support Navi
+    [result] Zenny only
+    [auto-chips] Chips used automatically
+    [poison-step] Poison panel steps
+    [half-hp] HP halved
+   *[custom] Custom −{ $amount }
+}
 replays-chart-none = No HP chart for this replay.
 link-connection = Connection
 link-jitter = Jitter

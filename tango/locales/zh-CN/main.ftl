@@ -609,6 +609,29 @@ edit-programs = 程序
 edit-solid-parts = 实心零件
 edit-plus-parts = 加成零件
 edit-file = 文件
+edit-armor = 装甲
+edit-style = 形态
+edit-style-off-color = 异色零件过多
+edit-ex-code = EX代码
+edit-ex-code-none = 无
+edit-part-off-color = 只能有一个异色零件，现在已经有了。
+edit-part-copies = 同一程序的其他零件以这种压缩状态放不下。
+navicust-bug = { $bug ->
+    [movement] 移动BUG
+    [hp] 战斗HP BUG
+    [custom-hp] 改装HP BUG
+    [panel] 地面BUG
+    [buster] 强化枪BUG
+    [shot] B键射击BUG
+    [gauge] 改装槽变慢
+    [encounters] 遇敌增加
+    [support] 无支援领航员
+    [result] 只掉金钱
+    [auto-chips] 芯片自动使用
+    [poison-step] 走过留下毒地面
+    [half-hp] HP减半
+   *[custom] 改装−{ $amount }
+}
 replays-chart-none = 此回放没有 HP 图表。
 link-connection = 连接
 link-jitter = 抖动

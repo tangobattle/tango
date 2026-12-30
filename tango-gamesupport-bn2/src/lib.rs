@@ -29,36 +29,11 @@ static ENGINE_SIO_AE2J_00_AC: tango_backend_mgba::GbaBackend =
 static ENGINE_PVP_AE2E_00: tango_backend_mgba::GbaBackend =
     tango_backend_mgba::GbaBackend::new(&pvp::PVP_AE2E_00, FAMILY);
 
-static HUB_ANY: LazyLock<crate::dataview::save::Save> = bn2_save!("saves/hub_any.raw");
-static GUTS_ANY: LazyLock<crate::dataview::save::Save> = bn2_save!("saves/guts_any.raw");
-static CUSTOM_ANY: LazyLock<crate::dataview::save::Save> = bn2_save!("saves/custom_any.raw");
-static TEAM_ANY: LazyLock<crate::dataview::save::Save> = bn2_save!("saves/team_any.raw");
-static SHIELD_ANY: LazyLock<crate::dataview::save::Save> = bn2_save!("saves/shield_any.raw");
+// (Any other style is picked in the save editor.)
+static ANY: LazyLock<crate::dataview::save::Save> = bn2_save!("saves/any.raw");
 
-static TEMPLATES: SaveTemplates = LazyLock::new(|| {
-    vec![
-        (
-            "hub",
-            tango_gamesupport_common_dataview::wrap_save(Box::new(HUB_ANY.clone())),
-        ),
-        (
-            "guts",
-            tango_gamesupport_common_dataview::wrap_save(Box::new(GUTS_ANY.clone())),
-        ),
-        (
-            "custom",
-            tango_gamesupport_common_dataview::wrap_save(Box::new(CUSTOM_ANY.clone())),
-        ),
-        (
-            "team",
-            tango_gamesupport_common_dataview::wrap_save(Box::new(TEAM_ANY.clone())),
-        ),
-        (
-            "shield",
-            tango_gamesupport_common_dataview::wrap_save(Box::new(SHIELD_ANY.clone())),
-        ),
-    ]
-});
+static TEMPLATES: SaveTemplates =
+    LazyLock::new(|| vec![("", tango_gamesupport_common_dataview::wrap_save(Box::new(ANY.clone())))]);
 
 static EXE2_LOGO: LazyImage = LazyLock::new(|| image::load_from_memory(include_bytes!("logos/exe2-0.png")).unwrap());
 static BN2_LOGO: LazyImage = LazyLock::new(|| image::load_from_memory(include_bytes!("logos/bn2-0.png")).unwrap());

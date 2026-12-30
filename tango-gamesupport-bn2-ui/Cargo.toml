@@ -14,7 +14,9 @@ tango-gamesupport-common-dataview = { path = "../tango-gamesupport-common-datavi
 tango-gamesupport-common-ui = { path = "../tango-gamesupport-common-ui" }
 tango-gamesupport-bn2-dataview = { path = "../tango-gamesupport-bn2-dataview" }
 tango-ui = { path = "../tango-ui" }
+tango-i18n = { path = "../tango-i18n" }
 slint.workspace = true
+unic-langid.workspace = true
 
 [build-dependencies]
 slint-build.workspace = true

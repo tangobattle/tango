@@ -4,6 +4,30 @@ pub const SAVE_SIZE: usize = 0x3a78;
 pub const GAME_NAME_OFFSET: usize = 0x1198;
 pub const CHECKSUM_OFFSET: usize = 0x114c;
 
+/// The style in use: its element, its type from bit 3, and from bit 6 how far
+/// it has come, less one.
+const STYLE_OFFSET: usize = 0x0dc1;
+/// MegaMan's buster's attack, speed and charge, his HP and his max HP, as his
+/// style leaves them.
+const STATS_OFFSET: usize = 0x0dd4;
+const HP_OFFSET: usize = 0x0de0;
+const MAX_HP_OFFSET: usize = 0x0de2;
+/// The styles he has, five a type: how far each has come, or 0.
+const STYLES_OFFSET: usize = 0x0f00;
+const NUM_STYLE_SLOTS: usize = 5 * 5 + 1;
+/// The normal style's, and Hub's.
+const NORMAL_SLOT: usize = 0;
+const HUB_SLOT: usize = 5 * 5;
+/// The game's list of them has this many lines: these two, and the two others
+/// it lets him have.
+const MAX_STYLES: usize = 4;
+/// How far a style comes.
+const MAX_STYLE_LEVEL: u8 = 3;
+/// The same as his style finds them.
+const BASE_STATS_OFFSET: usize = 0x1128;
+const BASE_HP_OFFSET: usize = 0x1130;
+const BASE_MAX_HP_OFFSET: usize = 0x1132;
+
 #[derive(Clone)]
 pub struct Save {
     buf: [u8; SAVE_SIZE],
@@ -38,12 +62,72 @@ impl Save {
         tango_gamesupport_common_dataview::save::compute_raw_checksum(&self.buf, CHECKSUM_OFFSET) + 0x16
     }
 
-    /// The current Style Change, packed as `(type << 3) | element` with the
-    /// 0x80 "style acquired" flag masked off; the type decodes via this
+    /// The current Style Change, packed as `(type << 3) | element`; the type decodes via this
     /// crate's `rom::style_type`. Stored next to `equipped_folder_index`
     /// (0x0dc2).
     pub fn style(&self) -> usize {
-        (self.buf[0x0dc1] & 0x3f) as usize
+        (self.buf[STYLE_OFFSET] & 0x3f) as usize
+    }
+
+    /// Put MegaMan in style `style`, which he then has: as far as it had come,
+    /// or, if he didn't have it, all the way. Returns `false` if there is no
+    /// such style.
+    pub fn set_style(&mut self, style: u8) -> bool {
+        if !super::rom::is_style(style) {
+            return false;
+        }
+        let slot = |style: u8| STYLES_OFFSET + usize::from(style >> 3) * 5 + usize::from(style & 7);
+        let (was, now) = (slot(self.style() as u8), slot(style));
+        let levels = !matches!(now - STYLES_OFFSET, NORMAL_SLOT | HUB_SLOT);
+        if self.buf[now] == 0 {
+            self.buf[now] = if levels { MAX_STYLE_LEVEL } else { 1 };
+            self.make_room_for_style(was, now);
+        }
+        let level = if levels {
+            self.buf[now].min(MAX_STYLE_LEVEL) - 1
+        } else {
+            0
+        };
+        self.buf[STYLE_OFFSET] = style | level << 6;
+        self.rebuild_stats();
+        true
+    }
+
+    /// With more styles than the game's list has lines for, the one he was in
+    /// goes, or another; never the normal one, Hub, or the one at `now`.
+    fn make_room_for_style(&mut self, was: usize, now: usize) {
+        let all = STYLES_OFFSET..STYLES_OFFSET + NUM_STYLE_SLOTS;
+        let spare = |at: &usize| ![STYLES_OFFSET + NORMAL_SLOT, STYLES_OFFSET + HUB_SLOT, now].contains(at);
+        while all.clone().filter(|&at| self.buf[at] != 0).count() > MAX_STYLES {
+            let had = |at: &usize| spare(at) && self.buf[*at] != 0;
+            let Some(gone) = Some(was).filter(had).or_else(|| all.clone().find(had)) else {
+                return;
+            };
+            self.buf[gone] = 0;
+        }
+    }
+
+    /// Work out what the style makes of the buster and the HP, as the game does
+    /// (`0x080248D0` in the US version): Guts and Hub double the attack and
+    /// have the least speed, and Hub halves the max HP.
+    fn rebuild_stats(&mut self) {
+        use super::rom::StyleType;
+        let style = super::rom::style_type(self.style() as u8);
+        let [mut attack, mut speed, charge]: [u8; 3] = self.buf[BASE_STATS_OFFSET..][..3].try_into().unwrap();
+        if matches!(style, StyleType::Guts | StyleType::Hub) {
+            attack = attack.wrapping_add(1).wrapping_mul(2).wrapping_sub(1);
+            speed = 0;
+        }
+        self.buf[STATS_OFFSET..][..3].copy_from_slice(&[attack, speed, charge]);
+
+        let u16_at = |at: usize| u16::from_le_bytes([self.buf[at], self.buf[at + 1]]);
+        let (mut hp, mut max_hp) = (u16_at(BASE_HP_OFFSET), u16_at(BASE_MAX_HP_OFFSET));
+        if style == StyleType::Hub {
+            max_hp /= 2;
+            hp = hp.min(max_hp);
+        }
+        self.buf[HP_OFFSET..][..2].copy_from_slice(&hp.to_le_bytes());
+        self.buf[MAX_HP_OFFSET..][..2].copy_from_slice(&max_hp.to_le_bytes());
     }
 }
 
@@ -222,6 +306,61 @@ mod tests {
         buf[ACTIVE_REGULAR_CHIP_OFFSET] = 0xff;
         buf[REGULAR_CHIP_INDEXES_OFFSET..][..3].fill(0xff);
         Save::from_wram(&buf).unwrap()
+    }
+
+    /// (The numbers are the game's own, from saves it made: all but the normal
+    /// style's.)
+    #[test]
+    fn a_style_makes_its_own_of_the_stats() {
+        let mut save = blank_save(0);
+        save.buf[BASE_STATS_OFFSET..][..3].fill(4);
+        for at in [BASE_HP_OFFSET, BASE_MAX_HP_OFFSET] {
+            save.buf[at..][..2].copy_from_slice(&1000u16.to_le_bytes());
+        }
+        let stats = |save: &Save| -> ([u8; 3], [u8; 4]) {
+            let hp = save.buf[HP_OFFSET..][..4].try_into().unwrap();
+            (save.buf[STATS_OFFSET..][..3].try_into().unwrap(), hp)
+        };
+        for (style, byte, buster, hp) in [
+            (0x28, 0x28, [9, 0, 4], 500u16),
+            (0x09, 0x89, [9, 0, 4], 1000),
+            (0x11, 0x91, [4, 4, 4], 1000),
+            (0x19, 0x99, [4, 4, 4], 1000),
+            (0x21, 0xa1, [4, 4, 4], 1000),
+            (0x00, 0x00, [4, 4, 4], 1000),
+        ] {
+            assert!(save.set_style(style));
+            let [low, high] = hp.to_le_bytes();
+            assert_eq!(save.buf[STYLE_OFFSET], byte);
+            assert_eq!(stats(&save), (buster, [low, high, low, high]), "{style:#x}");
+        }
+        for no_style in [0x01, 0x08, 0x0d, 0x29, 0x30] {
+            assert!(!save.set_style(no_style), "{no_style:#x}");
+        }
+    }
+
+    #[test]
+    fn he_has_no_more_styles_than_the_game_lists() {
+        let mut save = blank_save(0);
+        let had = |save: &Save| -> Vec<usize> {
+            (0..NUM_STYLE_SLOTS)
+                .filter(|at| save.buf[STYLES_OFFSET + at] != 0)
+                .collect()
+        };
+        for style in [0x00, 0x28, 0x09, 0x12] {
+            assert!(save.set_style(style));
+        }
+        assert_eq!(had(&save), [0, 6, 12, 25]);
+        // The one he was in goes; and the one he had stays as far as it was.
+        save.buf[STYLES_OFFSET + 6] = 2;
+        assert!(save.set_style(0x24));
+        assert_eq!(had(&save), [0, 6, 24, 25]);
+        assert!(save.set_style(0x09));
+        assert_eq!(save.buf[STYLE_OFFSET], 0x49);
+        assert_eq!(had(&save), [0, 6, 24, 25]);
+        assert!(save.set_style(0x00));
+        assert!(save.set_style(0x1b));
+        assert_eq!(had(&save), [0, 18, 24, 25]);
     }
 
     #[test]

@@ -208,6 +208,43 @@ component PhoneHead inherits Rectangle {
     }
 }
 
+// What is picked over the page, side by side; or, on a phone held upright,
+// one over another.
+component Settings inherits Rectangle {
+    in property <bool> stacked;
+    property <int> count: max(1, EditView.settings.length);
+    property <length> gap: Theme.phone ? 12px : 24px;
+    // (No wider than they need be, where there is the room.)
+    property <length> wide: root.stacked ? root.width : min(420px, (root.width + root.gap) / root.count - root.gap);
+    for setting[i] in EditView.settings: Rectangle {
+        x: root.stacked ? 0px : i * (root.wide + root.gap);
+        y: root.stacked ? i * 46px : 0px;
+        width: root.wide;
+        height: 40px;
+        HorizontalLayout {
+            spacing: 10px;
+            Text {
+                // (One over another, their pickers begin in line.)
+                width: root.stacked ? 72px : self.preferred-width;
+                text: setting.label;
+                color: Theme.soft;
+                font-size: 13px;
+                font-weight: 700;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            Picker {
+                horizontal-stretch: 1;
+                label: setting.label;
+                text: setting.text;
+                nav: Control.edit-setting;
+                nav-index: i;
+            }
+        }
+    }
+}
+
 // Editing a save: its head, and under it its page: one Tango shares with
 // Nettai, or, for a page of the game's own, what the game puts in.
 export component EditSurface inherits Rectangle {
@@ -220,11 +257,33 @@ export component EditSurface inherits Rectangle {
         width: parent.width - 2 * Theme.margin;
         height: root.said;
     }
+    property <length> top: Theme.phone ? 94px : 118px;
+    property <bool> stacked: Theme.phone && !Theme.split;
+    property <length> settings: EditView.settings.length == 0 ? 0px : root.stacked ? EditView.settings.length * 46px : 48px;
+    property <length> bugs: EditView.has-bugs ? 24px : 0px;
+    if root.settings > 0px: Settings {
+        x: Theme.margin;
+        y: root.top;
+        width: parent.width - 2 * Theme.margin;
+        height: root.settings;
+        stacked: root.stacked;
+    }
+    if root.bugs > 0px: Text {
+        x: Theme.margin;
+        y: parent.height - root.said - 6px - self.height;
+        width: parent.width - 2 * Theme.margin;
+        height: 20px;
+        text: EditView.bugs;
+        color: Theme.bad;
+        font-size: 13px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
     Rectangle {
         x: Theme.margin;
-        y: Theme.phone ? 94px : 118px;
+        y: root.top + root.settings;
         width: parent.width - 2 * Theme.margin;
-        height: parent.height - self.y - 8px - root.said;
+        height: parent.height - self.y - 8px - root.said - root.bugs;
         if EditView.page != EditorTab.none: BuildTab {
             page: EditView.page;
         }

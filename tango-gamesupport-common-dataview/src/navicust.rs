@@ -119,3 +119,22 @@ pub fn materialize(
     }
     materialized
 }
+
+/// Whether every part installed is wholly on the board and clear of the
+/// others.
+pub fn all_fit(
+    navicust_view: &dyn crate::save::NavicustView,
+    size: [usize; 2],
+    assets: &dyn crate::rom::Assets,
+) -> bool {
+    let parts = (0..navicust_view.count()).filter_map(|i| navicust_view.navicust_part(i));
+    let squares: usize = parts
+        .filter_map(|part| {
+            let info = assets.navicust_part(part.id)?;
+            let bitmap = ncp_bitmap(info.as_ref(), part.compressed, part.rot);
+            Some(bitmap.iter().filter(|&&on| on).count())
+        })
+        .sum();
+    // (A square off the board, or under another part's, isn't drawn.)
+    squares == materialize(navicust_view, size, assets).iter().flatten().count()
+}

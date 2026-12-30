@@ -28,6 +28,7 @@ pub struct Offsets {
     chip_icon_palette_pointer: u32,
     element_icon_palette_pointer: u32,
     element_icons_pointer: u32,
+    item_names_pointer: u32,
 }
 
 #[rustfmt::skip]
@@ -39,6 +40,7 @@ pub static AREE_00: Offsets = Offsets {
     element_icons_pointer:          0x0801a688,
     element_icon_palette_pointer:   0x08005a1c,
     chip_icon_palette_pointer:      0x08015ebc,
+    item_names_pointer:             0x080145f0,
 };
 
 #[rustfmt::skip]
@@ -50,6 +52,7 @@ pub static AREJ_00: Offsets = Offsets {
     element_icons_pointer:          0x0801a5a4,
     element_icon_palette_pointer:   0x08005a0c,
     chip_icon_palette_pointer:      0x08015e40,
+    item_names_pointer:             0x08014574,
 };
 
 pub struct Assets {
@@ -249,6 +252,20 @@ impl<'a> tango_gamesupport_common_dataview::rom::Chip for Chip<'a> {
 }
 
 impl Assets {
+    /// The name of armor `armor`, as the save has it: its item's.
+    pub fn armor_name(&self, armor: u8) -> Option<String> {
+        let region = self.mapper.get(bytemuck::pod_read_unaligned::<u32>(
+            &self.mapper.get(self.offsets.item_names_pointer)[..std::mem::size_of::<u32>()],
+        ));
+        let item = super::save::ARMOR_ITEMS + usize::from(armor);
+        let entry = tango_gamesupport_common_dataview::msg::get_entry(&region, item)?;
+        let name = self.msg_parser.parse(entry).ok()?.into_iter().map(|part| match part {
+            tango_gamesupport_common_dataview::msg::Chunk::Text(s) => s,
+            _ => String::new(),
+        });
+        Some(name.collect())
+    }
+
     pub fn new(offsets: &'static Offsets, charset: &[&str], rom: Vec<u8>, wram: Vec<u8>) -> Self {
         let mapper = tango_gamesupport_common_dataview::rom::MemoryMapper::new(rom, wram);
         let chip_icon_palette = bytemuck::pod_read_unaligned::<tango_gamesupport_common_dataview::rom::Palette>(

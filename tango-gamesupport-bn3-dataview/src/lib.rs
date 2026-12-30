@@ -1,3 +1,5 @@
+pub mod edit;
+mod rebuild;
 pub mod rom;
 pub mod save;
 

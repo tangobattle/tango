@@ -659,6 +659,29 @@ edit-programs = Программы
 edit-solid-parts = Сплошные детали
 edit-plus-parts = Плюс-детали
 edit-file = Файл
+edit-armor = Броня
+edit-style = Стиль
+edit-style-off-color = Слишком много деталей чужого цвета
+edit-ex-code = EX-код
+edit-ex-code-none = Нет
+edit-part-off-color = Только одна деталь может быть чужого цвета, и она уже есть.
+edit-part-copies = Другие её копии не поместятся в таком же сжатом виде.
+navicust-bug = { $bug ->
+    [movement] Баг движения
+    [hp] Баг HP
+    [custom-hp] Баг HP на экране Custom
+    [panel] Баг панелей
+    [buster] Баг бастера
+    [shot] Баг выстрела на B
+    [gauge] Медленная шкала Custom
+    [encounters] Больше встреч
+    [support] Нет нави поддержки
+    [result] Только зенни
+    [auto-chips] Чипы тратятся сами
+    [poison-step] Шаги оставляют ядовитые панели
+    [half-hp] HP вдвое меньше
+   *[custom] Custom −{ $amount }
+}
 replays-chart-none = Для этого повтора нет графика HP.
 link-connection = Соединение
 link-jitter = Джиттер

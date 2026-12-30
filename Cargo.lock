@@ -7843,8 +7843,10 @@ dependencies = [
  "tango-gamesupport-bn1-dataview",
  "tango-gamesupport-common-dataview",
  "tango-gamesupport-common-ui",
+ "tango-i18n",
  "tango-ui",
  "tayne-build",
+ "unic-langid",
 ]
 
 [[package]]
@@ -7882,8 +7884,10 @@ dependencies = [
  "tango-gamesupport-bn2-dataview",
  "tango-gamesupport-common-dataview",
  "tango-gamesupport-common-ui",
+ "tango-i18n",
  "tango-ui",
  "tayne-build",
+ "unic-langid",
 ]
 
 [[package]]
@@ -7923,8 +7927,10 @@ dependencies = [
  "tango-gamesupport-bn3-dataview",
  "tango-gamesupport-common-dataview",
  "tango-gamesupport-common-ui",
+ "tango-i18n",
  "tango-ui",
  "tayne-build",
+ "unic-langid",
 ]
 
 [[package]]

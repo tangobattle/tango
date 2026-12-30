@@ -91,6 +91,7 @@ impl Control {
             | C::FormsNone
             | C::EditName
             | C::EditSave
+            | C::EditSetting
             | C::EditTab
             | C::Cell
             | C::Clear

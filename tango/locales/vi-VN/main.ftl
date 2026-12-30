@@ -608,6 +608,29 @@ edit-programs = Chương trình
 edit-solid-parts = Mảnh đặc
 edit-plus-parts = Mảnh cộng
 edit-file = Tệp
+edit-armor = Giáp
+edit-style = Style
+edit-style-off-color = Quá nhiều mảnh khác màu
+edit-ex-code = Mã EX
+edit-ex-code-none = Không có
+edit-part-off-color = Chỉ một mảnh được khác màu, và đã có một mảnh rồi.
+edit-part-copies = Các bản khác của nó sẽ không vừa nếu nén như vậy.
+navicust-bug = { $bug ->
+    [movement] Lỗi di chuyển
+    [hp] Lỗi HP
+    [custom-hp] Lỗi HP màn hình Custom
+    [panel] Lỗi ô
+    [buster] Lỗi Buster
+    [shot] Lỗi phát bắn nút B
+    [gauge] Thanh Custom chậm
+    [encounters] Gặp địch nhiều hơn
+    [support] Không có Navi hỗ trợ
+    [result] Chỉ nhận Zenny
+    [auto-chips] Chip tự động được dùng
+    [poison-step] Bước chân để lại ô độc
+    [half-hp] HP giảm một nửa
+   *[custom] Custom −{ $amount }
+}
 replays-chart-none = Không có biểu đồ HP cho bản phát lại này.
 link-connection = Kết nối
 link-jitter = Độ dao động
