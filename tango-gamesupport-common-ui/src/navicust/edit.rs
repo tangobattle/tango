@@ -529,7 +529,7 @@ impl NavicustPage {
         }
         self.groups.set(rows.iter().map(|&row| match sort {
             Sort::Id if plus(row) => word(1, t!(ed.lang, "edit-plus-parts")),
-            Sort::Id => word(0, t!(ed.lang, "edit-programs")),
+            Sort::Id => word(0, t!(ed.lang, "edit-solid-parts")),
             Sort::Name => said(Group::of_name(&all[row.0].name)),
             Sort::Color => {
                 let swatch = FolderGroup {
