@@ -31,8 +31,6 @@ tango-gamesupport = { path = "../tango-gamesupport" }
 tango-patch = { workspace = true, features = ["package", "index"] }
 tango-replay = { path = "../tango-replay" }
 
-fluent-templates.workspace = true
-
 tango-gamesupport-bcc = { path = "../tango-gamesupport-bcc", optional = true }
 tango-gamesupport-bn1 = { path = "../tango-gamesupport-bn1", optional = true }
 tango-gamesupport-bn2 = { path = "../tango-gamesupport-bn2", optional = true }

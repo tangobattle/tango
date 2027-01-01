@@ -7765,11 +7765,13 @@ name = "tango-gamesupport"
 version = "0.1.0"
 dependencies = [
  "crc32fast",
+ "fluent-templates",
  "image",
  "semver",
  "tango-match",
  "tango-patch",
  "thiserror 1.0.69",
+ "unic-langid",
 ]
 
 [[package]]
@@ -8132,7 +8134,6 @@ dependencies = [
  "slint-build",
  "tango-gamesupport-common-dataview",
  "tango-i18n",
- "tango-library",
  "tango-ui",
  "tayne-battlenetwork",
  "tayne-build",
@@ -8231,7 +8232,6 @@ name = "tango-library"
 version = "0.1.0"
 dependencies = [
  "bps",
- "fluent-templates",
  "futures",
  "log",
  "mailparse",

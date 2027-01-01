@@ -557,7 +557,7 @@ fn said(model: &SaveModel, mb: u32) -> slint::SharedString {
 /// this version's.
 fn other_version(ed: &Editor, id: usize) -> slint::SharedString {
     let version = ed.model.assets.chip_other_version(id);
-    let name = version.map(|version| rules::version_name(ed.lang, ed.model, version));
+    let name = version.map(|version| ed.model.game.version_name(ed.lang, version));
     name.unwrap_or_default().into()
 }
 

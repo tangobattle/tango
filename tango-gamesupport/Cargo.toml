@@ -6,9 +6,11 @@ license = "GPL-3.0-or-later"
 
 [dependencies]
 crc32fast.workspace = true
+fluent-templates.workspace = true
 image.workspace = true
 tango-match = { path = "../tango-match" }
 thiserror.workspace = true
+unic-langid.workspace = true
 semver.workspace = true
 tango-patch = { workspace = true, features = ["package", "index"] }
 

@@ -16,11 +16,7 @@
 //! sync — the family supplies the namespace.
 
 use crate::rom::GameRef;
-use std::collections::HashMap;
 use std::sync::LazyLock;
-
-use fluent_templates::fluent_bundle::concurrent::FluentBundle;
-use fluent_templates::fluent_bundle::FluentResource;
 
 pub use tango_gamesupport::{Family, Game, Region};
 
@@ -143,67 +139,12 @@ pub fn find_for_replay_side(gi: &tango_replay::metadata::GameInfo) -> Result<Gam
 
 // ---------- game-name localization (dedicated path, separate from i18n) ----------
 
-/// Per-family Fluent bundles, one per `(family id, locale)`, built from
-/// each enabled family's `translations`. Keyed by the family id (so a
-/// borrowed `&str` family looks up directly) then by language.
-static FAMILY_LOCALES: LazyLock<
-    HashMap<&'static str, HashMap<unic_langid::LanguageIdentifier, FluentBundle<FluentResource>>>,
-> = LazyLock::new(|| {
-    let mut map: HashMap<&'static str, HashMap<unic_langid::LanguageIdentifier, FluentBundle<FluentResource>>> =
-        HashMap::new();
-    for family in FAMILIES.iter() {
-        let by_lang = map.entry(family.id).or_default();
-        for (lang_str, ftl) in family.translations {
-            let Ok(lang) = lang_str.parse::<unic_langid::LanguageIdentifier>() else {
-                continue;
-            };
-            // The fragments are checked in; on a partial parse keep
-            // what parsed (a missing key just falls back).
-            let res = match FluentResource::try_new(ftl.to_string()) {
-                Ok(r) => r,
-                Err((r, _errs)) => r,
-            };
-            let mut bundle = FluentBundle::new_concurrent(vec![lang.clone()]);
-            // Plain strings, no placeholders — skip the bidi isolation
-            // marks fluent wraps args in by default.
-            bundle.set_use_isolating(false);
-            let _ = bundle.add_resource(res);
-            by_lang.insert(lang, bundle);
-        }
-    }
-    map
-});
-
-/// Look the bare `key` up in `family`'s bundle for `lang`, falling back to
-/// the en-US fragment. Returns `None` if the family/key isn't defined.
-/// This is the dedicated game-string path — game names never go through
-/// `crate::i18n::t_opt`.
+/// Look the bare `key` up in `family`'s strings for `lang`, falling back to
+/// the en-US ones ([`Family::text`]). Returns `None` if the family/key isn't
+/// defined. This is the dedicated game-string path — game names never go
+/// through `crate::i18n::t_opt`.
 pub fn family_str(family: &str, lang: &unic_langid::LanguageIdentifier, key: &str) -> Option<String> {
-    fn get(bundle: &FluentBundle<FluentResource>, key: &str) -> Option<String> {
-        let msg = bundle.get_message(key)?;
-        let pattern = msg.value()?;
-        let mut errors = vec![];
-        let out = bundle.format_pattern(pattern, None, &mut errors);
-        if !errors.is_empty() {
-            return None;
-        }
-        Some(out.into_owned())
-    }
-
-    let by_lang = FAMILY_LOCALES.get(family)?;
-    if let Some(bundle) = by_lang.get(lang) {
-        if let Some(s) = get(bundle, key) {
-            return Some(s);
-        }
-    }
-    if *lang != crate::lang::FALLBACK_LANG {
-        if let Some(bundle) = by_lang.get(&crate::lang::FALLBACK_LANG) {
-            if let Some(s) = get(bundle, key) {
-                return Some(s);
-            }
-        }
-    }
-    None
+    FAMILIES.iter().find(|f| f.id == family)?.text(lang, key)
 }
 
 pub fn region_to_language(region: Region) -> unic_langid::LanguageIdentifier {
@@ -235,8 +176,7 @@ pub fn short_name(lang: &unic_langid::LanguageIdentifier, game: GameRef) -> Stri
 /// the series title, for disambiguating saves/templates within a family.
 /// Falls back to the family short tag for single-variant families.
 pub fn variant_short_name(lang: &unic_langid::LanguageIdentifier, game: GameRef) -> String {
-    let (family, variant) = game.family_and_variant();
-    family_str(family, lang, &format!("variant-{variant}-short")).unwrap_or_else(|| short_name(lang, game))
+    game.version_name(lang, game.family_and_variant().1)
 }
 
 /// Localized match-type label for a (mode, subtype) pair (e.g.
@@ -306,6 +246,18 @@ pub fn picker_position(lang: &unic_langid::LanguageIdentifier, family: &str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "gamesupport-bn6")]
+    #[test]
+    fn a_game_names_the_versions_of_its_family() {
+        let english = unic_langid::langid!("en-US");
+        let gregar = find_by_family_and_variant("bn6", 0).unwrap();
+        assert_eq!(variant_short_name(&english, gregar), "Gregar");
+        assert_eq!(gregar.version_name(&english, 1), "Falzar");
+        // (A language with no strings has the English ones.)
+        assert_eq!(gregar.version_name(&unic_langid::langid!("tlh"), 1), "Falzar");
+        assert_eq!(family_str("none", &english, "name"), None);
+    }
 
     #[test]
     fn pickers_place_every_family_with_the_languages_own_row_first() {

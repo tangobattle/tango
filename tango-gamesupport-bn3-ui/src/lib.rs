@@ -9,7 +9,7 @@ use tango_gamesupport_bn3_dataview::rom::navicust::NavicustBug;
 use tango_gamesupport_bn3_dataview::rom::{is_style, Assets};
 use tango_gamesupport_bn3_dataview::save::{Save, Variant};
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
-use tango_gamesupport_common_ui::rules::{self, Problem};
+use tango_gamesupport_common_ui::rules::Problem;
 use tango_gamesupport_common_ui::{shared_tabs, words, Choices, Extras, GameUi, Tab};
 use tango_i18n::t;
 use unic_langid::LanguageIdentifier;
@@ -86,7 +86,7 @@ impl Ui<'_> {
     }
 
     fn version_name(&self, lang: &LanguageIdentifier, version: Variant) -> String {
-        rules::version_name(lang, self.model, version as u8)
+        self.model.game.version_name(lang, version as u8)
     }
 
     /// The normal style, and each other in each of its elements: this

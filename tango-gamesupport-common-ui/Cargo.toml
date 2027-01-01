@@ -15,7 +15,6 @@ links = "tango_gamesupport_common_ui"
 [dependencies]
 tango-gamesupport-common-dataview = { path = "../tango-gamesupport-common-dataview" }
 tango-i18n = { path = "../tango-i18n" }
-tango-library = { path = "../tango-library", default-features = false }
 tango-ui = { path = "../tango-ui" }
 base64.workspace = true
 image = { workspace = true, features = ["png"] }

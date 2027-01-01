@@ -100,15 +100,6 @@ pub fn found(lang: &LanguageIdentifier, model: &SaveModel, game: Option<&dyn Gam
     out
 }
 
-/// What the version of the save's game that is its family's `variant` is
-/// called.
-pub fn version_name(lang: &LanguageIdentifier, model: &SaveModel, variant: u8) -> String {
-    let family = model.game.family_and_variant().0;
-    let game = tango_library::game::find_by_family_and_variant(family, variant);
-    game.map(|game| tango_library::game::variant_short_name(lang, game))
-        .unwrap_or_default()
-}
-
 /// Why one chip breaks the rules, with nothing to say which chip.
 pub(crate) fn reason(lang: &LanguageIdentifier, model: &SaveModel, kind: BuildViolationKind) -> String {
     match kind {
@@ -116,8 +107,8 @@ pub(crate) fn reason(lang: &LanguageIdentifier, model: &SaveModel, kind: BuildVi
         BuildViolationKind::ChipFromOtherVersion { variant } => t!(
             lang,
             "build-violation-chip-other-version",
-            other = version_name(lang, model, variant),
-            version = version_name(lang, model, model.game.family_and_variant().1)
+            other = model.game.version_name(lang, variant),
+            version = model.game.version_name(lang, model.game.family_and_variant().1)
         ),
         BuildViolationKind::ChipCodeUnavailable => t!(lang, "build-violation-chip-code-unavailable"),
         BuildViolationKind::TooManyCopiesOfChip { used, limit } => t!(
