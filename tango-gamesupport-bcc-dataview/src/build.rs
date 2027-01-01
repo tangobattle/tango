@@ -14,6 +14,14 @@ pub enum DeckViolationKind {
     SlotInChipExceedsMemory { used: u32, limit: u32 },
 }
 
+impl DeckViolationKind {
+    /// Whether a save can't be made with it: what it names is no program.
+    /// Otherwise it is only warned of.
+    pub fn blocks(self) -> bool {
+        matches!(self, Self::ChipIllegalForProgramDeck)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeckViolation {
     MissingNavi,
@@ -142,7 +150,8 @@ fn candidate_violations_from_parts(
 }
 
 /// Preview the legality consequences of placing one chip into one deck slot.
-/// Editors use this to disable invalid choices before the save is mutated.
+/// Editors use this to warn of a choice, or to keep it out, before the save is
+/// mutated.
 pub fn candidate_violations(
     save: &crate::save::Save,
     assets: &crate::rom::Assets,

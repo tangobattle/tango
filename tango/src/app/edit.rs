@@ -16,7 +16,7 @@ use slint::ComponentHandle;
 use std::path::Path;
 use tango_gamesupport_common_dataview::model::{self, Edit, SaveModel};
 use tango_gamesupport_common_ui::edit::{self as pages, Do, EditKey, Editor, Hints, Keys, Landing, Page, Spot};
-use tango_gamesupport_common_ui::{rules, view, Choices, EditSetting, EditView, EditorTab, GameUi, SheetView, Tab};
+use tango_gamesupport_common_ui::{rules, Choices, EditSetting, EditView, EditorTab, GameUi, SheetView, Tab};
 use tango_gamesupport_common_ui::{NavicustView, PartyView};
 use tango_library::save;
 use tango_library::storage::Storage as _;
@@ -144,6 +144,7 @@ impl App {
             descending: editing.descending,
             search: &editing.search,
             grouped: self.grouped,
+            other_versions: self.other_versions,
             focus: self.nav.focused().copied(),
             phone: self.on_phone(),
             upright: self.upright(),
@@ -173,6 +174,7 @@ impl App {
             descending: editing.descending,
             search: &editing.search,
             grouped: self.grouped,
+            other_versions: self.other_versions,
             focus,
             phone,
             upright,
@@ -197,6 +199,7 @@ impl App {
                 Do::FocusAtTop(key, room) => self.nav.focus_at_top(key.id, key.index, room),
                 Do::LibraryTop => self.library_to_top(),
                 Do::Group => self.grouped = !self.grouped,
+                Do::OtherVersions => self.other_versions = !self.other_versions,
                 Do::Say(why_not) => self.say(why_not),
                 Do::Pick(choices) => self.pick_one_of(choices),
                 Do::Programs(open) => self.open_programs(open),
@@ -235,12 +238,14 @@ impl App {
         view.set_can_rename(can_rename);
         view.set_face(build_view::face(model).into());
         view.set_game(game.key().into());
-        let broken = view::broken(model, game.as_ref());
+        let found = rules::found(&lang, model, Some(game.as_ref()));
+        let blocked = found.iter().any(|problem| problem.blocks);
         let tabs = editing.pages.iter().map(|page| tango_ui::Tab {
             text: page.tab().title(&lang, game.as_ref()).into(),
             enabled: true,
-            flagged: broken.contains(&page.tab()),
-            live: false,
+            flagged: found.iter().any(|problem| problem.blocks && problem.tab == page.tab()),
+            warned: found.iter().any(|problem| !problem.blocks && problem.tab == page.tab()),
+            ..Default::default()
         });
         view.set_tabs(list(tabs.collect()));
         view.set_tab(editing.page as i32);
@@ -262,7 +267,7 @@ impl App {
         view.set_has_bugs(bugs.is_some());
         view.set_bugs(bugs.unwrap_or_default().into());
         view.set_changed(editing.changed || editing.renamed());
-        view.set_legal(broken.is_empty() && name_wrong.is_none());
+        view.set_legal(!blocked && name_wrong.is_none());
         // (Why it can't have its name stays said until it can.)
         let message = name_wrong.as_deref().unwrap_or(&editing.message);
         view.set_message(message.into());
@@ -274,6 +279,7 @@ impl App {
             descending: editing.descending,
             search: &editing.search,
             grouped: self.grouped,
+            other_versions: self.other_versions,
             focus,
             phone,
             upright,
@@ -290,11 +296,24 @@ impl App {
             return;
         };
         // (What is wrong on the tab shown; or that something is on another.)
-        let mut problems = rules::on_tab(&lang, model, game.as_ref(), page.tab());
-        if problems.is_empty() && !broken.is_empty() {
-            problems.push(t!(&lang, "edit-not-legal"));
-        }
-        view.set_problems(problems.join("\n").into());
+        let said = |blocks: bool| {
+            let all = found.iter().filter(|problem| problem.blocks == blocks);
+            let (here, elsewhere): (Vec<_>, Vec<_>) = all.partition(|problem| problem.tab == page.tab());
+            match here.is_empty() && !elsewhere.is_empty() {
+                true => t!(&lang, "edit-not-legal"),
+                false => here
+                    .iter()
+                    .map(|problem| &problem.line[..])
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            }
+        };
+        let problems = match said(true) {
+            problems if problems.is_empty() => problems,
+            problems => t!(&lang, "edit-cant-save", problem = problems),
+        };
+        view.set_problems(problems.into());
+        view.set_warnings(said(false).into());
         page.show(&ed, &view);
         drop(game);
         self.show_detail();
@@ -725,8 +744,8 @@ impl App {
 
     // ---- Done ----
 
-    /// Save: the save written, and read again. (Not one that breaks its
-    /// game's rules.)
+    /// Save: the save written, once it is asked about if it breaks its game's
+    /// rules; or not, where it breaks one that none can.
     fn save_edit(&mut self) {
         // (The match starting is over the save as it was.)
         if self.loadout_held() {
@@ -738,11 +757,28 @@ impl App {
             self.apply(edit);
         }
         let named = self.name_wrong().is_none();
-        let Some(model) = &mut self.library.model else { return };
-        if !named || !build_view::broken(model).is_empty() {
+        let Some(model) = &self.library.model else { return };
+        let found = {
+            let game = games::of(model);
+            rules::found(&self.config.language, model, game.as_deref())
+        };
+        if !named || found.iter().any(|problem| problem.blocks) {
             self.show_edit();
             return;
         }
+        if !found.is_empty() {
+            self.ask_save_anyway(found.into_iter().map(|problem| problem.line.into()).collect());
+            return;
+        }
+        self.write_edit();
+    }
+
+    /// The save written as it is edited, and read again.
+    pub(super) fn write_edit(&mut self) {
+        if self.loadout_held() {
+            return;
+        }
+        let Some(model) = &mut self.library.model else { return };
         model.save.rebuild_checksum();
         let sram = model.save.to_sram_dump();
         let path = model.save_path.clone();
@@ -837,6 +873,26 @@ impl App {
             },
         );
         self.show_build();
+        self.show_hints();
+    }
+
+    /// Whether to save it though it breaks the rules `warnings` says.
+    fn ask_save_anyway(&mut self, warnings: Vec<slint::SharedString>) {
+        let lang = &self.config.language;
+        let shell = self.ui.global::<Shell>();
+        shell.set_ask_title(t!(lang, "edit-save-anyway-title").into());
+        shell.set_ask_warnings(list(warnings));
+        shell.set_ask_body(t!(lang, "edit-save-anyway-body").into());
+        shell.set_ask_confirm(t!(lang, "edit-save-anyway").into());
+        shell.set_ask_cancel(t!(lang, "edit-keep-editing").into());
+        shell.set_ask_danger(false);
+        shell.set_ask_field(false);
+        shell.set_ask_ready(true);
+        shell.set_ask_error("".into());
+        shell.set_asking(true);
+        self.over = Over::Ask(Ask::SaveAnyway);
+        // (Enter pressed once too often goes back to editing.)
+        self.nav.open(Part::Dialog, Key::new(Control::DialogCancel, 0));
         self.show_hints();
     }
 

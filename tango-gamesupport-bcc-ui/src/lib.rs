@@ -4,13 +4,13 @@
 
 mod edit;
 
-use std::collections::HashSet;
 use tango_gamesupport_bcc_dataview::build::{self, DeckViolation, DeckViolationKind};
 use tango_gamesupport_bcc_dataview::rom::Assets;
 use tango_gamesupport_bcc_dataview::save::{Save, DECK_SLOTS, NAVI_SLOT};
 use tango_gamesupport_common_dataview::model::SaveModel;
 use tango_gamesupport_common_ui::edit::Page;
 use tango_gamesupport_common_ui::rows::{chip_line, chip_name, list};
+use tango_gamesupport_common_ui::rules::Problem;
 use tango_gamesupport_common_ui::words::{grouped, named, said};
 use tango_gamesupport_common_ui::{BuildCount, BuildData, BuildLine, BuildPage, GameUi, OwnTab, Tab};
 use tango_i18n::t;
@@ -152,11 +152,11 @@ impl<'a> ProgramDeck<'a> {
     /// The deck's cards, as `deck.slint` lays them out: the navi's, then
     /// those of the run's nine slots, R's and L's.
     fn cards(&self, lang: &LanguageIdentifier) -> Vec<BuildLine> {
-        let bad: HashSet<usize> = build::violations(self.save, self.assets)
+        let wrong: Vec<(usize, bool)> = build::violations(self.save, self.assets)
             .into_iter()
             .map(|v| match v {
-                DeckViolation::MissingNavi => NAVI_SLOT,
-                DeckViolation::Chip { slot, .. } => slot,
+                DeckViolation::MissingNavi => (NAVI_SLOT, false),
+                DeckViolation::Chip { slot, kind, .. } => (slot, kind.blocks()),
             })
             .collect();
         self.slots()
@@ -174,7 +174,8 @@ impl<'a> ProgramDeck<'a> {
                     .map(|a| a.to_string())
                     .unwrap_or_default()
                     .into();
-                line.chip.flagged = bad.contains(&slot);
+                line.chip.flagged = wrong.contains(&(slot, true));
+                line.chip.warned = wrong.contains(&(slot, false));
                 line
             })
             .collect()
@@ -230,15 +231,12 @@ impl OwnTab for ProgramDeck<'_> {
         out
     }
 
-    fn broken(&self) -> bool {
-        !build::violations(self.save, self.assets).is_empty()
-    }
-
-    fn problems(&self, lang: &LanguageIdentifier) -> Vec<String> {
+    fn problems(&self, lang: &LanguageIdentifier) -> Vec<Problem> {
         let found = build::violations(self.save, self.assets);
         let mut out = vec![];
         if found.iter().any(|v| matches!(v, DeckViolation::MissingNavi)) {
-            out.push(t!(lang, "build-violation-program-deck-missing-navi"));
+            let line = t!(lang, "build-violation-program-deck-missing-navi");
+            out.push(Problem::warning(Tab::Own, line));
         }
         let mut chips: Vec<_> = found
             .iter()
@@ -250,7 +248,11 @@ impl OwnTab for ProgramDeck<'_> {
         chips.sort_by_key(|(id, slot, _)| (*id, *slot));
         for (kind, ids) in grouped(chips.into_iter().map(|(id, _, kind)| (kind, id))) {
             let subject = named(ids.into_iter().map(|id| chip_name(lang, self.model, id)));
-            out.push(said(lang, &subject, reason(lang, kind)));
+            out.push(Problem {
+                tab: Tab::Own,
+                blocks: kind.blocks(),
+                line: said(lang, &subject, reason(lang, kind)),
+            });
         }
         out
     }

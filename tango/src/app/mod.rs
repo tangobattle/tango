@@ -109,6 +109,8 @@ enum Ask {
     Results(Option<PathBuf>),
     /// Whether to forget a save's edits.
     Discard,
+    /// Whether to save a build that breaks its game's rules.
+    SaveAnyway,
     /// Whether to update the app; and, as that happens, how far it got.
     #[cfg_attr(not(desktop), allow(dead_code))]
     Update,
@@ -162,6 +164,8 @@ pub struct App {
     /// The build's tab, by what it is: it stays as another save is chosen.
     tab: Option<build_view::Tab>,
     grouped: bool,
+    /// The save editor has the chips of the game's other versions too.
+    other_versions: bool,
     downloads: Downloads,
     fight: fight::Fight,
     editing: Option<edit::Editing>,
@@ -255,6 +259,7 @@ impl App {
                 saves_total: 0,
                 tab: None,
                 grouped: false,
+                other_versions: false,
                 downloads: Downloads::new(),
                 fight: fight::Fight::default(),
                 editing: None,
@@ -1355,6 +1360,7 @@ impl App {
         shell.set_pick_most(0);
         shell.set_asking(false);
         shell.set_ask_results(false);
+        shell.set_ask_warnings(Default::default());
         shell.set_ask_progress(-1.0);
         self.show_hints();
     }
@@ -1890,7 +1896,7 @@ impl App {
             }
             (Ask::Duplicate, Some(path)) => save::suggest_duplicate_stem(&STORAGE, path),
             (Ask::Rename | Ask::Delete, Some(_)) => stem,
-            (Ask::Told | Ask::Results(_) | Ask::Discard | Ask::Update | Ask::Disconnect, _) => return,
+            (Ask::Told | Ask::Results(_) | Ask::Discard | Ask::SaveAnyway | Ask::Update | Ask::Disconnect, _) => return,
             (_, None) => return,
         };
         let (title, confirm) = match &ask {
@@ -1901,7 +1907,7 @@ impl App {
                 t!(lang, "save-delete-prompt", name = self.name.clone()),
                 t!(lang, "save-delete-confirm"),
             ),
-            Ask::Told | Ask::Results(_) | Ask::Discard | Ask::Update | Ask::Disconnect => return,
+            Ask::Told | Ask::Results(_) | Ask::Discard | Ask::SaveAnyway | Ask::Update | Ask::Disconnect => return,
         };
         let body = match &ask {
             Ask::New { game, template } => format!(
@@ -1935,7 +1941,13 @@ impl App {
     fn show_question(&self) {
         let Over::Ask(ask) = &self.over else { return };
         let problem = match ask {
-            Ask::Delete | Ask::Told | Ask::Results(_) | Ask::Discard | Ask::Update | Ask::Disconnect => None,
+            Ask::Delete
+            | Ask::Told
+            | Ask::Results(_)
+            | Ask::Discard
+            | Ask::SaveAnyway
+            | Ask::Update
+            | Ask::Disconnect => None,
             _ => save::validate_stem(self.name.trim()).err(),
         };
         let shell = self.ui.global::<Shell>();
@@ -1977,6 +1989,11 @@ impl App {
             self.discard_edit();
             return;
         }
+        if matches!(ask, Ask::SaveAnyway) {
+            self.close();
+            self.write_edit();
+            return;
+        }
         if matches!(ask, Ask::Disconnect) {
             self.close();
             self.end_game();
@@ -2015,7 +2032,7 @@ impl App {
                 .ok_or_else(gone)
                 .and_then(|path| save::delete(&STORAGE, &path))
                 .map(|()| self.library.selection.clear_save()),
-            Ask::Told | Ask::Results(_) | Ask::Discard | Ask::Update | Ask::Disconnect => Ok(()),
+            Ask::Told | Ask::Results(_) | Ask::Discard | Ask::SaveAnyway | Ask::Update | Ask::Disconnect => Ok(()),
         };
         if let Err(e) = done {
             let shell = self.ui.global::<Shell>();

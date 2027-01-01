@@ -119,6 +119,7 @@ impl Control {
             | C::LibDirection
             | C::LibDown
             | C::LibJump
+            | C::LibOthers
             | C::LibNavis
             | C::LibRegular
             | C::LibRemove

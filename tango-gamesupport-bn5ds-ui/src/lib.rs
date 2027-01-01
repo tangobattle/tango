@@ -12,6 +12,7 @@ use tango_gamesupport_common_dataview::model::edit::GameEdit;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
 use tango_gamesupport_common_ui::party::{self, Member, Navi, Program};
 use tango_gamesupport_common_ui::rows::{self, navi_name};
+use tango_gamesupport_common_ui::rules::Problem;
 use tango_gamesupport_common_ui::{shared_tabs, words, Choices, GameUi, Identity, OwnTab, Tab};
 use tango_gamesupport_common_ui::{BuildData, BuildLine, ChipCell, StatLine};
 use tango_i18n::t;
@@ -136,7 +137,7 @@ impl Party<'_> {
         let stats: Vec<String> = stats.map(|(label, value)| format!("{label} {value}")).collect();
         let (cost, capacity) = self.gauge(slot);
         let mut gauge = rows::heading(format!("{cost} / {capacity}"));
-        gauge.chip.flagged = cost > capacity;
+        gauge.chip.warned = cost > capacity;
         let mut lines = vec![
             BuildLine {
                 chip: ChipCell {
@@ -150,6 +151,7 @@ impl Party<'_> {
             },
             gauge,
         ];
+        let wrong = partycust_violations(self.save, self.cart);
         let programs = party.programs(slot, self.cart);
         if programs.is_empty() {
             lines.push(BuildLine {
@@ -158,8 +160,11 @@ impl Party<'_> {
                 ..Default::default()
             });
         }
-        lines.extend(programs.iter().map(|program| BuildLine {
-            chip: named(self.program_name(*program)),
+        lines.extend(programs.iter().enumerate().map(|(at, program)| BuildLine {
+            chip: ChipCell {
+                warned: wrong.iter().any(|v| v.slot == slot && v.at == at),
+                ..named(self.program_name(*program))
+            },
             place: self.cost(*program).map(|c| c.to_string()).unwrap_or_default().into(),
             ..Default::default()
         }));
@@ -246,11 +251,7 @@ impl OwnTab for Party<'_> {
         lines.collect::<Vec<_>>().join("\n")
     }
 
-    fn broken(&self) -> bool {
-        !partycust_violations(self.save, self.cart).is_empty()
-    }
-
-    fn problems(&self, lang: &LanguageIdentifier) -> Vec<String> {
+    fn problems(&self, lang: &LanguageIdentifier) -> Vec<Problem> {
         let party = self.save.view_party();
         partycust_violations(self.save, self.cart)
             .into_iter()
@@ -258,7 +259,8 @@ impl OwnTab for Party<'_> {
                 let navi = party.navi(v.slot);
                 let navi = navi.map_or_else(|| format!("#{}", v.slot + 1), |navi| navi_name(self.model, navi));
                 let subject = format!("{navi}, {}", self.program_name(v.program));
-                words::said(lang, &subject, reason(lang, self.cost(v.program), v.kind))
+                let line = words::said(lang, &subject, reason(lang, self.cost(v.program), v.kind));
+                Problem::warning(Tab::Own, line)
             })
             .collect()
     }

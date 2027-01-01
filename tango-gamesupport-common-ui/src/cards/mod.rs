@@ -32,7 +32,7 @@ fn card_rows(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<PatchCardRow> 
     let held = cards.held().into_iter().flatten().enumerate();
     held.map(|(slot, held)| PatchCardRow {
         off: !held.enabled,
-        bad: over.contains(&slot),
+        warned: over.contains(&slot),
         ..edit::row(&[], &cards.card(lang, held.id))
     })
     .collect()

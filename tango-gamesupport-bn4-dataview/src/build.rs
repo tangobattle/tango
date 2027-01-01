@@ -8,6 +8,14 @@ pub enum PatchCard4ViolationKind {
     WrongSlot { expected_slot: usize },
 }
 
+impl PatchCard4ViolationKind {
+    /// Whether a save can't be made with it: it is no card of the game's.
+    /// Otherwise it is only warned of.
+    pub fn blocks(self) -> bool {
+        matches!(self, Self::NotInCatalog)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PatchCard4Violation {
     pub slot: usize,

@@ -11,17 +11,37 @@ use tango_gamesupport_common_dataview::model::SaveModel;
 use tango_i18n::t;
 use unic_langid::LanguageIdentifier;
 
+/// A rule a build breaks.
+pub struct Problem {
+    /// The tab it is broken on.
+    pub tab: Tab,
+    /// The save can't be made with it. Otherwise it is only warned of.
+    pub blocks: bool,
+    pub line: String,
+}
+
+impl Problem {
+    /// One that is only warned of.
+    pub fn warning(tab: Tab, line: String) -> Problem {
+        Problem {
+            tab,
+            blocks: false,
+            line,
+        }
+    }
+}
+
 /// Every rule `model` breaks, one line each. (`game` is its game's UI, if
 /// the app has it.)
 pub fn listed(lang: &LanguageIdentifier, model: &SaveModel, game: Option<&dyn GameUi>) -> Vec<String> {
-    found(lang, model, game).into_iter().map(|(_, line)| line).collect()
+    found(lang, model, game).into_iter().map(|found| found.line).collect()
 }
 
 /// The rules `model` breaks on tab `tab`.
-pub fn on_tab(lang: &LanguageIdentifier, model: &SaveModel, game: &dyn GameUi, tab: Tab) -> Vec<String> {
-    found(lang, model, Some(game))
-        .into_iter()
-        .filter_map(|(on, line)| (on == tab).then_some(line))
+pub(crate) fn on_tab(lang: &LanguageIdentifier, model: &SaveModel, game: &dyn GameUi, tab: Tab) -> Vec<String> {
+    let found = found(lang, model, Some(game)).into_iter();
+    found
+        .filter_map(|found| (found.tab == tab).then_some(found.line))
         .collect()
 }
 
@@ -34,22 +54,12 @@ pub(crate) fn violations(model: &SaveModel) -> Vec<BuildViolation> {
     }
 }
 
-/// The tab each of [`violations`] is on.
-pub(crate) fn tab_of(violation: &BuildViolation) -> Tab {
-    match violation {
-        BuildViolation::FolderNotFull { .. } | BuildViolation::Chip { .. } => Tab::Folder,
-        BuildViolation::PatchCard { .. } => Tab::PatchCards,
-        BuildViolation::NavicustPart { .. } | BuildViolation::NavicustMaterializationMismatch => Tab::Navicust,
-    }
-}
-
 /// Why what is in slot `slot` of tab `tab` breaks the rules, a line each. (A
 /// game's own tab says so itself, by its row.)
 pub(crate) fn on_slot(lang: &LanguageIdentifier, model: &SaveModel, tab: Tab, slot: usize) -> Vec<String> {
     violations(model)
         .into_iter()
         .filter_map(|v| match (v, tab) {
-            (BuildViolation::Chip { slot: at, kind, .. }, Tab::Folder) if at == slot => Some(reason(lang, kind)),
             (BuildViolation::PatchCard { slot: at, kind, .. }, Tab::PatchCards) if at == slot => {
                 Some(card_reason(lang, kind))
             }
@@ -58,7 +68,18 @@ pub(crate) fn on_slot(lang: &LanguageIdentifier, model: &SaveModel, tab: Tab, sl
         .collect()
 }
 
-fn card_reason(lang: &LanguageIdentifier, kind: PatchCardViolationKind) -> String {
+/// What is wrong with the chip in slot `slot` of the folder.
+pub(crate) fn on_chip(model: &SaveModel, slot: usize) -> Vec<BuildViolationKind> {
+    let found = violations(model).into_iter();
+    found
+        .filter_map(|v| match v {
+            BuildViolation::Chip { slot: at, kind, .. } if at == slot => Some(kind),
+            _ => None,
+        })
+        .collect()
+}
+
+pub(crate) fn card_reason(lang: &LanguageIdentifier, kind: PatchCardViolationKind) -> String {
     match kind {
         PatchCardViolationKind::TotalMbExceeded { used, limit } => t!(
             lang,
@@ -69,19 +90,35 @@ fn card_reason(lang: &LanguageIdentifier, kind: PatchCardViolationKind) -> Strin
     }
 }
 
-/// Every rule broken, with the tab it's broken on.
-fn found(lang: &LanguageIdentifier, model: &SaveModel, game: Option<&dyn GameUi>) -> Vec<(Tab, String)> {
+/// Every rule `model` breaks.
+pub fn found(lang: &LanguageIdentifier, model: &SaveModel, game: Option<&dyn GameUi>) -> Vec<Problem> {
     let mut out = common(lang, model);
-    if let Some(own) = game.and_then(|game| game.own()) {
-        out.extend(own.problems(lang).into_iter().map(|line| (Tab::Own, line)));
+    if let Some(game) = game {
+        out.extend(game.problems(lang));
+        out.extend(game.own().into_iter().flat_map(|own| own.problems(lang)));
     }
     out
 }
 
+/// What the version of the save's game that is its family's `variant` is
+/// called.
+pub fn version_name(lang: &LanguageIdentifier, model: &SaveModel, variant: u8) -> String {
+    let family = model.game.family_and_variant().0;
+    let game = tango_library::game::find_by_family_and_variant(family, variant);
+    game.map(|game| tango_library::game::variant_short_name(lang, game))
+        .unwrap_or_default()
+}
+
 /// Why one chip breaks the rules, with nothing to say which chip.
-pub(crate) fn reason(lang: &LanguageIdentifier, kind: BuildViolationKind) -> String {
+pub(crate) fn reason(lang: &LanguageIdentifier, model: &SaveModel, kind: BuildViolationKind) -> String {
     match kind {
         BuildViolationKind::ChipIllegalForGame => t!(lang, "build-violation-chip-illegal-for-game"),
+        BuildViolationKind::ChipFromOtherVersion { variant } => t!(
+            lang,
+            "build-violation-chip-other-version",
+            other = version_name(lang, model, variant),
+            version = version_name(lang, model, model.game.family_and_variant().1)
+        ),
         BuildViolationKind::ChipCodeUnavailable => t!(lang, "build-violation-chip-code-unavailable"),
         BuildViolationKind::TooManyCopiesOfChip { used, limit } => t!(
             lang,
@@ -129,12 +166,12 @@ pub(crate) fn reason(lang: &LanguageIdentifier, kind: BuildViolationKind) -> Str
 }
 
 /// The rules every game with a folder shares.
-fn common(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<(Tab, String)> {
+fn common(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<Problem> {
     let found = violations(model);
-    let mut out: Vec<(Tab, String)> = found
+    let mut out: Vec<Problem> = found
         .iter()
         .filter_map(|v| match v {
-            BuildViolation::FolderNotFull { used, required } => Some((
+            BuildViolation::FolderNotFull { used, required } => Some(Problem::warning(
                 Tab::Folder,
                 t!(
                     lang,
@@ -170,7 +207,11 @@ fn common(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<(Tab, String)> {
                 format!("{name} {code}")
             }
         }));
-        out.push((Tab::Folder, said(lang, &subject, reason(lang, kind))));
+        out.push(Problem {
+            tab: Tab::Folder,
+            blocks: kind.blocks(),
+            line: said(lang, &subject, reason(lang, model, kind)),
+        });
     }
 
     // (Patch cards.)
@@ -191,7 +232,10 @@ fn common(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<(Tab, String)> {
                 .unwrap_or_else(|| t!(lang, "build-patch-card-unknown", id = id as i64));
             format!("{name} ({mb}MB)")
         }));
-        out.push((Tab::PatchCards, said(lang, &subject, card_reason(lang, kind))));
+        out.push(Problem::warning(
+            Tab::PatchCards,
+            said(lang, &subject, card_reason(lang, kind)),
+        ));
     }
 
     // (NaviCust parts.)
@@ -221,13 +265,16 @@ fn common(lang: &LanguageIdentifier, model: &SaveModel) -> Vec<(Tab, String)> {
         let reason = match kind {
             NavicustViolationKind::MaterializationMismatch => t!(lang, "build-violation-navicust-invalid-shape-reason"),
         };
-        out.push((Tab::Navicust, said(lang, &subject, reason)));
+        out.push(Problem::warning(Tab::Navicust, said(lang, &subject, reason)));
     }
     if found
         .iter()
         .any(|v| matches!(v, BuildViolation::NavicustMaterializationMismatch))
     {
-        out.push((Tab::Navicust, t!(lang, "build-violation-navicust-materialization")));
+        out.push(Problem::warning(
+            Tab::Navicust,
+            t!(lang, "build-violation-navicust-materialization"),
+        ));
     }
     out
 }

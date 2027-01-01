@@ -9,7 +9,8 @@ use tango_gamesupport_bn3_dataview::rom::navicust::NavicustBug;
 use tango_gamesupport_bn3_dataview::rom::{is_style, Assets};
 use tango_gamesupport_bn3_dataview::save::{Save, Variant};
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
-use tango_gamesupport_common_ui::{shared_tabs, Choices, Extras, GameUi, Tab};
+use tango_gamesupport_common_ui::rules::{self, Problem};
+use tango_gamesupport_common_ui::{shared_tabs, words, Choices, Extras, GameUi, Tab};
 use tango_i18n::t;
 use unic_langid::LanguageIdentifier;
 
@@ -37,13 +38,13 @@ fn edit(edit: NavicustEdit) -> Edit {
     Edit::Game(Arc::new(edit))
 }
 
-/// Whether style `style` can be had in `variant`: Ground is White's alone, and
-/// Shadow is Blue's.
-fn is_had_in(style: u8, variant: Variant) -> bool {
+/// The one version style `style` can be had in, if it is one's alone: Ground is
+/// White's, and Shadow is Blue's.
+fn only_in(style: u8) -> Option<Variant> {
     match style >> 3 {
-        5 => variant == Variant::White,
-        6 => variant == Variant::Blue,
-        _ => true,
+        5 => Some(Variant::White),
+        6 => Some(Variant::Blue),
+        _ => None,
     }
 }
 
@@ -74,20 +75,38 @@ fn bug(lang: &LanguageIdentifier, bug: NavicustBug, level: u8) -> String {
 }
 
 impl Ui<'_> {
-    /// The normal style, and each other in each of its elements.
+    fn style_name(&self, style: u8) -> String {
+        let name = self.model.assets.style_name(style as usize);
+        name.unwrap_or_else(|| format!("#{style}"))
+    }
+
+    /// The other version style `style` is had in, if it isn't in this one.
+    fn other_version(&self, style: u8) -> Option<Variant> {
+        only_in(style).filter(|&only| only != self.save.game_info().variant)
+    }
+
+    fn version_name(&self, lang: &LanguageIdentifier, version: Variant) -> String {
+        rules::version_name(lang, self.model, version as u8)
+    }
+
+    /// The normal style, and each other in each of its elements: this
+    /// version's first.
     fn styles(&self, lang: &LanguageIdentifier) -> Choices {
         let now = self.save.style();
-        let had = |&style: &u8| style == now || is_had_in(style, self.save.game_info().variant);
-        let styles: Vec<u8> = (0..0x40).filter(|&style| is_style(style)).filter(had).collect();
-        let name = |style: u8| {
-            let name = self.model.assets.style_name(style as usize);
-            name.unwrap_or_else(|| format!("#{style}"))
+        let mut styles: Vec<u8> = (0..0x40).filter(|&style| is_style(style)).collect();
+        styles.sort_by_key(|&style| self.other_version(style).is_some());
+        let row = |&style: &u8| {
+            (
+                self.style_name(style),
+                style == now,
+                edit(NavicustEdit::SetStyle(style)),
+            )
         };
-        let row = |&style: &u8| (name(style), style == now, edit(NavicustEdit::SetStyle(style)));
         let mut choices = Choices::new(styles.iter().map(row));
         for (row, &style) in choices.rows.iter_mut().zip(&styles) {
-            if style != now && !self.save.style_takes_parts(style, self.assets) {
-                row.enabled = false;
+            if let Some(version) = self.other_version(style) {
+                row.side = self.version_name(lang, version).into();
+            } else if !self.save.excess_off_color(style, self.assets).is_empty() {
                 row.side = t!(lang, "edit-style-off-color").into();
             }
         }
@@ -156,5 +175,30 @@ impl GameUi for Ui<'_> {
                 false => format!("{}: {}", t!(lang, "edit-bugs"), bugs.join(", ")),
             }),
         })
+    }
+
+    fn problems(&self, lang: &LanguageIdentifier) -> Vec<Problem> {
+        let mut lines = vec![];
+        let style = self.save.style();
+        if let Some(version) = self.other_version(style) {
+            let reason = t!(
+                lang,
+                "build-violation-chip-other-version",
+                other = self.version_name(lang, version),
+                version = self.version_name(lang, self.save.game_info().variant)
+            );
+            lines.push(words::said(lang, &self.style_name(style), reason));
+        }
+        let parts = self.save.excess_off_color(style, self.assets);
+        if !parts.is_empty() {
+            let name = |id: u8| {
+                let part = self.model.assets.navicust_part(id.into());
+                part.and_then(|part| part.name()).unwrap_or_else(|| format!("#{id}"))
+            };
+            let parts = words::named(parts.into_iter().map(name));
+            lines.push(words::said(lang, &parts, t!(lang, "edit-style-off-color")));
+        }
+        let warning = |line| Problem::warning(Tab::Navicust, line);
+        lines.into_iter().map(warning).collect()
     }
 }

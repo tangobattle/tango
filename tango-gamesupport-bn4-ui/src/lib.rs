@@ -2,13 +2,13 @@
 //! for it. In the editor a card goes into its own slot (taking out what was
 //! there), and a card in can be turned off without being taken out.
 
-use std::collections::HashSet;
 use tango_gamesupport_bn4_dataview::build::{patch_card4_violations, PatchCard4ViolationKind};
 use tango_gamesupport_bn4_dataview::edit::PatchCard4Edit;
 use tango_gamesupport_bn4_dataview::rom::{Assets, PatchCard4Info};
 use tango_gamesupport_bn4_dataview::save::Save;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
 use tango_gamesupport_common_ui::cards::edit::{row, Card, Cards, Effect, Held};
+use tango_gamesupport_common_ui::rules::Problem;
 use tango_gamesupport_common_ui::{rows, shared_tabs, words, GameUi, OwnTab, Tab};
 use tango_gamesupport_common_ui::{BuildData, PatchCardRow};
 use tango_i18n::t;
@@ -82,10 +82,10 @@ impl ModCards<'_> {
         effects::effect(lang, info.effect, |chip| rows::chip_name(lang, self.model, chip))
     }
 
-    /// The slots with a card in them that breaks the game's rules.
-    fn bad(&self) -> HashSet<usize> {
+    /// What breaks the game's rules in slot `slot`, if its card does.
+    fn breaks(&self, slot: usize) -> Option<PatchCard4ViolationKind> {
         let found = patch_card4_violations(self.save, self.assets);
-        found.into_iter().map(|v| v.slot).collect()
+        found.into_iter().find(|v| v.slot == slot).map(|v| v.kind)
     }
 }
 
@@ -116,14 +116,14 @@ impl OwnTab for ModCards<'_> {
     }
 
     fn show(&self, lang: &LanguageIdentifier, data: &mut BuildData) {
-        let bad = self.bad();
         let cards = self.save.view_patch_card4s();
         let rows = SLOTS.iter().enumerate().map(|(slot, label)| {
             let card = cards.patch_card(slot);
             let shown = card.as_ref().map(|card| Cards::card(self, lang, card.id));
             PatchCardRow {
                 off: !card.as_ref().is_some_and(|c| c.enabled),
-                bad: bad.contains(&slot),
+                bad: self.breaks(slot).is_some_and(|kind| kind.blocks()),
+                warned: self.breaks(slot).is_some(),
                 slot: (*label).into(),
                 ..shown.map(|card| row(&[], &card)).unwrap_or_default()
             }
@@ -142,14 +142,14 @@ impl OwnTab for ModCards<'_> {
         out
     }
 
-    fn broken(&self) -> bool {
-        !patch_card4_violations(self.save, self.assets).is_empty()
-    }
-
-    fn problems(&self, lang: &LanguageIdentifier) -> Vec<String> {
+    fn problems(&self, lang: &LanguageIdentifier) -> Vec<Problem> {
         patch_card4_violations(self.save, self.assets)
             .into_iter()
-            .map(|v| words::said(lang, &self.name(v.id), reason(lang, v.slot, v.kind)))
+            .map(|v| Problem {
+                tab: Tab::Own,
+                blocks: v.kind.blocks(),
+                line: words::said(lang, &self.name(v.id), reason(lang, v.slot, v.kind)),
+            })
             .collect()
     }
 }

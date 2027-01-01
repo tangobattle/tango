@@ -392,7 +392,8 @@ build-violation-folder-not-full = { $required ->
     [one] В папке { $used } из { $required } необходимого чипа.
    *[other] В папке { $used } из { $required } необходимых чипов.
 }
-build-violation-chip-illegal-for-game = Недопустимо в этой игре или версии.
+build-violation-chip-illegal-for-game = Нет в этом издании игры.
+build-violation-chip-other-version = Из версии { $other }; недопустимо в версии { $version }.
 build-violation-chip-code-unavailable = Этот код недоступен для этого чипа.
 build-violation-too-many-copies-of-chip = { $used ->
     [one] Установлена { $used } копия; лимит — { $limit }.
@@ -627,6 +628,11 @@ edit-card-needs = Нужно { $mb }MB
 edit-library = Библиотека
 edit-cards = Карты
 edit-not-legal = Эта сборка нарушает правила игры.
+edit-other-versions = Показать чипы других версий
+edit-cant-save = Нельзя сохранить: { $problem }
+edit-save-anyway-title = Эта сборка нарушает правила игры. Всё равно сохранить?
+edit-save-anyway-body = В матче соперник узнает, что ваша сборка недопустима, и сможет увидеть почему.
+edit-save-anyway = Всё равно сохранить
 edit-no-regular = В этой игре нет регулярного чипа.
 edit-no-tag = В этой игре нет тег-чипов.
 edit-tag-not-regular = Тег-чип не может быть регулярным.
@@ -664,7 +670,6 @@ edit-style = Стиль
 edit-style-off-color = Слишком много деталей чужого цвета
 edit-ex-code = EX-код
 edit-ex-code-none = Нет
-edit-part-off-color = Только одна деталь может быть чужого цвета, и она уже есть.
 edit-part-copies = Другие её копии не поместятся в таком же сжатом виде.
 navicust-bug = { $bug ->
     [movement] Баг движения

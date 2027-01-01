@@ -181,12 +181,10 @@ pub fn apply_edit(save: &mut SaveModel, edit: Edit) -> Invalidation {
     }
 }
 
-/// Apply one staged [`ChipEdit`] to a save save's
-/// equipped folder, in memory. Guards that need the ROM assets (folder
-/// limits, chip MB) resolve against `save` first; the edit itself then
-/// reads and writes through one [`ChipsViewMut`] and rebuilds the
-/// anti-cheat folder/library mirror so it stays in sync with the edit.
-/// No disk I/O — the commit path only checksums and writes.
+/// Apply one staged [`ChipEdit`] to a save save's equipped folder, in
+/// memory. The edit reads and writes through one [`ChipsViewMut`] and
+/// rebuilds the anti-cheat folder/library mirror so it stays in sync with the
+/// edit. No disk I/O — the commit path only checksums and writes.
 pub fn apply_chip_edit(save: &mut SaveModel, edit: ChipEdit) {
     use crate::save::Chip;
 
@@ -217,63 +215,8 @@ pub fn apply_chip_edit(save: &mut SaveModel, edit: ChipEdit) {
         None => return,
     };
 
-    // Guards that read the ROM assets, resolved before the mutable chips view
-    // is taken. Folder class/copy limits are intentionally not guards: the
-    // editor warns about them but still permits the addition.
-    match &edit {
-        ChipEdit::ToggleRegular { slot } => {
-            // Setting a new Regular requires its MB to fit Regular memory
-            // (the editor greys the toggle out otherwise). Clearing is free.
-            let current = save
-                .save
-                .view_chips()
-                .and_then(|v| v.regular_chip_index(folder_idx))
-                .flatten();
-            if current != Some(*slot) {
-                let limits = save
-                    .save
-                    .view_navi()
-                    .map(|nv| nv.folder_limits(&*save.assets))
-                    .unwrap_or_default();
-                if let Some(cap) = limits.reg_memory {
-                    let fits = save
-                        .save
-                        .view_chips()
-                        .and_then(|v| v.chip(folder_idx, *slot))
-                        .and_then(|c| save.assets.chip(c.id))
-                        .is_none_or(|c| c.mb() <= cap);
-                    if !fits {
-                        return;
-                    }
-                }
-            }
-        }
-        ChipEdit::SetTags(Some([a, b])) => {
-            // Reject a pair whose combined MB busts Tag memory (the editor
-            // greys out the toggle that would form it, so this is a
-            // backstop). `None` clears the pair and is always allowed.
-            let limits = save
-                .save
-                .view_navi()
-                .map(|nv| nv.folder_limits(&*save.assets))
-                .unwrap_or_default();
-            if let Some(budget) = limits.tag_memory {
-                let lr: &SaveModel = save;
-                let mb_of = |slot: usize| {
-                    lr.save
-                        .view_chips()
-                        .and_then(|v| v.chip(folder_idx, slot))
-                        .and_then(|c| lr.assets.chip(c.id))
-                        .map_or(0u32, |c| c.mb() as u32)
-                };
-                if mb_of(*a) + mb_of(*b) > budget {
-                    return;
-                }
-            }
-        }
-        _ => {}
-    }
-
+    // (No folder limit is a guard, the Regular and Tag chips' memory among
+    // them: the editor warns of what is past one.)
     let Some(mut chips) = save.save.view_chips_mut() else {
         return;
     };
@@ -460,9 +403,7 @@ pub fn apply_patch_card56_edit(save: &mut SaveModel, edit: PatchCard56Edit) {
     match edit {
         PatchCard56Edit::AddCard { id } => {
             // No-op if the list is full or the card is already registered.
-            // This low-level applier stays permissive about the MB budget; the
-            // editor highlights an over-budget result and blocks Save until it
-            // is corrected.
+            // (Past the MB budget is allowed: it is only warned of.)
             // Appended, enabled, at the end of the list.
             if new_cards.len() >= max || new_cards.iter().any(|c| c.id == id) {
                 return;

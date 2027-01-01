@@ -34,10 +34,12 @@ export global EditView {
     in property <bool> has-bugs;
     in property <string> bugs;
     // Why the last thing asked for wasn't done; and what on the tab shown
-    // breaks the game's rules, a line each.
+    // breaks the game's rules, a line each: what keeps the save from being
+    // saved, and what is only warned of.
     in property <string> message;
     in property <string> problems;
+    in property <string> warnings;
     in property <bool> changed;
-    // Nothing in it breaks the game's rules: only then is it saved.
+    // Nothing in it keeps it from being saved.
     in property <bool> legal: true;
 }

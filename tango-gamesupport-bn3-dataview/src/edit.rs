@@ -7,8 +7,7 @@ use tango_gamesupport_common_dataview::model::SaveModel;
 /// What goes with BN3's NaviCust, besides its parts.
 #[derive(Debug, Clone)]
 pub enum NavicustEdit {
-    /// Change MegaMan's style. Nothing happens if the parts installed
-    /// can't go with it: see [`save::Save::style_takes_parts`].
+    /// Change MegaMan's style.
     SetStyle(u8),
     /// Enter an EX Code, or take it back.
     SetExCode(Option<u8>),
@@ -23,7 +22,7 @@ impl GameEdit for NavicustEdit {
             return Invalidation::default();
         };
         let done = match *self {
-            NavicustEdit::SetStyle(style) => save.style_takes_parts(style, assets) && save.set_style(style),
+            NavicustEdit::SetStyle(style) => save.set_style(style),
             NavicustEdit::SetExCode(code) => save.set_ex_code(code),
         };
         if !done {

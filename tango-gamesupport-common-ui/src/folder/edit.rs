@@ -94,7 +94,8 @@ pub struct FolderPage {
     moving: bool,
     /// The slot picked for a Tag chip, waiting for the other.
     tagging: Option<usize>,
-    /// Every chip the game allows, once for each of its codes.
+    /// Every chip the game allows, and its other version's, once for each of
+    /// its codes.
     chips: Vec<Sorted>,
     /// The library's cards, as sorted and searched; each group's first; and
     /// the card the focus was last on.
@@ -181,7 +182,9 @@ impl FolderPage {
         self.described = Described::Card(row);
         let empty = next_empty(&slots(model));
         let why_not = match empty {
-            _ if adding(model, chip.id).is_some() => adding(model, chip.id).map(|why| rules::reason(lang, why)),
+            _ if adding(model, chip.id).is_some_and(BuildViolationKind::blocks) => {
+                adding(model, chip.id).map(|why| rules::reason(lang, model, why))
+            }
             None => Some(t!(lang, "edit-folder-full")),
             Some(_) => None,
         };
@@ -274,14 +277,6 @@ impl FolderPage {
             if self.is_tagged(&marks, line) {
                 return self.say(t!(lang, "edit-tag-not-regular"));
             }
-            let mb = megabytes(model, &line.chip);
-            if let Some(cap) = limits(model).reg_memory.filter(|&cap| mb > cap as u32) {
-                let kind = BuildViolationKind::RegularChipExceedsMemory {
-                    used: mb,
-                    limit: cap as u32,
-                };
-                return self.say(rules::reason(lang, kind));
-            }
         }
         let slot = now.or(line.slots.first().copied());
         slot.map(|slot| Do::Edit(Edit::Chips(ChipEdit::ToggleRegular { slot })))
@@ -302,36 +297,20 @@ impl FolderPage {
         let Some(line) = self.lines.get(line).cloned() else {
             return vec![];
         };
-        let limit = limits(model).tag_memory;
-        let over = |used: u32| {
-            let limit = limit.filter(|&limit| used > limit)?;
-            let kind = BuildViolationKind::TagChipsExceedMemory { used, limit };
-            Some(rules::reason(lang, kind))
-        };
         if !self.is_tagged(&marks, &line) && marks.regular.is_some_and(|slot| line.slots.contains(&slot)) {
             return self.say(t!(lang, "edit-regular-not-tag"));
         }
-        let mb = megabytes(model, &line.chip);
-        let first = self
-            .tagging
-            .and_then(|slot| self.lines.iter().find(|line| line.slots.contains(&slot)));
-        if let Some((slot, first)) = self.tagging.zip(first) {
+        if let Some(slot) = self.tagging {
             // (The same line again, with no other: it is let go.)
             let Some(second) = line.slots.iter().copied().find(|&second| second != slot) else {
                 self.tagging = None;
                 return vec![];
             };
-            if let Some(why_not) = over(megabytes(model, &first.chip) + mb) {
-                return self.say(why_not);
-            }
             self.tagging = None;
             return vec![Do::Edit(Edit::Chips(ChipEdit::SetTags(Some([slot, second]))))];
         }
         if self.is_tagged(&marks, &line) {
             return vec![Do::Edit(Edit::Chips(ChipEdit::SetTags(None)))];
-        }
-        if let Some(why_not) = over(mb) {
-            return self.say(why_not);
         }
         self.tagging = line.slots.first().copied();
         vec![]
@@ -383,14 +362,14 @@ impl FolderPage {
             regular: marks.regular,
             tags: marks.tags,
         };
-        let broken = |&slot: &usize| {
+        let issues = |&slot: &usize| {
             let (save, assets) = (model.save.as_ref(), model.assets.as_ref());
-            !usage
-                .issues_for_slot(save, assets, folder, slot, &limits, selections)
-                .is_empty()
+            usage.issues_for_slot(save, assets, folder, slot, &limits, selections)
         };
         let mut entries = vec![];
         for line in &self.lines {
+            let issues: Vec<_> = line.slots.iter().flat_map(issues).collect();
+            let flagged = issues.iter().any(|issue| issue.blocks());
             let tagged = [0, 1].map(|at| tags.get(at).is_some_and(|slot| line.slots.contains(slot)));
             entries.push(FolderCard {
                 code: line.chip.code.to_string().into(),
@@ -409,7 +388,9 @@ impl FolderPage {
                     [false, false] => "",
                 }
                 .into(),
-                flagged: line.slots.iter().any(broken),
+                flagged,
+                warned: !flagged && !issues.is_empty(),
+                other_version: other_version(ed, line.chip.id),
                 megabytes: said(model, megabytes(model, &line.chip)),
                 ..self.made.card(lang, model, line.chip.id)
             });
@@ -423,6 +404,16 @@ impl FolderPage {
         view.set_group_nav(Control::FolderGroup);
         view.set_grouping(t!(lang, "folder-group-short").into());
         view.set_grouped(self.grouped);
+        // (A game with one version, or whose versions have the same chips,
+        // has none to turn on.)
+        let others = self.chips.iter().any(|chip| chip.other_version);
+        view.set_others_nav(Control::LibOthers);
+        view.set_lenient(true);
+        view.set_others(match others {
+            true => t!(lang, "edit-other-versions").into(),
+            false => Default::default(),
+        });
+        view.set_others_on(ed.other_versions);
         view.set_chips(slots.iter().flatten().count() as i32);
         view.set_size(slots.len() as i32);
         let memories = memories(model, marks.regular, &tags);
@@ -435,12 +426,10 @@ impl FolderPage {
         let (lang, model, view) = (ed.lang, ed.model, &ed.folder);
         let sort = SORTS.get(ed.sort).copied().unwrap_or(Sort::Id);
         let found = matches(ed.search);
-        let shown = |chip: &&Sorted| found(&chip.name);
+        let shown = |chip: &&Sorted| (ed.other_versions || !chip.other_version) && found(&chip.name);
         let mut chips: Vec<&Sorted> = self.chips.iter().filter(shown).collect();
         chips.sort_by(|a, b| a.cmp(b, sort, ed.descending));
 
-        let adding = Adding::to(model);
-        let mut refused = HashMap::new();
         let mut groups: Vec<(i32, FolderGroup)> = vec![];
         let (mut starts, mut cards) = (vec![], vec![]);
         for (at, chip) in chips.iter().enumerate() {
@@ -453,15 +442,10 @@ impl FolderPage {
                 group.count += 1;
             }
             let of = chip.chip();
-            let breaks = || {
-                adding
-                    .as_ref()
-                    .is_some_and(|adding| adding.breaks(model, chip.id).is_some())
-            };
             cards.push(FolderCard {
                 code: of.code.to_string().into(),
                 held: self.held(&of),
-                refused: *refused.entry(chip.id).or_insert_with(breaks),
+                other_version: other_version(ed, chip.id),
                 megabytes: said(model, chip.mb as u32),
                 ..self.made.card(lang, model, chip.id)
             });
@@ -569,7 +553,16 @@ fn said(model: &SaveModel, mb: u32) -> slint::SharedString {
     }
 }
 
-/// The rule that chip `id` put in the folder would break, if one.
+/// What the other version chip `id` is from is called; nothing for one of
+/// this version's.
+fn other_version(ed: &Editor, id: usize) -> slint::SharedString {
+    let version = ed.model.assets.chip_other_version(id);
+    let name = version.map(|version| rules::version_name(ed.lang, ed.model, version));
+    name.unwrap_or_default().into()
+}
+
+/// The rule that chip `id` put in the folder would break, if one: one that
+/// keeps it out, before one only warned of.
 fn adding(model: &SaveModel, id: usize) -> Option<BuildViolationKind> {
     Adding::to(model)?.breaks(model, id)
 }
@@ -668,32 +661,38 @@ impl Page for FolderPage {
             Some(at) if at.id == Control::LibRows => Described::Card(at.row()),
             _ => self.described,
         };
-        let (chip, fault) = match on {
+        let (chip, fault, blocks) = match on {
             Described::Card(row) => {
                 let chip = self.cards.get(row);
                 let why = chip.and_then(|chip| adding(model, chip.id));
-                (chip, why.map(|why| rules::reason(lang, why)).unwrap_or_default())
+                let blocks = why.is_some_and(BuildViolationKind::blocks);
+                (
+                    chip,
+                    why.map(|why| rules::reason(lang, model, why)).unwrap_or_default(),
+                    blocks,
+                )
             }
             Described::Line(line) => {
                 let line = self.lines.get(line);
                 let slots = line.map_or(&[][..], |line| &line.slots);
                 let mut faults: Vec<String> = vec![];
-                for fault in slots
-                    .iter()
-                    .flat_map(|&slot| rules::on_slot(lang, model, Tab::Folder, slot))
-                {
+                let mut blocks = false;
+                for kind in slots.iter().flat_map(|&slot| rules::on_chip(model, slot)) {
+                    blocks |= kind.blocks();
+                    let fault = rules::reason(lang, model, kind);
                     if !faults.contains(&fault) {
                         faults.push(fault);
                     }
                 }
-                (line.map(|line| &line.chip), faults.join(" · "))
+                (line.map(|line| &line.chip), faults.join(" · "), blocks)
             }
         };
-        let problem = match self.notice.is_empty() || on != self.described {
-            true => fault,
-            false => self.notice.clone(),
+        let (problem, warned) = match self.notice.is_empty() || on != self.described {
+            true => (fault, !blocks),
+            false => (self.notice.clone(), false),
         };
         let mut detail = FolderDetail {
+            warned: warned && !problem.is_empty(),
             problem: problem.into(),
             ..Default::default()
         };
@@ -714,6 +713,7 @@ impl Page for FolderPage {
                 there: true,
                 card: FolderCard {
                     code: chip.code.to_string().into(),
+                    other_version: other_version(ed, chip.id),
                     ..self.made.made(chip.id)
                 },
                 description: info.description().map(|d| one_line(&d)).unwrap_or_default().into(),
@@ -791,6 +791,7 @@ impl Page for FolderPage {
             Control::LibTag => self.toggle_tag(ed, self.line),
             Control::LibRemove => self.take_out(ed, self.line),
             Control::FolderGroup => vec![Do::Group],
+            Control::LibOthers => vec![Do::OtherVersions],
             // (Put in order once, not kept so.)
             Control::FolderSort => {
                 self.moving = false;
@@ -866,6 +867,7 @@ impl Page for FolderPage {
         let chip = self.cards.get(from.row()).filter(|_| from.id == Control::LibRows)?;
         ed.folder.set_ghost(FolderCard {
             code: chip.code.to_string().into(),
+            other_version: other_version(ed, chip.id),
             ..self.made.made(chip.id)
         });
         Some(Landing::On(0))
@@ -939,7 +941,8 @@ impl Adding {
     /// The rule that chip `id` put in would break, if one.
     fn breaks(&self, model: &SaveModel, id: usize) -> Option<BuildViolationKind> {
         let issues = self.usage.chip_issues(model.assets.as_ref(), id, &self.limits, 1);
-        issues.first().copied()
+        let blocks = issues.iter().find(|issue| issue.blocks());
+        blocks.or(issues.first()).copied()
     }
 }
 
@@ -952,6 +955,8 @@ struct Sorted {
     element: usize,
     mb: u8,
     class: usize,
+    /// It is from another version of the game.
+    other_version: bool,
 }
 
 impl Sorted {
@@ -964,6 +969,7 @@ impl Sorted {
             element: info.element(),
             mb: info.mb(),
             class: class(info),
+            other_version: false,
         }
     }
 
@@ -1022,16 +1028,24 @@ impl Sorted {
     }
 }
 
-/// Every chip the game allows, once for each of its codes.
+/// Every chip the game allows, and its other version's, once for each of its
+/// codes.
 fn library(model: &SaveModel) -> Vec<Sorted> {
     let assets = model.assets.as_ref();
     let mut chips = vec![];
-    for id in (0..assets.num_chips()).filter(|&id| model.chip_is_legal(id)) {
+    for id in 0..assets.num_chips() {
+        let other_version = assets.chip_other_version(id).is_some();
+        if !other_version && !model.chip_is_legal(id) {
+            continue;
+        }
         let Some(info) = assets.chip(id).filter(|info| info.name().is_some()) else {
             continue;
         };
         let codes = info.codes().into_iter().filter_map(ChipCode::from_char);
-        chips.extend(codes.map(|code| Sorted::of(id, code, info.as_ref())));
+        chips.extend(codes.map(|code| Sorted {
+            other_version,
+            ..Sorted::of(id, code, info.as_ref())
+        }));
     }
     chips
 }
@@ -1070,6 +1084,7 @@ mod tests {
             element: 0,
             mb: 0,
             class: 0,
+            other_version: false,
         })
     }
 

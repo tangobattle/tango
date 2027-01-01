@@ -134,6 +134,11 @@ pub trait GameUi {
         None
     }
 
+    /// What breaks a rule of this game's alone, on a tab games share.
+    fn problems(&self, _lang: &LanguageIdentifier) -> Vec<rules::Problem> {
+        vec![]
+    }
+
     /// The files the save has in it, of which one is played.
     fn files(&self, _lang: &LanguageIdentifier) -> Option<Choices> {
         None
@@ -152,11 +157,8 @@ pub trait OwnTab {
     /// The tab as it is copied.
     fn text(&self, lang: &LanguageIdentifier) -> String;
 
-    /// Whether something on the tab breaks the game's rules.
-    fn broken(&self) -> bool;
-
-    /// What does, a line each.
-    fn problems(&self, lang: &LanguageIdentifier) -> Vec<String>;
+    /// What on the tab breaks the game's rules.
+    fn problems(&self, lang: &LanguageIdentifier) -> Vec<rules::Problem>;
 }
 
 /// Who a save plays, for the line under its name.

@@ -11,7 +11,7 @@ use crate::groups::{said, show_groups, Groups};
 use crate::rows::list;
 use crate::{rules, EditView, EditorTab, Tab};
 use crate::{FolderGroup, PartnerCard, PartyFace, PartyPlace, PartyRow, PartySlot, PartySlotKind, StatLine};
-use slint::{Color, Image};
+use slint::{Color, Image, Model as _};
 use tango_gamesupport_common_dataview::model::Edit;
 use tango_i18n::t;
 use tango_ui::{Control, Key, Part};
@@ -178,8 +178,6 @@ pub struct PartyPage {
     groups: Groups,
     /// Why the last one wasn't put in.
     notice: String,
-    /// Those refused, counted: the row shakes.
-    refused: i32,
 }
 
 /// The save's party as it is, and its rows.
@@ -227,15 +225,23 @@ impl Now<'_> {
         is_in.then(|| t!(lang, "party-in-party"))
     }
 
-    /// Why program `id` can't go in `slot`: in a program's place, or after
-    /// a member's last. (With no room in the list there is no row for it,
-    /// and nothing to say.)
-    fn program_refusal(&self, lang: &LanguageIdentifier, slot: Slot, id: usize) -> Option<String> {
+    /// Whether member `member`'s list has no room for another program.
+    fn is_full(&self, member: usize) -> bool {
+        let member = self.members.get(member);
+        member.is_some_and(|m| m.programs.len() >= self.party.program_room())
+    }
+
+    /// What to warn of before program `id` goes in `slot`, in a program's
+    /// place or after a member's last: the gauge has no room for it.
+    fn program_warning(&self, lang: &LanguageIdentifier, slot: Slot, id: usize) -> Option<String> {
         let member = slot.member()?;
-        let programs = &self.members.get(member)?.programs;
         let freed = match slot {
-            Slot::Program(_, k) => programs.get(k).map_or(0, |&old| self.cost(old)),
-            _ if programs.len() >= self.party.program_room() => return Some(String::new()),
+            Slot::Program(_, k) => self
+                .members
+                .get(member)?
+                .programs
+                .get(k)
+                .map_or(0, |&old| self.cost(old)),
             _ => 0,
         };
         let cost = self.cost(id);
@@ -275,15 +281,6 @@ impl PartyPage {
         changed.done
     }
 
-    /// The library's row `row` can't go in: it shakes, and why is said.
-    fn refuse(&mut self, ed: &Editor, row: usize, why_not: String) -> Vec<Do> {
-        self.refused += 1;
-        ed.party.set_refused(row as i32);
-        ed.party.set_refused_seq(self.refused);
-        self.notice = why_not;
-        vec![]
-    }
-
     /// The library's navi `row` put in the row `at` of the party's: in the
     /// place of who is there, or where there is nobody. (Its programs are
     /// next.)
@@ -312,13 +309,10 @@ impl PartyPage {
             return vec![];
         };
         let slot = now.slot(self.at).for_program();
-        if let Some(why_not) = now.program_refusal(ed.lang, slot, id) {
-            return self.refuse(ed, row, why_not);
-        }
         let changed = match slot {
             Slot::Program(i, k) => now.change(ed, |m| m[i].programs[k] = id, |_| slot),
             // (The next goes after it.)
-            Slot::End(i) => now.change(
+            Slot::End(i) if !now.is_full(i) => now.change(
                 ed,
                 |m| m[i].programs.push(id),
                 |then| match then.row_of(Slot::End(i)) {
@@ -326,7 +320,7 @@ impl PartyPage {
                     None => Slot::Program(i, then.members[i].programs.len() - 1),
                 },
             ),
-            Slot::Head(_) | Slot::Open => return vec![],
+            Slot::Head(_) | Slot::End(_) | Slot::Open => return vec![],
         };
         self.changed(changed)
     }
@@ -412,6 +406,7 @@ impl PartyPage {
         view.set_slot(self.at as i32);
         view.set_partners(now.members.len() as i32);
         view.set_room(now.party.room() as i32);
+        view.set_lenient(true);
         view.set_free(now.slot(self.at).member().map_or(0, |i| now.free(i)) as i32);
         view.set_problems(rules::on_tab(lang, ed.model, ed.game, Tab::Own).join(" · ").into());
     }
@@ -451,8 +446,9 @@ impl PartyPage {
         ed.party.set_places(list(places));
     }
 
-    /// The navis there are, and the programs for the one chosen; and why
-    /// each that can't go in, can't.
+    /// The navis there are, and the programs for the one chosen; why each
+    /// navi that can't go in, can't, and what there is to warn of in a
+    /// program.
     fn show_library(&mut self, ed: &Editor, now: &Now) {
         let (lang, view) = (ed.lang, &ed.party);
         let slot = now.slot(self.at);
@@ -472,6 +468,7 @@ impl PartyPage {
         if let Some(faces) = refresh(view.get_navis(), faces.collect()) {
             view.set_navis(faces);
         }
+        view.set_navi_groups(crate::navi::one_group(view.get_navis().row_count()));
         let found = matches(ed.search);
         let programs = now.party.programs().into_iter();
         let mut offered: Vec<(usize, Program)> = programs.map(|id| (id, now.party.program(id))).collect();
@@ -497,7 +494,7 @@ impl PartyPage {
         self.entries = offered.iter().map(|&(id, _)| id).collect();
         let rows = offered.iter().map(|(id, program)| PartyRow {
             why: now
-                .program_refusal(lang, slot.for_program(), *id)
+                .program_warning(lang, slot.for_program(), *id)
                 .unwrap_or_default()
                 .into(),
             ..program_row(program)
@@ -585,6 +582,7 @@ impl Page for PartyPage {
             Slot::Program(i, k) => now.party.wrong(lang, i, Some(k)),
             Slot::End(_) | Slot::Open => vec![],
         };
+        view.set_refusal(!self.notice.is_empty());
         view.set_fault(match self.notice.is_empty() {
             true => wrong.join(" · ").into(),
             false => self.notice.as_str().into(),
@@ -656,7 +654,8 @@ impl Page for PartyPage {
     }
 
     /// (A navi onto one that is in, or a place nobody is in; a program
-    /// among a member's. Why one can't go in is said on the row dragged.)
+    /// among a member's. Why one can't go in, or what there is to warn of, is
+    /// said on the row dragged.)
     fn lands(&self, ed: &Editor, from: Key, onto: usize) -> Option<Landing> {
         let now = Now::of(ed)?;
         let slots = &now.slots;
@@ -669,7 +668,10 @@ impl Page for PartyPage {
             let id = *self.entries.get(from.row())?;
             let gap = gap_at(slots, onto)?;
             let (member, _) = place_at(slots, gap)?;
-            say(now.program_refusal(ed.lang, Slot::End(member), id));
+            if now.is_full(member) {
+                return None;
+            }
+            say(now.program_warning(ed.lang, Slot::End(member), id));
             return Some(Landing::Between(gap));
         }
         match now.slot(from.row()) {
@@ -685,8 +687,11 @@ impl Page for PartyPage {
                 let gap = if after { onto + 1 } else { gap_at(slots, onto)? };
                 let (member, _) = place_at(slots, gap)?;
                 let id = now.members[i].programs[k];
+                if member != i && now.is_full(member) {
+                    return None;
+                }
                 say((member != i)
-                    .then(|| now.program_refusal(ed.lang, Slot::End(member), id))
+                    .then(|| now.program_warning(ed.lang, Slot::End(member), id))
                     .flatten());
                 // (The rows under it are up one, while it is held.)
                 Some(Landing::Between(if gap > from { gap - 1 } else { gap }))
@@ -705,8 +710,8 @@ impl Page for PartyPage {
             let (Some(&id), Some((i, at))) = (self.entries.get(from.row()), place_at(&now.slots, to)) else {
                 return vec![];
             };
-            if let Some(why_not) = now.program_refusal(ed.lang, Slot::End(i), id) {
-                return self.refuse(ed, from.row(), why_not);
+            if now.is_full(i) {
+                return vec![];
             }
             let changed = now.change(ed, |m| m[i].programs.insert(at, id), |_| Slot::Program(i, at));
             return self.changed(changed);
@@ -722,11 +727,7 @@ impl Page for PartyPage {
                     return vec![];
                 };
                 let id = now.members[i].programs[k];
-                let why_not = (j != i)
-                    .then(|| now.program_refusal(ed.lang, Slot::End(j), id))
-                    .flatten();
-                if let Some(why_not) = why_not {
-                    self.notice = why_not;
+                if j != i && now.is_full(j) {
                     return vec![];
                 }
                 let place = if j == i && place > k { place - 1 } else { place };

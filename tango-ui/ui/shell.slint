@@ -7,7 +7,7 @@ import { Control, Nav, Focusable } from "nav.slint";
 import { Cursor } from "@tayne/cursor.slint";
 import { DialogFrame, MenuFrame, Popup, Shade, Sheet as PlainSheet } from "@tayne/dialogs.slint";
 import { Footer as PlainFooter, Hint, HintView, PadButton } from "@tayne/hints.slint";
-import { Sign } from "sign.slint";
+import { Icon, Sign } from "sign.slint";
 import { Bar, Button, ButtonKind, Field, Heading, IconButton, ListView, Message, Row, TabBar } from "widgets.slint";
 import { ChartRound, MatchChart } from "chart.slint";
 
@@ -77,6 +77,8 @@ export global Shell {
     in property <string> ask-title;
     in property <string> ask-body;
     in property <bool> ask-field;
+    // What it warns of, over its body, a line each.
+    in property <[string]> ask-warnings;
     in property <string> ask-text;
     in property <string> ask-error;
     in property <string> ask-confirm;
@@ -455,6 +457,28 @@ export component AskLayer inherits DialogFrame {
         width: root.inner-width;
         height: self.preferred-height;
         spacing: 18px;
+        if Shell.ask-warnings.length > 0: VerticalLayout {
+            spacing: 4px;
+            for warning in Shell.ask-warnings: HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: start;
+                    Icon {
+                        height: 18px;
+                        sign: Sign.warning;
+                        ink: Theme.gold;
+                    }
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: warning;
+                    color: Theme.gold;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+            }
+        }
         if Shell.ask-body != "": Text {
             text: Shell.ask-body;
             color: Theme.soft;

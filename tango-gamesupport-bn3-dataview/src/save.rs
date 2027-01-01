@@ -4,9 +4,7 @@ use crate::rebuild;
 use crate::rom::ex_codes::ExCodeBug;
 use crate::rom::extra_ncp_color;
 use crate::rom::navicust::NavicustBug;
-use tango_gamesupport_common_dataview::save::{
-    ChipsView as _, NavicustRefusal, NavicustView as _, NavicustViewMut as _,
-};
+use tango_gamesupport_common_dataview::save::{ChipsView as _, NavicustView as _, NavicustViewMut as _};
 
 pub const SAVE_SIZE: usize = 0x57b0;
 pub const GAME_NAME_OFFSET: usize = 0x1e00;
@@ -172,7 +170,7 @@ impl Save {
         self.drop_heavy_regular_chips(&build, assets);
 
         // The one part off color has its error code entered, as it must have
-        // been for the game to run it.
+        // been for the game to run it. (No code lets it run with more.)
         let style = self.buf[STYLE_OFFSET];
         if let [id] = self.off_color_parts(style, assets)[..] {
             let (at, value) = assets.error_code(id, style);
@@ -231,10 +229,15 @@ impl Save {
         parts.filter(|&id| assets.is_off_color(id, style)).collect()
     }
 
-    /// Whether the NaviCust as it is would run with style `style`: no more
-    /// than one of its parts is off color.
-    pub fn style_takes_parts(&self, style: u8, assets: &super::rom::Assets) -> bool {
-        self.off_color_parts(style, assets).len() <= 1
+    /// The parts installed that are off color with style `style`, if they are
+    /// more than the one the game lets a NaviCust run with.
+    pub fn excess_off_color(&self, style: u8, assets: &super::rom::Assets) -> Vec<u8> {
+        let parts = self.off_color_parts(style, assets);
+        if parts.len() > 1 {
+            parts
+        } else {
+            vec![]
+        }
     }
 
     /// Put MegaMan in style `style`, or in none (0), which leaves him the one
@@ -622,13 +625,13 @@ mod tests {
             compressed,
         };
         let view = save.view_navicust().unwrap();
-        assert_eq!(view.refuses(&part(4, 2, true), &Assets), None);
+        assert!(view.copies_fit(&part(4, 2, true), &Assets));
         assert!(
-            view.refuses(&part(4, 2, false), &Assets) == Some(NavicustRefusal::Copies),
+            !view.copies_fit(&part(4, 2, false), &Assets),
             "the first would grow into it"
         );
         assert!(
-            view.refuses(&part(2, 4, false), &Assets).is_none(),
+            view.copies_fit(&part(2, 4, false), &Assets),
             "there is room for both to grow"
         );
     }
@@ -801,35 +804,26 @@ impl<S: std::ops::Deref<Target = Save>> tango_gamesupport_common_dataview::save:
         ]
     }
 
-    /// Only one part may be off color; and since a program is compressed in
-    /// all its copies at once, the others have to fit as this one is.
-    fn refuses(
+    /// (A program is compressed in all its copies at once.)
+    fn copies_fit(
         &self,
         part: &tango_gamesupport_common_dataview::save::NavicustPart,
         assets: &dyn tango_gamesupport_common_dataview::rom::Assets,
-    ) -> Option<NavicustRefusal> {
-        let style = self.save.buf[STYLE_OFFSET];
-        if let (Some(own), Ok(id)) = (own_assets(assets), u8::try_from(part.id)) {
-            if own.is_off_color(id, style) && !self.save.off_color_parts(style, own).is_empty() {
-                return Some(NavicustRefusal::OffColor);
-            }
-        }
-
+    ) -> bool {
         let copies = (0..self.count()).filter_map(|slot| self.navicust_part(slot));
         if copies
             .filter(|copy| copy.id / 4 == part.id / 4)
             .all(|copy| copy.compressed == part.compressed)
         {
-            return None;
+            return true;
         }
         let mut with = self.save.clone();
         let mut with = NavicustView { save: &mut with };
         let Some(slot) = (0..with.count()).find(|&slot| with.navicust_part(slot).is_none()) else {
-            return Some(NavicustRefusal::Copies);
+            return false;
         };
         with.set_navicust_part(slot, Some(part.clone()));
-        let fit = tango_gamesupport_common_dataview::navicust::all_fit(&with, [5, 5], assets);
-        (!fit).then_some(NavicustRefusal::Copies)
+        tango_gamesupport_common_dataview::navicust::all_fit(&with, [5, 5], assets)
     }
 }
 

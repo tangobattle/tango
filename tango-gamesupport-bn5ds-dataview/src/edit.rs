@@ -57,8 +57,8 @@ impl GameEdit for SetCross {
 /// re-syncs the mirror bits the load checks a team against, and packs the
 /// pair the way the game's own machine compacts it.
 ///
-/// The editor offers only navis this file recruited, none twice. Gauge and
-/// copy-limit errors block Save until the user corrects them.
+/// The editor offers only navis this file recruited, none twice. A gauge
+/// or a copy limit passed is allowed, and only warned of.
 #[derive(Debug)]
 pub struct SetParty {
     pub members: Vec<(usize, Vec<usize>)>,

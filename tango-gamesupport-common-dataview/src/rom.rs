@@ -21,9 +21,38 @@ impl LegalChips {
     }
 }
 
+/// The chips of the game's other version: its variant, and what its chip
+/// table accepts.
+#[derive(Clone, Copy, Debug)]
+pub struct OtherVersion {
+    pub variant: u8,
+    pub legal_chips: LegalChips,
+}
+
+impl OtherVersion {
+    /// Its variant, if chip `id` is its and not this version's, whose own are
+    /// `legal_chips`.
+    pub fn only(self, legal_chips: LegalChips, id: usize) -> Option<u8> {
+        (self.legal_chips.contains(id) && !legal_chips.contains(id)).then_some(self.variant)
+    }
+}
+
 #[cfg(test)]
 mod legal_chips_tests {
-    use super::LegalChips;
+    use super::{LegalChips, OtherVersion};
+
+    #[test]
+    fn only_what_this_version_lacks_is_the_others() {
+        let here = LegalChips::from_ranges(&[1..=3, 7..=7]);
+        let other = OtherVersion {
+            variant: 1,
+            legal_chips: LegalChips::from_ranges(&[1..=3, 8..=8]),
+        };
+        assert_eq!(other.only(here, 2), None);
+        assert_eq!(other.only(here, 7), None);
+        assert_eq!(other.only(here, 8), Some(1));
+        assert_eq!(other.only(here, 9), None);
+    }
 
     #[test]
     fn ranges_are_non_contiguous_and_have_no_implicit_tail() {
@@ -218,6 +247,14 @@ pub trait Assets: crate::save::AsAny {
     fn chip_is_legal(&self, id: usize) -> bool {
         let _ = id;
         false
+    }
+
+    /// Which other version of the game a chip is from, by its variant: one
+    /// this ROM has whole, but that only that version's chip table accepts.
+    /// `None` for one that is legal here, or that no version has.
+    fn chip_other_version(&self, id: usize) -> Option<u8> {
+        let _ = id;
+        None
     }
 
     fn chip(&self, id: usize) -> Option<Box<dyn Chip + '_>> {

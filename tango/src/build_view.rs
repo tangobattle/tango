@@ -5,7 +5,6 @@
 
 use crate::i18n::{self, Script};
 use crate::{fonts, games};
-use std::collections::HashSet;
 use tango_gamesupport_common_dataview::model::SaveModel;
 use tango_gamesupport_common_ui::{rules, view, BuildData, Identity};
 use unic_langid::LanguageIdentifier;
@@ -17,12 +16,6 @@ pub use view::nothing;
 /// The save's tabs, as its game has them.
 pub fn tabs(model: &SaveModel) -> Vec<Tab> {
     games::of(model).map(|game| game.tabs()).unwrap_or_default()
-}
-
-/// The tabs with something in them that breaks the game's rules.
-pub fn broken(model: &SaveModel) -> HashSet<Tab> {
-    let game = games::of(model);
-    game.map(|game| view::broken(model, game.as_ref())).unwrap_or_default()
 }
 
 /// Every rule the build breaks, a line each.

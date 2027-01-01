@@ -1,7 +1,7 @@
 mod msg;
 pub mod navicust;
 
-use tango_gamesupport_common_dataview::rom::LegalChips;
+use tango_gamesupport_common_dataview::rom::{LegalChips, OtherVersion};
 
 // Statically extracted by taking every id with a nonzero pack count in the
 // corresponding bundled save template. The editor never reads the pack.
@@ -14,6 +14,7 @@ const BN6_FALZAR_LEGAL_CHIPS: LegalChips =
 
 pub struct Offsets {
     legal_chips: LegalChips,
+    other_version: OtherVersion,
     chip_data: u32,
     chip_names_pointers: u32,
     chip_descriptions_pointers: u32,
@@ -48,6 +49,7 @@ const NAVI_ORDER_F: &[&[usize]] = &[&[0, 6, 7, 8, 9, 10, 11]];
 #[rustfmt::skip]
 pub static BR5J_00: Offsets = Offsets {
     legal_chips:                    EXE6_GREGAR_LEGAL_CHIPS,
+    other_version:                  OtherVersion { variant: 1, legal_chips: EXE6_FALZAR_LEGAL_CHIPS },
     chip_data:                            0x080221bc,
     chip_names_pointers:                  0x08043274,
     chip_descriptions_pointers:           0x08028164,
@@ -73,6 +75,7 @@ pub static BR5J_00: Offsets = Offsets {
 #[rustfmt::skip]
 pub static BR6J_00: Offsets = Offsets {
     legal_chips:                    EXE6_FALZAR_LEGAL_CHIPS,
+    other_version:                  OtherVersion { variant: 0, legal_chips: EXE6_GREGAR_LEGAL_CHIPS },
     chip_data:                            0x080221bc,
     chip_names_pointers:                  0x080432a4,
     chip_descriptions_pointers:           0x08028164,
@@ -98,6 +101,7 @@ pub static BR6J_00: Offsets = Offsets {
 #[rustfmt::skip]
 pub static BR5E_00: Offsets = Offsets {
     legal_chips:                    BN6_GREGAR_LEGAL_CHIPS,
+    other_version:                  OtherVersion { variant: 1, legal_chips: BN6_FALZAR_LEGAL_CHIPS },
     chip_data:                            0x08021da8,
     chip_names_pointers:                  0x08042038,
     chip_descriptions_pointers:           0x08027d50,
@@ -123,6 +127,7 @@ pub static BR5E_00: Offsets = Offsets {
 #[rustfmt::skip]
 pub static BR6E_00: Offsets = Offsets {
     legal_chips:                    BN6_FALZAR_LEGAL_CHIPS,
+    other_version:                  OtherVersion { variant: 0, legal_chips: BN6_GREGAR_LEGAL_CHIPS },
     chip_data:                            0x08021da8,
     chip_names_pointers:                  0x08042068,
     chip_descriptions_pointers:           0x08027d50,
@@ -854,6 +859,10 @@ impl<'a> tango_gamesupport_common_dataview::rom::Navi for Navi<'a> {
 impl tango_gamesupport_common_dataview::rom::Assets for Assets {
     fn chip_is_legal(&self, id: usize) -> bool {
         self.offsets.legal_chips.contains(id)
+    }
+
+    fn chip_other_version(&self, id: usize) -> Option<u8> {
+        self.offsets.other_version.only(self.offsets.legal_chips, id)
     }
 
     fn chip(&self, id: usize) -> Option<Box<dyn tango_gamesupport_common_dataview::rom::Chip + '_>> {

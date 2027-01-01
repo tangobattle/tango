@@ -9,14 +9,58 @@ pub const MAX_PATCH_CARD56_MB: u32 = 80;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuildViolationKind {
     ChipIllegalForGame,
+    /// Another version's of the game (its variant): this one has it, but never
+    /// gives it.
+    ChipFromOtherVersion {
+        variant: u8,
+    },
     ChipCodeUnavailable,
-    TooManyCopiesOfChip { used: usize, limit: usize },
-    TooManyNaviChips { used: usize, limit: usize },
-    TooManyMegaChips { used: usize, limit: usize },
-    TooManyGigaChips { used: usize, limit: usize },
-    TooManyDarkChips { used: usize, limit: usize },
-    RegularChipExceedsMemory { used: u32, limit: u32 },
-    TagChipsExceedMemory { used: u32, limit: u32 },
+    TooManyCopiesOfChip {
+        used: usize,
+        limit: usize,
+    },
+    TooManyNaviChips {
+        used: usize,
+        limit: usize,
+    },
+    TooManyMegaChips {
+        used: usize,
+        limit: usize,
+    },
+    TooManyGigaChips {
+        used: usize,
+        limit: usize,
+    },
+    TooManyDarkChips {
+        used: usize,
+        limit: usize,
+    },
+    RegularChipExceedsMemory {
+        used: u32,
+        limit: u32,
+    },
+    TagChipsExceedMemory {
+        used: u32,
+        limit: u32,
+    },
+}
+
+impl BuildViolationKind {
+    /// Whether a save can't be made with it. Otherwise it is only warned of.
+    pub fn blocks(self) -> bool {
+        match self {
+            Self::ChipIllegalForGame => true,
+            Self::ChipFromOtherVersion { .. }
+            | Self::ChipCodeUnavailable
+            | Self::TooManyCopiesOfChip { .. }
+            | Self::TooManyNaviChips { .. }
+            | Self::TooManyMegaChips { .. }
+            | Self::TooManyGigaChips { .. }
+            | Self::TooManyDarkChips { .. }
+            | Self::RegularChipExceedsMemory { .. }
+            | Self::TagChipsExceedMemory { .. } => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,7 +173,10 @@ impl FolderUsage {
         use rom::ChipClass;
         let mut issues = vec![];
         if !assets.chip_is_legal(chip_id) {
-            issues.push(BuildViolationKind::ChipIllegalForGame);
+            issues.push(match assets.chip_other_version(chip_id) {
+                Some(variant) => BuildViolationKind::ChipFromOtherVersion { variant },
+                None => BuildViolationKind::ChipIllegalForGame,
+            });
         }
         let Some(info) = assets.chip(chip_id) else {
             return issues;
@@ -441,6 +488,36 @@ mod tests {
             rot: 0,
             compressed: true,
         })
+    }
+
+    /// Chip 1 is this version's, 2 the other's, and 3 no version's.
+    struct Versions;
+
+    impl rom::Assets for Versions {
+        fn chip_is_legal(&self, id: usize) -> bool {
+            id == 1
+        }
+        fn chip_other_version(&self, id: usize) -> Option<u8> {
+            (id == 2).then_some(1)
+        }
+    }
+
+    #[test]
+    fn another_versions_chip_is_warned_of_and_an_unreleased_one_blocks() {
+        let usage = FolderUsage {
+            navi: 0,
+            mega: 0,
+            giga: 0,
+            dark: 0,
+            copies: Default::default(),
+        };
+        let issues = |id| usage.chip_issues(&Versions, id, &Default::default(), 1);
+        assert_eq!(issues(1), vec![]);
+        assert_eq!(issues(2), vec![BuildViolationKind::ChipFromOtherVersion { variant: 1 }]);
+        assert!(!issues(2)[0].blocks());
+        assert_eq!(issues(3), vec![BuildViolationKind::ChipIllegalForGame]);
+        assert!(issues(3)[0].blocks());
+        assert!(!BuildViolationKind::ChipCodeUnavailable.blocks());
     }
 
     #[test]

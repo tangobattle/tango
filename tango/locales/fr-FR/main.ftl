@@ -390,7 +390,8 @@ build-violation-folder-not-full = { $required ->
     [one] Le Folder contient { $used } de l’unique puce requise.
    *[other] Le Folder contient { $used } des { $required } puces requises.
 }
-build-violation-chip-illegal-for-game = Non autorisée dans ce jeu ou cette version.
+build-violation-chip-illegal-for-game = Absente de cette édition du jeu.
+build-violation-chip-other-version = Provient de { $other } ; non autorisée dans { $version }.
 build-violation-chip-code-unavailable = Ce code n’est pas disponible pour cette puce.
 build-violation-too-many-copies-of-chip = { $used ->
     [one] 1 exemplaire est installé ; la limite est de { $limit }.
@@ -615,6 +616,11 @@ edit-card-needs = Nécessite { $mb }MB
 edit-library = Bibliothèque
 edit-cards = Cartes
 edit-not-legal = Cette configuration enfreint les règles du jeu.
+edit-other-versions = Afficher les puces des autres versions
+edit-cant-save = Enregistrement impossible : { $problem }
+edit-save-anyway-title = Cette configuration enfreint les règles du jeu. L’enregistrer quand même ?
+edit-save-anyway-body = En match, votre adversaire est averti que votre configuration n’est pas valide et peut voir pourquoi.
+edit-save-anyway = Enregistrer quand même
 edit-no-regular = Ce jeu n'a pas de puce régulière.
 edit-no-tag = Ce jeu n'a pas de puces Tag.
 edit-tag-not-regular = Une puce Tag ne peut pas être la puce régulière.
@@ -652,7 +658,6 @@ edit-style = Style
 edit-style-off-color = Trop de pièces d'une autre couleur
 edit-ex-code = Code EX
 edit-ex-code-none = Aucun
-edit-part-off-color = Une seule pièce peut être d'une autre couleur, et il y en a déjà une.
 edit-part-copies = Ses autres copies ne rentreraient pas, compressées de la même façon.
 navicust-bug = { $bug ->
     [movement] Bug de déplacement

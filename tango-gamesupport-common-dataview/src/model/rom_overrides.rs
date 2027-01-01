@@ -161,6 +161,14 @@ impl crate::rom::Assets for OverridenAssets {
         )
     }
 
+    /// (A patch that says which chips are legal says so of every version's.)
+    fn chip_other_version(&self, id: usize) -> Option<u8> {
+        match self.overrides.legal_chip_ranges {
+            Some(_) => None,
+            None => self.assets.chip_other_version(id),
+        }
+    }
+
     fn chip<'a>(&'a self, id: usize) -> Option<Box<dyn crate::rom::Chip + 'a>> {
         self.assets.chip(id).map(|chip| {
             Box::new(OverridenChip {

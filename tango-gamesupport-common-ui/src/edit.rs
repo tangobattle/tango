@@ -47,6 +47,8 @@ pub struct Editor<'a> {
     pub search: &'a str,
     /// The folder has a line for each chip in each code, not for each slot.
     pub grouped: bool,
+    /// The library has the chips of the game's other versions too.
+    pub other_versions: bool,
     /// Where the focus is.
     pub focus: Option<Key>,
     /// A phone's: there is room for one list at a time.
@@ -92,6 +94,8 @@ pub enum Do {
     Say(String),
     /// The folder grouped, or not.
     Group,
+    /// The chips of the game's other versions in the library, or not.
+    OtherVersions,
     /// A list opened, whose rows are each an edit.
     Pick(Choices),
     /// The NaviCust's programs opened, on their sheet, or shut.

@@ -16,7 +16,7 @@ use crate::{FolderGroup, ProgramDetail, ProgramRow, ProgramState, Tab};
 use std::collections::{HashMap, HashSet};
 use tango_gamesupport_common_dataview::model::{rules, Edit, NavicustEdit, SaveModel};
 use tango_gamesupport_common_dataview::rom::{self, NavicustPartColor};
-use tango_gamesupport_common_dataview::save::{NavicustPart, NavicustRefusal};
+use tango_gamesupport_common_dataview::save::NavicustPart;
 use tango_i18n::t;
 use tango_ui::{Control, Direction, Key, Part};
 use tayne_battlenetwork::folder::Group;
@@ -447,10 +447,8 @@ impl NavicustPage {
         let Some(view) = ed.model.save.view_navicust() else {
             return vec![];
         };
-        match view.refuses(&part, ed.model.assets.as_ref()) {
-            None => {}
-            Some(NavicustRefusal::OffColor) => return self.refuse(t!(ed.lang, "edit-part-off-color")),
-            Some(NavicustRefusal::Copies) => return self.refuse(t!(ed.lang, "edit-part-copies")),
+        if !view.copies_fit(&part, ed.model.assets.as_ref()) {
+            return self.refuse(t!(ed.lang, "edit-part-copies"));
         }
         self.dropped = piece(&on, (0, 0));
         self.drops += 1;

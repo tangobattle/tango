@@ -390,7 +390,8 @@ build-violation-folder-not-full = { $required ->
     [one] De map bevat { $used } van de vereiste 1 chip.
    *[other] De map bevat { $used } van de vereiste { $required } chips.
 }
-build-violation-chip-illegal-for-game = Niet toegestaan in dit spel of deze versie.
+build-violation-chip-illegal-for-game = Niet in deze uitgave van het spel.
+build-violation-chip-other-version = Uit { $other }; niet toegestaan in { $version }.
 build-violation-chip-code-unavailable = Deze code is niet beschikbaar voor deze chip.
 build-violation-too-many-copies-of-chip = { $used ->
     [one] Er is 1 exemplaar geïnstalleerd; de limiet is { $limit }.
@@ -615,6 +616,11 @@ edit-card-needs = Heeft { $mb }MB nodig
 edit-library = Bibliotheek
 edit-cards = Kaarten
 edit-not-legal = Deze build overtreedt de regels van het spel.
+edit-other-versions = Chips van andere versies tonen
+edit-cant-save = Kan niet opslaan: { $problem }
+edit-save-anyway-title = Deze build overtreedt de regels van het spel. Toch opslaan?
+edit-save-anyway-body = In een gevecht krijgt je tegenstander te horen dat je opzet ongeldig is en kan die zien waarom.
+edit-save-anyway = Toch opslaan
 edit-no-regular = Dit spel heeft geen Regular-chip.
 edit-no-tag = Dit spel heeft geen Tag-chips.
 edit-tag-not-regular = Een Tag-chip kan niet de Regular-chip zijn.
@@ -652,7 +658,6 @@ edit-style = Stijl
 edit-style-off-color = Te veel onderdelen in een andere kleur
 edit-ex-code = EX-code
 edit-ex-code-none = Geen
-edit-part-off-color = Er mag maar één onderdeel een andere kleur hebben, en dat is er al.
 edit-part-copies = De andere exemplaren zouden zo gecomprimeerd niet passen.
 navicust-bug = { $bug ->
     [movement] Bewegingsbug

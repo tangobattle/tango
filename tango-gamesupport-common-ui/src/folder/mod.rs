@@ -8,7 +8,6 @@ pub mod edit;
 use crate::rows::{self, chip_line, chip_name, crop_icon};
 use crate::{rules, BuildData, BuildLine, ChipCell, ChipMark, FolderCount, FolderCountKind};
 use indexmap::IndexMap;
-use std::collections::HashSet;
 use tango_gamesupport_common_dataview::build::{BuildViolation, FolderUsage};
 use tango_gamesupport_common_dataview::model::SaveModel;
 use tango_gamesupport_common_dataview::save::{Chip, FolderLimits};
@@ -78,10 +77,10 @@ fn folder_rows(model: &SaveModel, grouped: bool) -> Vec<FolderRow> {
 }
 
 fn lines(lang: &LanguageIdentifier, model: &SaveModel, grouped: bool) -> Vec<BuildLine> {
-    let bad: HashSet<usize> = rules::violations(model)
+    let wrong: Vec<(usize, bool)> = rules::violations(model)
         .iter()
         .filter_map(|v| match v {
-            BuildViolation::Chip { slot, .. } => Some(*slot),
+            BuildViolation::Chip { slot, kind, .. } => Some((*slot, kind.blocks())),
             _ => None,
         })
         .collect();
@@ -95,7 +94,8 @@ fn lines(lang: &LanguageIdentifier, model: &SaveModel, grouped: bool) -> Vec<Bui
                 chip: ChipCell {
                     mark: marks.next().map(|(mark, _)| mark).unwrap_or(ChipMark::None),
                     code: row.chip.as_ref().map(|c| c.code.to_string()).unwrap_or_default().into(),
-                    flagged: row.slots.iter().any(|slot| bad.contains(slot)),
+                    flagged: wrong.iter().any(|(slot, blocks)| *blocks && row.slots.contains(slot)),
+                    warned: wrong.iter().any(|(slot, _)| row.slots.contains(slot)),
                     ..line.chip
                 },
                 place: match grouped {

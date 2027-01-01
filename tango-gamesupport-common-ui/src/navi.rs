@@ -5,7 +5,8 @@
 
 use crate::edit::{refresh, Do, EditKey, Editor, Page};
 use crate::rows::{emblem, list, navi_name};
-use crate::{view, EditView, EditorTab, NaviCard, StatLine, Tab};
+use crate::{view, EditView, EditorTab, NaviCard, NaviGroup, StatLine, Tab};
+use slint::Model as _;
 use tango_gamesupport_common_dataview::model::edit::NaviEdit;
 use tango_gamesupport_common_dataview::model::{Edit, SaveModel};
 use tango_i18n::t;
@@ -27,6 +28,14 @@ fn current(model: &SaveModel) -> Option<usize> {
 
 #[derive(Default)]
 pub struct NaviPage;
+
+/// All `count` navis as one group, with no heading.
+pub(crate) fn one_group(count: usize) -> slint::ModelRc<NaviGroup> {
+    list(vec![NaviGroup {
+        count: count as i32,
+        ..Default::default()
+    }])
+}
 
 impl Page for NaviPage {
     fn tab(&self) -> Tab {
@@ -61,6 +70,8 @@ impl Page for NaviPage {
         if let Some(cards) = refresh(view.get_navis(), cards.collect()) {
             view.set_navis(cards);
         }
+        view.set_navi_groups(one_group(view.get_navis().row_count()));
+        view.set_starts(list(vec![0]));
         let is = view::identity(ed.lang, model, Some(ed.game));
         view.set_name(is.name.into());
         view.set_face(is.emblem);

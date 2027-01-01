@@ -190,7 +190,7 @@ component DeckTile inherits Rectangle {
             height: 18px;
             text: root.card.name;
             size: 13px;
-            color: root.card.flagged ? Skin.bad : ChipTone.of(root.card.kind, Skin.text);
+            color: root.card.flagged ? Skin.bad : root.card.warned ? Skin.warn : ChipTone.of(root.card.kind, Skin.text);
         }
 
         HorizontalLayout {
@@ -229,7 +229,7 @@ component DeckTile inherits Rectangle {
     Rectangle {
         background: root.hover ? Skin.text.with-alpha(0.08) : transparent;
         border-width: root.chosen ? 2px : 1px;
-        border-color: root.card.flagged ? Skin.bad : root.chosen ? Skin.cursor : Skin.line;
+        border-color: root.card.flagged ? Skin.bad : root.chosen ? Skin.cursor : root.card.warned ? Skin.warn : Skin.line;
     }
 
     if root.named: Rectangle {
@@ -274,6 +274,7 @@ export component DeckBuild inherits Rectangle {
                 place: card.place,
                 empty: card.dim,
                 flagged: card.chip.flagged,
+                warned: card.chip.warned,
             };
         }
     }
@@ -371,6 +372,7 @@ export component DeckEdit inherits Rectangle {
         y: 10px;
         width: max(0px, clear.x - self.x - 4px);
         text: root.wrong;
+        tone: FolderView.detail.warned ? Skin.warn : Skin.bad;
     }
     if !Skin.upright && root.wrong == "": HorizontalLayout {
         x: clear.x + clear.pad - 12px - self.width;

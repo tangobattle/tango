@@ -16,7 +16,15 @@ import { NavicustBuild, NavicustPage, NavicustSheet } from "@tayne-battlenetwork
 
 export struct BuildCount {
     text: string,
+    // Past its limit, which is only warned of.
     over: bool,
+}
+
+// What in a build breaks its game's rules.
+export struct BuildProblem {
+    text: string,
+    // A save can be made with it all the same.
+    warned: bool,
 }
 
 export enum BuildPage {
@@ -48,8 +56,8 @@ export struct BuildData {
     counts: [BuildCount],
     // A folder's, which are drawn as its editor's.
     folder-counts: [FolderCount],
-    // What on this tab breaks the game's rules, a line each.
-    problems: [string],
+    // What on this tab breaks the game's rules.
+    problems: [BuildProblem],
     can-group: bool,
     grouped: bool,
     can-copy: bool,
@@ -91,6 +99,7 @@ component Meters inherits HorizontalLayout {
     spacing: 12px;
     for count in root.counts: CountMeter {
         count: count;
+        warns: true;
         preferred-width: 0px;
         min-width: 0px;
         horizontal-stretch: count.kind == FolderCountKind.regular || count.kind == FolderCountKind.tag ? 3 : 2;
@@ -241,7 +250,7 @@ export component BuildHead inherits Rectangle {
         }
         for count in root.data.counts: Text {
             text: count.text;
-            color: count.over ? Theme.bad : Theme.soft;
+            color: count.over ? Theme.gold : Theme.soft;
             font-size: 13px;
             font-weight: 700;
             vertical-alignment: center;
@@ -271,14 +280,14 @@ export component BuildHead inherits Rectangle {
                 Icon {
                     height: 17px;
                     sign: Sign.warning;
-                    ink: Theme.bad;
+                    ink: problem.warned ? Theme.gold : Theme.bad;
                 }
             }
 
             Text {
                 horizontal-stretch: 1;
-                text: problem;
-                color: Theme.bad;
+                text: problem.text;
+                color: problem.warned ? Theme.gold : Theme.bad;
                 font-size: 12px;
                 wrap: word-wrap;
             }
@@ -348,7 +357,7 @@ component Counts inherits HorizontalLayout {
     alignment: start;
     for count in root.counts: Text {
         text: count.text;
-        color: count.over ? Theme.bad : Theme.soft;
+        color: count.over ? Theme.gold : Theme.soft;
         font-size: 12px;
         font-weight: 700;
         vertical-alignment: center;
@@ -394,8 +403,8 @@ export component SheetSurface inherits VerticalLayout {
     }
 
     for problem in root.data.problems: Text {
-        text: problem;
-        color: Theme.bad;
+        text: problem.text;
+        color: problem.warned ? Theme.gold : Theme.bad;
         font-size: 12px;
         wrap: word-wrap;
     }

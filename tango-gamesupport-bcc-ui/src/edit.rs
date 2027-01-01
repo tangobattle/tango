@@ -141,14 +141,14 @@ impl DeckPage {
         ed.folder.set_landed_seq(self.landed);
     }
 
-    /// The library's row `row` put in card `to`; or, if it can't be, its row
-    /// shaken and why said.
+    /// The library's row `row` put in card `to`; or, if it is no program, its
+    /// row shaken and why said.
     fn put(&mut self, ed: &Editor, row: usize, to: usize) -> Option<Do> {
         let deck = ProgramDeck::of(ed.model)?;
         let &id = self.entries.get(row)?;
         let slot = slot_on(to)?;
         let why = deck.breaks(to, id);
-        if !why.is_empty() {
+        if why.iter().any(|why| why.blocks()) {
             self.refused += 1;
             ed.folder.set_refused(row as i32);
             ed.folder.set_refused_seq(self.refused);
@@ -169,16 +169,6 @@ impl DeckPage {
             return vec![];
         };
         let other = deck.held(to);
-        // (Between the run and R or L, each has to fit where it goes.
-        // Within either, what the deck costs stays the same.)
-        if (from_slot < R_SLOT) != (to_slot < R_SLOT) {
-            let mut why = deck.breaks(to, id);
-            why.extend(other.into_iter().flat_map(|other| deck.breaks(from, other)));
-            if !why.is_empty() {
-                self.notice = reasons(ed.lang, why);
-                return vec![];
-            }
-        }
         self.notice.clear();
         self.filling = to;
         self.land(ed, to);
@@ -209,6 +199,7 @@ impl DeckPage {
             empty: chip.is_none(),
             stays: slot == NAVI_SLOT,
             flagged: line.chip.flagged,
+            warned: line.chip.warned,
             cost: line.note,
             ..chip
                 .map(|(id, _)| self.made.card(lang, ed.model, id))
@@ -264,7 +255,7 @@ impl DeckPage {
         in_deck.extend(deck.navi.map(|(id, _)| (id, 1)));
         let cards = chips.iter().map(|(id, _, info)| FolderCard {
             held: in_deck.get(id).map_or(0, |&held| held as i32),
-            refused: !deck.breaks(self.filling, *id).is_empty(),
+            refused: deck.breaks(self.filling, *id).iter().any(|why| why.blocks()),
             // (What they are sorted by; else what it costs.)
             fact: match sort {
                 Sort::Attack => info.attack_power().to_string(),
@@ -280,6 +271,8 @@ impl DeckPage {
         }
         // (They are all one group, with no heading.)
         view.set_headed(false);
+        view.set_others(Default::default());
+        view.set_lenient(true);
         view.set_jumps(false);
         view.set_starts(list(vec![0]));
         view.set_groups(list(vec![FolderGroup::default()]));
@@ -351,12 +344,16 @@ impl Page for DeckPage {
                 (deck.held(at), fault)
             }
         };
-        let problem = match self.notice.is_empty() {
-            true => reasons(ed.lang, fault),
-            false => self.notice.clone(),
+        let (problem, warned) = match self.notice.is_empty() {
+            true => (
+                reasons(ed.lang, fault.iter().copied()),
+                !fault.is_empty() && !fault.iter().any(|why| why.blocks()),
+            ),
+            false => (self.notice.clone(), false),
         };
         ed.folder.set_detail(FolderDetail {
             problem: problem.into(),
+            warned,
             ..id.map(|id| deck.describe(ed.lang, self.made.made(id), id))
                 .unwrap_or_default()
         });

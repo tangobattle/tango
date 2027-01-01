@@ -1,7 +1,7 @@
 //! The patch cards, edited, on the page Tango shares with Nettai
 //! (`@tayne-battlenetwork/patch-cards.slint`): those in, and every card the
 //! game has beside them. A card chosen there goes in, or comes out if it is
-//! in; one the save has no MB for doesn't go in, and why is said.
+//! in; one the save has no MB for goes in too, and is warned of.
 //!
 //! What the cards are is the game's ([`Cards`]): BN5's and BN6's are a list
 //! ([`List`]); a game whose cards are its own has its own ([`GameUi::cards`]).
@@ -42,8 +42,8 @@ pub trait Cards {
         None
     }
 
-    /// Why card `id` can't go in.
-    fn refusal(&self, _lang: &LanguageIdentifier, _id: usize) -> Option<String> {
+    /// What to warn of before card `id` goes in.
+    fn warning(&self, _lang: &LanguageIdentifier, _id: usize) -> Option<String> {
         None
     }
 
@@ -146,7 +146,7 @@ impl Cards for List<'_> {
         Some((used, build::MAX_PATCH_CARD56_MB))
     }
 
-    fn refusal(&self, lang: &LanguageIdentifier, id: usize) -> Option<String> {
+    fn warning(&self, lang: &LanguageIdentifier, id: usize) -> Option<String> {
         let (used, limit) = self.budget()?;
         let mb = u32::from(self.0.assets.patch_card56(id)?.mb());
         (used + mb > limit).then(|| t!(lang, "edit-card-needs", mb = mb as i64))
@@ -198,10 +198,7 @@ pub struct CardsPage {
     /// The library's row the focus was last on.
     row: usize,
     groups: Groups,
-    /// Why the last card wasn't put in.
-    notice: String,
-    /// What the page moves by: cards refused, and put in or moved, counted.
-    refused: i32,
+    /// What the page moves by: cards put in or moved, counted.
     landed: i32,
 }
 
@@ -232,8 +229,6 @@ impl CardsPage {
             entries: vec![],
             row: 0,
             groups: Groups::default(),
-            notice: String::new(),
-            refused: 0,
             landed: 0,
         }
     }
@@ -248,13 +243,11 @@ impl CardsPage {
 
     /// The card of the library's row `row` put in, at `to` in a list (at
     /// the end, if nowhere); one that is in goes there from where it is, or
-    /// with nowhere to go comes out. One that can't go in shakes, and why
-    /// is said.
+    /// with nowhere to go comes out.
     fn put(&mut self, ed: &Editor, cards: &dyn Cards, row: usize, to: Option<usize>) -> Vec<Do> {
         let Some(&id) = self.entries.get(row) else {
             return vec![];
         };
-        self.notice.clear();
         self.moving = None;
         let held = cards.held();
         let slotted = !cards.slots().is_empty();
@@ -267,13 +260,6 @@ impl CardsPage {
                 return self.shift(ed, cards, at, to);
             }
             (None, _) => {}
-        }
-        if let Some(why_not) = cards.refusal(ed.lang, id) {
-            self.refused += 1;
-            ed.patch_cards.set_refused(row as i32);
-            ed.patch_cards.set_refused_seq(self.refused);
-            self.notice = why_not;
-            return vec![];
         }
         // (In a list it goes in at the end, and from there to its place.)
         let end = held.len();
@@ -294,7 +280,6 @@ impl CardsPage {
         }
         let edit = (from != to).then(|| cards.shift(from, to)).flatten();
         self.moving = None;
-        self.notice.clear();
         self.at = to;
         if edit.is_some() {
             self.land(ed, to);
@@ -336,7 +321,7 @@ impl CardsPage {
             match card {
                 Some(card) => PatchCardRow {
                     slot,
-                    bad: !cards.wrong(lang, at).is_empty(),
+                    warned: !cards.wrong(lang, at).is_empty(),
                     off: !card.enabled,
                     ..row(slots, &cards.card(lang, card.id))
                 },
@@ -377,9 +362,10 @@ impl CardsPage {
         view.set_effects(lines(effects));
         view.set_bugs(lines(bugs));
         view.set_numbered(true);
+        view.set_lenient(true);
     }
 
-    /// Every card, one in marked, and one that can't go in greyed.
+    /// Every card, one in marked, and one there is no MB for.
     fn show_library(&mut self, ed: &Editor, cards: &dyn Cards) {
         let (lang, view) = (ed.lang, &ed.patch_cards);
         let slots = cards.slots();
@@ -398,16 +384,15 @@ impl CardsPage {
         }
         let rows = all.iter().map(|(id, card)| {
             let is_in = place_of(&held, *id).is_some();
-            let why_not = (!is_in).then(|| cards.refusal(lang, *id)).flatten();
-            let refused = why_not.is_some();
+            let warning = (!is_in).then(|| cards.warning(lang, *id)).flatten();
+            let warned = warning.is_some();
             PatchCardRow {
                 note: match is_in {
                     true => t!(lang, "edit-card-installed"),
-                    false => why_not.unwrap_or_default(),
+                    false => warning.unwrap_or_default(),
                 }
                 .into(),
-                refused,
-                bad: refused,
+                warned,
                 ..row(slots, card)
             }
         });
@@ -513,8 +498,7 @@ impl Page for CardsPage {
         });
     }
 
-    /// (The mark follows the cursor; why a card didn't go in is said until
-    /// the focus moves.)
+    /// (The mark follows the cursor.)
     fn focused(&mut self, ed: &Editor, at: Key) -> bool {
         let view = &ed.patch_cards;
         view.set_in_library(at.id.part() == Some(Part::Library));
@@ -527,8 +511,7 @@ impl Page for CardsPage {
         if moved {
             self.at = at.row();
         }
-        let said = !std::mem::take(&mut self.notice).is_empty();
-        moved || said
+        moved
     }
 
     fn aside(&self, ed: &Editor, shown: Option<Key>) {
@@ -538,8 +521,8 @@ impl Page for CardsPage {
             let fault = match row.and_then(|row| self.entries.get(row)) {
                 Some(&id) => {
                     let is_in = place_of(&cards.held(), id).is_some();
-                    let why_not = (!is_in).then(|| cards.refusal(lang, id)).flatten();
-                    why_not.unwrap_or_default()
+                    let warning = (!is_in).then(|| cards.warning(lang, id)).flatten();
+                    warning.unwrap_or_default()
                 }
                 None => {
                     let at = shown.filter(|at| at.id == Control::Card).map_or(self.at, Key::row);
@@ -548,8 +531,8 @@ impl Page for CardsPage {
                 }
             };
             PatchCardDetail {
-                problem: self.notice.as_str().into(),
                 fault: fault.into(),
+                ..Default::default()
             }
         });
         ed.patch_cards.set_detail(detail);
@@ -741,7 +724,6 @@ impl CardsPage {
     fn start_over(&mut self) {
         self.at = 0;
         self.moving = None;
-        self.notice.clear();
     }
 }
 

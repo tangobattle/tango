@@ -4,18 +4,10 @@
 
 use crate::rows::{self, list};
 use crate::{auto_battle_data, cards, folder, navicust, rules};
-use crate::{BuildData, BuildPage, GameUi, Identity, Tab};
-use std::collections::HashSet;
+use crate::{BuildData, BuildPage, BuildProblem, GameUi, Identity, Tab};
 use tango_gamesupport_common_dataview::model::SaveModel;
 use tango_i18n::t;
 use unic_langid::LanguageIdentifier;
-
-/// The tabs with something in them that breaks the game's rules.
-pub fn broken(model: &SaveModel, game: &dyn GameUi) -> HashSet<Tab> {
-    let mut out: HashSet<Tab> = rules::violations(model).iter().map(rules::tab_of).collect();
-    out.extend(game.own().is_some_and(|own| own.broken()).then_some(Tab::Own));
-    out
-}
 
 /// Tab `tab` (a place among `game`'s tabs) of a build, to show.
 pub fn data(lang: &LanguageIdentifier, model: &SaveModel, game: &dyn GameUi, tab: usize, grouped: bool) -> BuildData {
@@ -24,23 +16,28 @@ pub fn data(lang: &LanguageIdentifier, model: &SaveModel, game: &dyn GameUi, tab
         ..Default::default()
     };
     let all = game.tabs();
-    let broken = broken(model, game);
+    let found = rules::found(lang, model, Some(game));
+    let any = |tab: &Tab, blocks: bool| found.iter().any(|p| p.tab == *tab && p.blocks == blocks);
     let tab_rows = all.iter().map(|t| tango_ui::Tab {
         text: t.title(lang, game).into(),
         enabled: true,
-        flagged: broken.contains(t),
-        live: false,
+        flagged: any(t, true),
+        warned: any(t, false),
+        ..Default::default()
     });
     data.tabs = list(tab_rows.collect());
     data.tab = tab as i32;
     let tab = all.get(tab).copied();
-    data.problems = list(
-        tab.map(|tab| rules::on_tab(lang, model, game, tab))
-            .unwrap_or_default()
-            .into_iter()
-            .map(Into::into)
-            .collect(),
-    );
+    let here = found.iter().filter(|problem| Some(problem.tab) == tab);
+    let mut problems: Vec<BuildProblem> = here
+        .map(|problem| BuildProblem {
+            text: problem.line.as_str().into(),
+            warned: !problem.blocks,
+        })
+        .collect();
+    // (What can't be saved goes first.)
+    problems.sort_by_key(|problem| problem.warned);
+    data.problems = list(problems);
     data.can_copy = tab.is_some();
     data.can_copy_image = tab == Some(Tab::Navicust);
     data.can_group = tab == Some(Tab::Folder);

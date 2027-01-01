@@ -393,7 +393,8 @@ build-violation-folder-not-full = { $required ->
     [one] Folder contains { $used } of the required 1 chip.
    *[other] Folder contains { $used } of the required { $required } chips.
 }
-build-violation-chip-illegal-for-game = Not legal for this game or version.
+build-violation-chip-illegal-for-game = Not in this release of the game.
+build-violation-chip-other-version = From { $other }; not legal in { $version }.
 build-violation-chip-code-unavailable = This code is not available for this chip.
 build-violation-too-many-copies-of-chip = { $used ->
     [one] 1 copy is installed; the limit is { $limit }.
@@ -621,6 +622,11 @@ edit-card-needs = Needs { $mb }MB
 edit-library = Library
 edit-cards = Cards
 edit-not-legal = This build breaks the game's rules.
+edit-other-versions = Show other versions' chips
+edit-cant-save = Can't save: { $problem }
+edit-save-anyway-title = This build breaks the game's rules. Save it anyway?
+edit-save-anyway-body = In a match, your opponent is told that your setup is invalid, and can see why.
+edit-save-anyway = Save anyway
 edit-no-regular = This game has no Regular chip.
 edit-no-tag = This game has no Tag chips.
 edit-tag-not-regular = A Tag chip can't be the Regular chip.
@@ -658,7 +664,6 @@ edit-style = Style
 edit-style-off-color = Too many off-color parts
 edit-ex-code = EX Code
 edit-ex-code-none = None
-edit-part-off-color = Only one part can be off-color, and one already is.
 edit-part-copies = Its other copies wouldn't fit compressed the same way.
 navicust-bug = { $bug ->
     [movement] Movement bug
