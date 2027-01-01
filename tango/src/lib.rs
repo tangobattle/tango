@@ -305,12 +305,12 @@ fn run_app() -> Result<(), Error> {
         }
         e
     };
-    ui.show().map_err(no_gpu)?;
+    // (Before it is shown: winit's window is only made once the event loop
+    // runs, at the size Slint was given by then, or else the preferred one.)
     if let Some((width, height)) = size {
-        ui.window().with_winit_window(|window| {
-            let _ = window.request_inner_size(winit::dpi::LogicalSize::new(width as f64, height as f64));
-        });
+        ui.window().set_size(slint::LogicalSize::new(width, height));
     }
+    ui.show().map_err(no_gpu)?;
     fit(ui, zoom);
     // (The window is up with the size it was given: it's fine to give
     // again.)
