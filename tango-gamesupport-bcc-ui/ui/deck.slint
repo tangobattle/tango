@@ -15,7 +15,7 @@ import {
     Art, ChipCard, CountMeter, FolderCountBox, FolderLibrary, FolderStrip, LineAct,
 } from "@tayne-battlenetwork/folder.slint";
 import { LineShape } from "@tayne-battlenetwork/lines.slint";
-import { ChipTone, ElementIcon, Held } from "@tayne-battlenetwork/parts.slint";
+import { ChipIcon, ChipTone, ElementIcon, Held } from "@tayne-battlenetwork/parts.slint";
 
 // Where a card of the deck sits: its column (the navi's first, with R
 // over it and L under it), and how far down, in half cards.
@@ -174,13 +174,12 @@ component DeckTile inherits Rectangle {
             }
         }
 
-        if !root.small: Image {
-            x: root.lead;
-            y: root.words-y + 2px;
-            width: 16px;
-            height: 16px;
+        if !root.small: ChipIcon {
+            x: root.lead + 1px;
+            y: root.words-y + 3px;
+            width: 14px;
+            height: 14px;
             source: root.card.icon;
-            image-rendering: pixelated;
         }
 
         Name {
