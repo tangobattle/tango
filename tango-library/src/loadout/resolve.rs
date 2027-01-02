@@ -139,15 +139,13 @@ impl Resolver<'_> {
         game: rom::GameRef,
         (name, version): (&str, &semver::Version),
     ) -> tango_gamesupport::AppliedPatch {
+        let patches = self.patches.read();
+        let meta = patches.version(name, version);
         tango_gamesupport::AppliedPatch {
             name: name.to_owned(),
             version: version.clone(),
-            rom_overrides: self
-                .patches
-                .read()
-                .version(name, version)
-                .map(|meta| meta.rom_overrides_for(game))
-                .unwrap_or_default(),
+            rom_overrides: meta.map(|meta| meta.rom_overrides_for(game)).unwrap_or_default(),
+            other_versions: meta.map(|meta| meta.other_versions_of(game)).unwrap_or_default(),
         }
     }
 

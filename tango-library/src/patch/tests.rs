@@ -132,6 +132,14 @@ async fn scans_installed_packages() {
         Some(vec![[1, 17], [19, 20]])
     );
     assert!(version.rom_overrides_for(bn6_gregar()).is_empty());
+    assert!(version.other_versions_of(bn6_falzar()).is_empty());
+    assert_eq!(
+        version.other_versions_of(bn6_gregar()),
+        [tango_gamesupport::OtherVersionChips {
+            variant: 1,
+            legal_chip_ranges: vec![[1, 17], [19, 20]],
+        }]
+    );
     assert_eq!(version.readme.as_deref(), Some("# hello"));
     assert!(version.supported_games.contains(&bn6_falzar()));
     assert!(catalog.is_installed("bn6_test", &v("1.0.0")));

@@ -33,6 +33,21 @@ impl Version {
         let target = tango_patch::RomTarget::new(*game.rom_code, game.revision);
         self.rom_overrides.get(&target).cloned().unwrap_or_default()
     }
+
+    /// The chips the package makes legal in the other versions of `game`,
+    /// for those it says so of.
+    pub fn other_versions_of(&self, game: GameRef) -> Vec<tango_gamesupport::OtherVersionChips> {
+        let (family, variant) = game.family_and_variant();
+        crate::game::games_in_family(family)
+            .filter(|other| other.family_and_variant().1 != variant)
+            .filter_map(|other| {
+                Some(tango_gamesupport::OtherVersionChips {
+                    variant: other.family_and_variant().1,
+                    legal_chip_ranges: self.rom_overrides_for(other).legal_chip_ranges?,
+                })
+            })
+            .collect()
+    }
 }
 
 /// An installed patch: its versions plus the metadata of the newest one.

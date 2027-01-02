@@ -8,6 +8,17 @@ pub struct AppliedPatch {
     pub name: String,
     pub version: semver::Version,
     pub rom_overrides: tango_patch::Overrides,
+    /// What the patch says is legal in the game's other versions, for those
+    /// it says so of.
+    pub other_versions: Vec<OtherVersionChips>,
+}
+
+/// The chips a patch makes legal in another version of the game: its variant,
+/// and its `legal_chip_ranges`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OtherVersionChips {
+    pub variant: u8,
+    pub legal_chip_ranges: Vec<[usize; 2]>,
 }
 
 /// A parsed save plus the effective assets derived from its ROM and patch,

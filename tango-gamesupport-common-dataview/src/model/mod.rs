@@ -114,11 +114,12 @@ pub fn prepare(
             Some(assets) => crate::unwrap_assets(assets),
             None => Box::new(crate::rom::EmptyAssets),
         };
-    let overrides = applied_patch
+    let (overrides, other_versions) = applied_patch
         .as_ref()
-        .map(|p| p.rom_overrides.clone())
+        .map(|p| (p.rom_overrides.clone(), p.other_versions.clone()))
         .unwrap_or_default();
-    let assets: Box<dyn crate::rom::Assets + Send + Sync> = Box::new(OverridenAssets::new(inner, overrides));
+    let assets: Box<dyn crate::rom::Assets + Send + Sync> =
+        Box::new(OverridenAssets::new(inner, overrides, other_versions));
 
     tango_gamesupport::PreparedSave {
         game,

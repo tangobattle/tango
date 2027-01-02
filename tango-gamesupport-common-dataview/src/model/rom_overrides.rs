@@ -4,6 +4,7 @@
 //! package format, and the bundler validates it at pack time). This
 //! module is only the runtime layering.
 
+use tango_gamesupport::OtherVersionChips;
 use tango_patch::overrides::{ChipOverride, NavicustPartOverride, PatchCard56Override};
 
 /// A patch card effect name template, resolved against an effect's
@@ -35,11 +36,20 @@ fn render_effect_name(
 pub struct OverridenAssets {
     assets: Box<dyn crate::rom::Assets + Send + Sync>,
     overrides: tango_patch::Overrides,
+    other_versions: Vec<OtherVersionChips>,
 }
 
 impl OverridenAssets {
-    pub fn new(assets: Box<dyn crate::rom::Assets + Send + Sync>, overrides: tango_patch::Overrides) -> Self {
-        Self { assets, overrides }
+    pub fn new(
+        assets: Box<dyn crate::rom::Assets + Send + Sync>,
+        overrides: tango_patch::Overrides,
+        other_versions: Vec<OtherVersionChips>,
+    ) -> Self {
+        Self {
+            assets,
+            overrides,
+            other_versions,
+        }
     }
 }
 
@@ -161,12 +171,18 @@ impl crate::rom::Assets for OverridenAssets {
         )
     }
 
-    /// (A patch that says which chips are legal says so of every version's.)
+    /// (By what the patch makes legal in the other version, if it says, or
+    /// else by what the game does.)
     fn chip_other_version(&self, id: usize) -> Option<u8> {
-        match self.overrides.legal_chip_ranges {
-            Some(_) => None,
-            None => self.assets.chip_other_version(id),
+        if self.chip_is_legal(id) {
+            return None;
         }
+        let mut patched = self.other_versions.iter();
+        if let Some(other) = patched.find(|other| in_ranges(&other.legal_chip_ranges, id)) {
+            return Some(other.variant);
+        }
+        let game = self.assets.chip_other_version(id);
+        game.filter(|&variant| self.other_versions.iter().all(|other| other.variant != variant))
     }
 
     fn chip<'a>(&'a self, id: usize) -> Option<Box<dyn crate::rom::Chip + 'a>> {
@@ -241,14 +257,53 @@ impl crate::rom::Assets for OverridenAssets {
 }
 
 fn chip_is_legal_with_override(base_legal: bool, ranges: Option<&[[usize; 2]]>, id: usize) -> bool {
-    ranges.map_or(base_legal, |ranges| {
-        ranges.iter().any(|[start, end]| *start <= id && id <= *end)
-    })
+    ranges.map_or(base_legal, |ranges| in_ranges(ranges, id))
+}
+
+fn in_ranges(ranges: &[[usize; 2]], id: usize) -> bool {
+    ranges.iter().any(|[start, end]| *start <= id && id <= *end)
 }
 
 #[cfg(test)]
 mod legal_chip_tests {
-    use super::chip_is_legal_with_override;
+    use super::{chip_is_legal_with_override, OtherVersionChips, OverridenAssets};
+    use crate::rom::Assets;
+
+    /// Chips 1 and 2 are this version's, and 3 the other's.
+    struct Game;
+
+    impl Assets for Game {
+        fn chip_is_legal(&self, id: usize) -> bool {
+            id == 1 || id == 2
+        }
+        fn chip_other_version(&self, id: usize) -> Option<u8> {
+            (id == 3).then_some(1)
+        }
+    }
+
+    fn others(here: Option<[usize; 2]>, other: Option<[usize; 2]>) -> Vec<usize> {
+        let overrides = tango_patch::Overrides {
+            legal_chip_ranges: here.map(|range| vec![range]),
+            ..Default::default()
+        };
+        let other = other.map(|range| OtherVersionChips {
+            variant: 1,
+            legal_chip_ranges: vec![range],
+        });
+        let assets = OverridenAssets::new(Box::new(Game), overrides, other.into_iter().collect());
+        (0..6).filter(|&id| assets.chip_other_version(id) == Some(1)).collect()
+    }
+
+    #[test]
+    fn a_patch_says_which_chips_are_the_other_versions() {
+        assert_eq!(others(None, None), [3]);
+        assert_eq!(others(Some([1, 2]), Some([2, 4])), [3, 4]);
+        assert!(others(Some([1, 4]), Some([1, 4])).is_empty());
+        assert_eq!(others(None, Some([4, 4])), [4]);
+        // (One the patch bans here isn't the other version's for that.)
+        assert_eq!(others(Some([1, 1]), None), [3]);
+        assert!(others(Some([3, 3]), None).is_empty());
+    }
 
     #[test]
     fn patch_ranges_replace_the_base_answer_including_when_empty() {

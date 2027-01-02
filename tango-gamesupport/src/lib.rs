@@ -33,7 +33,7 @@
 use std::sync::LazyLock;
 mod names;
 pub mod save;
-pub use save::{AppliedPatch, PreparedSave, Validation};
+pub use save::{AppliedPatch, OtherVersionChips, PreparedSave, Validation};
 
 /// Region a ROM revision targets.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
